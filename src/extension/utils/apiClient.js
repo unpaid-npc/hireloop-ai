@@ -1,15 +1,4 @@
 import { base64ToUint8Array, validatePdfBytes } from './documentStore';
-import type {
-  ApiConfig,
-  BackendMappedField,
-  DocumentType,
-  FieldResolutionAction,
-  HealthCheckResult,
-  LearnEditsRequestPayload,
-  LearnEditsResponsePayload,
-  MapFieldsRequestPayload,
-  MapFieldsResponsePayload,
-} from './types';
 
 export const STORAGE_KEY_API_CONFIG = 'hireloop_api_config';
 export const STORAGE_KEY_QUEUED_EDITS = 'hireloop_queued_edits';
@@ -17,14 +6,7 @@ export const STORAGE_KEY_QUEUED_EDITS = 'hireloop_queued_edits';
 const DEFAULT_AUTH_TOKEN = 'dev-token-cand_01_aarav';
 const DEFAULT_TIMEOUT_MS = 8000;
 
-export interface BackendProfileResponse {
-  candidate_id?: string;
-  profile?: Record<string, unknown>;
-  work_experiences?: unknown[];
-  chunks_indexed?: number;
-}
-
-function getEnvDefaultBaseUrl(): string {
+function getEnvDefaultBaseUrl() {
   const configured = import.meta.env.VITE_API_BASE_URL;
   const raw =
     typeof configured === 'string' && configured.trim().length > 0
@@ -36,14 +18,16 @@ function getEnvDefaultBaseUrl(): string {
 /**
  * Strictly allows only http://127.0.0.1*, http://localhost*, or https://*
  * to prevent javascript:, file:, or insecure remote URL injection.
+ * @param {string} rawUrl
+ * @returns {string}
  */
-export function validateApiBaseUrl(rawUrl: string): string {
+export function validateApiBaseUrl(rawUrl) {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
     throw new Error('API Base URL cannot be empty.');
   }
 
-  let parsed: URL;
+  let parsed;
   try {
     parsed = new URL(trimmed);
   } catch {
@@ -65,7 +49,7 @@ export function validateApiBaseUrl(rawUrl: string): string {
   return `${parsed.origin}${normalizedPath}`.replace(/\/+$/, '');
 }
 
-export async function getApiConfig(): Promise<ApiConfig> {
+export async function getApiConfig() {
   const defaultBaseUrl = getEnvDefaultBaseUrl();
   const stored = await browser.storage.local.get(STORAGE_KEY_API_CONFIG);
   const raw = stored[STORAGE_KEY_API_CONFIG];
@@ -77,19 +61,18 @@ export async function getApiConfig(): Promise<ApiConfig> {
     };
   }
 
-  const record = raw as Record<string, unknown>;
   let baseUrl = defaultBaseUrl;
-  if (typeof record.base_url === 'string' && record.base_url.trim().length > 0) {
+  if (typeof raw.base_url === 'string' && raw.base_url.trim().length > 0) {
     try {
-      baseUrl = validateApiBaseUrl(record.base_url);
+      baseUrl = validateApiBaseUrl(raw.base_url);
     } catch {
       baseUrl = defaultBaseUrl;
     }
   }
 
   const authToken =
-    typeof record.auth_token === 'string' && record.auth_token.trim().length > 0
-      ? record.auth_token.trim()
+    typeof raw.auth_token === 'string' && raw.auth_token.trim().length > 0
+      ? raw.auth_token.trim()
       : DEFAULT_AUTH_TOKEN;
 
   return {
@@ -98,11 +81,11 @@ export async function getApiConfig(): Promise<ApiConfig> {
   };
 }
 
-export async function saveApiConfig(input: ApiConfig): Promise<ApiConfig> {
+export async function saveApiConfig(input) {
   const validatedBaseUrl = validateApiBaseUrl(input.base_url);
   const authToken = input.auth_token.trim() || DEFAULT_AUTH_TOKEN;
 
-  const config: ApiConfig = {
+  const config = {
     base_url: validatedBaseUrl,
     auth_token: authToken,
   };
@@ -112,10 +95,10 @@ export async function saveApiConfig(input: ApiConfig): Promise<ApiConfig> {
 }
 
 export async function fetchWithTimeout(
-  url: string,
-  options: RequestInit = {},
+  url,
+  options = {},
   timeoutMs = DEFAULT_TIMEOUT_MS,
-): Promise<Response> {
+) {
   const controller = new AbortController();
   const timerId = setTimeout(() => {
     controller.abort();
@@ -136,13 +119,13 @@ export async function fetchWithTimeout(
   }
 }
 
-async function readErrorDetail(response: Response): Promise<string> {
+async function readErrorDetail(response) {
   try {
-    const body = (await response.json()) as Record<string, unknown>;
-    if (typeof body.detail === 'string' && body.detail.trim().length > 0) {
+    const body = await response.json();
+    if (typeof body?.detail === 'string' && body.detail.trim().length > 0) {
       return body.detail.trim();
     }
-    if (typeof body.error === 'string' && body.error.trim().length > 0) {
+    if (typeof body?.error === 'string' && body.error.trim().length > 0) {
       return body.error.trim();
     }
   } catch {
@@ -151,7 +134,7 @@ async function readErrorDetail(response: Response): Promise<string> {
   return `HTTP ${response.status} ${response.statusText}`.trim();
 }
 
-export async function checkBackendHealth(): Promise<HealthCheckResult> {
+export async function checkBackendHealth() {
   try {
     const config = await getApiConfig();
     const response = await fetchWithTimeout(
@@ -167,7 +150,7 @@ export async function checkBackendHealth(): Promise<HealthCheckResult> {
       };
     }
 
-    const body = (await response.json()) as Record<string, unknown>;
+    const body = await response.json();
     return {
       reachable: true,
       status: typeof body.status === 'string' ? body.status : 'ok',
@@ -186,7 +169,7 @@ export async function checkBackendHealth(): Promise<HealthCheckResult> {
   }
 }
 
-function isValidAction(value: unknown): value is FieldResolutionAction {
+function isValidAction(value) {
   return (
     value === 'AUTO_FILL' ||
     value === 'GHOST_TEXT' ||
@@ -194,9 +177,7 @@ function isValidAction(value: unknown): value is FieldResolutionAction {
   );
 }
 
-export async function callMapFields(
-  payload: MapFieldsRequestPayload,
-): Promise<MapFieldsResponsePayload> {
+export async function callMapFields(payload) {
   const config = await getApiConfig();
   const response = await fetchWithTimeout(
     `${config.base_url}/api/v1/map-fields`,
@@ -215,40 +196,39 @@ export async function callMapFields(
     throw new Error(await readErrorDetail(response));
   }
 
-  const body = (await response.json()) as Record<string, unknown>;
+  const body = await response.json();
   const rawList = Array.isArray(body.mapped_fields) ? body.mapped_fields : [];
 
-  const mapped_fields: BackendMappedField[] = [];
+  const mapped_fields = [];
   for (const item of rawList) {
     if (typeof item !== 'object' || item === null) {
       continue;
     }
-    const rec = item as Record<string, unknown>;
-    if (typeof rec.field_uid !== 'string') {
+    if (typeof item.field_uid !== 'string') {
       continue;
     }
 
-    const action: FieldResolutionAction = isValidAction(rec.action)
-      ? rec.action
+    const action = isValidAction(item.action)
+      ? item.action
       : 'NEEDS_USER_INPUT';
     const confidence =
-      typeof rec.confidence_score === 'number' &&
-      Number.isFinite(rec.confidence_score)
-        ? rec.confidence_score
+      typeof item.confidence_score === 'number' &&
+      Number.isFinite(item.confidence_score)
+        ? item.confidence_score
         : 0;
 
     mapped_fields.push({
-      field_uid: rec.field_uid,
+      field_uid: item.field_uid,
       proposed_value:
-        typeof rec.proposed_value === 'string' ? rec.proposed_value : null,
+        typeof item.proposed_value === 'string' ? item.proposed_value : null,
       confidence_score: confidence,
       action,
       tier_used:
-        typeof rec.tier_used === 'string' ? rec.tier_used : undefined,
+        typeof item.tier_used === 'string' ? item.tier_used : undefined,
       supporting_evidence_id:
-        typeof rec.supporting_evidence_id === 'string' ||
-        rec.supporting_evidence_id === null
-          ? rec.supporting_evidence_id
+        typeof item.supporting_evidence_id === 'string' ||
+        item.supporting_evidence_id === null
+          ? item.supporting_evidence_id
           : undefined,
     });
   }
@@ -256,9 +236,7 @@ export async function callMapFields(
   return { mapped_fields };
 }
 
-export async function callLearnEdits(
-  payload: LearnEditsRequestPayload,
-): Promise<LearnEditsResponsePayload> {
+export async function callLearnEdits(payload) {
   const config = await getApiConfig();
   const response = await fetchWithTimeout(
     `${config.base_url}/api/v1/learn-edits`,
@@ -277,7 +255,7 @@ export async function callLearnEdits(
     throw new Error(await readErrorDetail(response));
   }
 
-  const body = (await response.json()) as Record<string, unknown>;
+  const body = await response.json();
   const savedCount =
     typeof body.saved_count === 'number'
       ? body.saved_count
@@ -297,7 +275,7 @@ export async function callLearnEdits(
   };
 }
 
-export async function callSyncProfile(): Promise<BackendProfileResponse> {
+export async function callSyncProfile() {
   const config = await getApiConfig();
   const response = await fetchWithTimeout(
     `${config.base_url}/api/v1/profile/me`,
@@ -314,14 +292,10 @@ export async function callSyncProfile(): Promise<BackendProfileResponse> {
     throw new Error(await readErrorDetail(response));
   }
 
-  return (await response.json()) as BackendProfileResponse;
+  return response.json();
 }
 
-export async function callUploadResume(
-  docType: DocumentType,
-  fileName: string,
-  base64Data: string,
-): Promise<BackendProfileResponse> {
+export async function callUploadResume(docType, fileName, base64Data) {
   const config = await getApiConfig();
   const bytes = base64ToUint8Array(base64Data);
   validatePdfBytes(bytes);
@@ -350,5 +324,5 @@ export async function callUploadResume(
     throw new Error(await readErrorDetail(response));
   }
 
-  return (await response.json()) as BackendProfileResponse;
+  return response.json();
 }

@@ -22,7 +22,7 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react';
-import { type ChangeEvent, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   DEFAULT_SYNTHETIC_PROFILE,
@@ -34,51 +34,12 @@ import {
   createSyntheticPdfBytes,
   uint8ArrayToBase64,
 } from '@/utils/documentStore';
-import type {
-  ApiConfig,
-  ApiSyncProfileRequest,
-  ApiSyncProfileResponse,
-  ApiUploadResumeRequest,
-  ApiUploadResumeResponse,
-  AutoFillRequest,
-  AutoFillResponse,
-  AutoFillSummary,
-  CandidateLocalProfile,
-  CheckHealthRequest,
-  CheckHealthResponse,
-  ClearDocumentsRequest,
-  ClearDocumentsResponse,
-  ClearHighlightsRequest,
-  ClearHighlightsResponse,
-  ClearQueuedEditsRequest,
-  ClearQueuedEditsResponse,
-  DocumentType,
-  EvaluatedField,
-  FlushQueuedEditsRequest,
-  FlushQueuedEditsResponse,
-  GetApiConfigRequest,
-  GetApiConfigResponse,
-  GetDocumentMetaRequest,
-  GetDocumentMetaResponse,
-  GetQueuedEditsRequest,
-  GetQueuedEditsResponse,
-  HealthCheckResult,
-  QueuedEditBatch,
-  RunTier1Request,
-  RunTier1Response,
-  SaveApiConfigRequest,
-  SaveApiConfigResponse,
-  SaveDocumentRequest,
-  SaveDocumentResponse,
-  StoredDocumentMeta,
-  Tier1PipelineResult,
-} from '@/utils/types';
 
 const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000';
 const UNSUPPORTED_PAGE_HINT =
   'Open a supported ATS page or local mock portal at http://127.0.0.1:4173';
 
-function isRestrictedTabUrl(url?: string): boolean {
+function isRestrictedTabUrl(url) {
   if (!url) {
     return true;
   }
@@ -91,20 +52,16 @@ function isRestrictedTabUrl(url?: string): boolean {
   );
 }
 
-function isCandidateLocalProfile(
-  value: unknown,
-): value is CandidateLocalProfile {
+function isCandidateLocalProfile(value) {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
-  const candidate = value as Record<string, unknown>;
   return (
-    typeof candidate.full_name === 'string' &&
-    typeof candidate.email === 'string'
+    typeof value.full_name === 'string' && typeof value.email === 'string'
   );
 }
 
-async function getSupportedActiveTabId(): Promise<number | null> {
+async function getSupportedActiveTabId() {
   const tabs = await browser.tabs.query({
     active: true,
     currentWindow: true,
@@ -116,40 +73,32 @@ async function getSupportedActiveTabId(): Promise<number | null> {
   return activeTab.id;
 }
 
-async function sendTabMessage<TReq, TRes>(
-  tabId: number,
-  payload: TReq,
-): Promise<TRes> {
-  const response = (await browser.tabs.sendMessage(tabId, payload)) as
-    | TRes
-    | undefined;
+async function sendTabMessage(tabId, payload) {
+  const response = await browser.tabs.sendMessage(tabId, payload);
   if (!response) {
     throw new Error('No response from content script');
   }
   return response;
 }
 
-async function fetchDocumentMetaList(): Promise<StoredDocumentMeta[]> {
-  const req: GetDocumentMetaRequest = { type: 'HIRELOOP_GET_DOCUMENT_META' };
-  const res = (await browser.runtime.sendMessage(req)) as
-    | GetDocumentMetaResponse
-    | undefined;
+async function fetchDocumentMetaList() {
+  const res = await browser.runtime.sendMessage({
+    type: 'HIRELOOP_GET_DOCUMENT_META',
+  });
   return res && res.ok ? res.documents : [];
 }
 
-async function fetchQueuedEdits(): Promise<QueuedEditBatch[]> {
-  const req: GetQueuedEditsRequest = { type: 'HIRELOOP_GET_QUEUED_EDITS' };
-  const res = (await browser.runtime.sendMessage(req)) as
-    | GetQueuedEditsResponse
-    | undefined;
+async function fetchQueuedEdits() {
+  const res = await browser.runtime.sendMessage({
+    type: 'HIRELOOP_GET_QUEUED_EDITS',
+  });
   return res && res.ok ? res.batches : [];
 }
 
-async function fetchApiConfig(): Promise<ApiConfig> {
-  const req: GetApiConfigRequest = { type: 'HIRELOOP_GET_API_CONFIG' };
-  const res = (await browser.runtime.sendMessage(req)) as
-    | GetApiConfigResponse
-    | undefined;
+async function fetchApiConfig() {
+  const res = await browser.runtime.sendMessage({
+    type: 'HIRELOOP_GET_API_CONFIG',
+  });
   if (res && res.ok) {
     return res.config;
   }
@@ -159,20 +108,15 @@ async function fetchApiConfig(): Promise<ApiConfig> {
   };
 }
 
-async function fetchHealth(): Promise<HealthCheckResult> {
-  const req: CheckHealthRequest = { type: 'HIRELOOP_CHECK_HEALTH' };
-  const res = (await browser.runtime.sendMessage(req)) as
-    | CheckHealthResponse
-    | undefined;
+async function fetchHealth() {
+  const res = await browser.runtime.sendMessage({
+    type: 'HIRELOOP_CHECK_HEALTH',
+  });
   return res?.health ?? { reachable: false, error: 'Background unavailable' };
 }
 
-async function savePdfViaBackground(
-  docType: DocumentType,
-  fileName: string,
-  bytes: Uint8Array,
-): Promise<SaveDocumentResponse> {
-  const req: SaveDocumentRequest = {
+async function savePdfViaBackground(docType, fileName, bytes) {
+  const res = await browser.runtime.sendMessage({
     type: 'HIRELOOP_SAVE_DOCUMENT',
     payload: {
       doc_type: docType,
@@ -180,20 +124,17 @@ async function savePdfViaBackground(
       mime_type: 'application/pdf',
       base64_data: uint8ArrayToBase64(bytes),
     },
-  };
-  const res = (await browser.runtime.sendMessage(req)) as
-    | SaveDocumentResponse
-    | undefined;
+  });
   return (
     res ?? { ok: false, error: 'Background service worker did not respond' }
   );
 }
 
-function formatElapsedMs(ms: number): string {
+function formatElapsedMs(ms) {
   return ms < 1 ? '<1ms' : `${ms}ms`;
 }
 
-function formatBytes(bytes: number): string {
+function formatBytes(bytes) {
   if (bytes < 1024) {
     return `${bytes} B`;
   }
@@ -203,10 +144,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function getDecisionBadge(decision: EvaluatedField['decision']): {
-  label: string;
-  className: string;
-} {
+function getDecisionBadge(decision) {
   switch (decision) {
     case 'TIER_1_MATCH':
       return {
@@ -224,6 +162,7 @@ function getDecisionBadge(decision: EvaluatedField['decision']): {
         className: 'border-sky-400/35 bg-sky-500/15 text-sky-300',
       };
     case 'UNRESOLVED_BACKEND':
+    default:
       return {
         label: 'BACKEND',
         className: 'border-white/15 bg-hl-badge text-hl-secondary',
@@ -232,43 +171,31 @@ function getDecisionBadge(decision: EvaluatedField['decision']): {
 }
 
 export default function App() {
-  const [profile, setProfile] = useState<CandidateLocalProfile | null>(null);
+  const [profile, setProfile] = useState(null);
   const [workCount, setWorkCount] = useState(0);
-  const [documents, setDocuments] = useState<StoredDocumentMeta[]>([]);
-  const [queuedBatches, setQueuedBatches] = useState<QueuedEditBatch[]>([]);
-  const [apiConfig, setApiConfig] = useState<ApiConfig>({
+  const [documents, setDocuments] = useState([]);
+  const [queuedBatches, setQueuedBatches] = useState([]);
+  const [apiConfig, setApiConfig] = useState({
     base_url: DEFAULT_API_BASE_URL,
     auth_token: 'dev-token-cand_01_aarav',
   });
-  const [configDraft, setConfigDraft] = useState<ApiConfig>({
+  const [configDraft, setConfigDraft] = useState({
     base_url: DEFAULT_API_BASE_URL,
     auth_token: 'dev-token-cand_01_aarav',
   });
   const [showConfig, setShowConfig] = useState(false);
-  const [health, setHealth] = useState<HealthCheckResult | null>(null);
+  const [health, setHealth] = useState(null);
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
   const [simulateGhostOnLocalhost, setSimulateGhostOnLocalhost] =
     useState(false);
-  const [busyAction, setBusyAction] = useState<
-    | 'autofill'
-    | 'scan'
-    | 'clear'
-    | 'synthetic'
-    | 'upload'
-    | 'sync-profile'
-    | 'save-config'
-    | 'flush-queue'
-    | null
-  >(null);
-  const [autoFillSummary, setAutoFillSummary] =
-    useState<AutoFillSummary | null>(null);
-  const [pipelineResult, setPipelineResult] =
-    useState<Tier1PipelineResult | null>(null);
-  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState(null);
+  const [autoFillSummary, setAutoFillSummary] = useState(null);
+  const [pipelineResult, setPipelineResult] = useState(null);
+  const [noticeMessage, setNoticeMessage] = useState(null);
+  const [errorMessage, setErrorMessage] = useState(null);
 
-  const resumeInputRef = useRef<HTMLInputElement | null>(null);
-  const coverLetterInputRef = useRef<HTMLInputElement | null>(null);
+  const resumeInputRef = useRef(null);
+  const coverLetterInputRef = useRef(null);
 
   async function refreshHealthStatus() {
     setIsCheckingHealth(true);
@@ -283,7 +210,7 @@ export default function App() {
   useEffect(() => {
     let active = true;
 
-    void Promise.all([
+    Promise.all([
       browser.storage.local.get([
         STORAGE_KEY_PROFILE,
         STORAGE_KEY_WORK_EXPERIENCES,
@@ -316,13 +243,10 @@ export default function App() {
     setNoticeMessage(null);
 
     try {
-      const req: SaveApiConfigRequest = {
+      const res = await browser.runtime.sendMessage({
         type: 'HIRELOOP_SAVE_API_CONFIG',
         config: configDraft,
-      };
-      const res = (await browser.runtime.sendMessage(req)) as
-        | SaveApiConfigResponse
-        | undefined;
+      });
       if (!res || !res.ok) {
         setErrorMessage(res?.error || 'Failed to save API configuration');
         return;
@@ -348,10 +272,9 @@ export default function App() {
     setNoticeMessage(null);
 
     try {
-      const req: ApiSyncProfileRequest = { type: 'HIRELOOP_API_SYNC_PROFILE' };
-      const res = (await browser.runtime.sendMessage(req)) as
-        | ApiSyncProfileResponse
-        | undefined;
+      const res = await browser.runtime.sendMessage({
+        type: 'HIRELOOP_API_SYNC_PROFILE',
+      });
       if (!res || !res.ok) {
         setErrorMessage(res?.error || 'Failed to sync profile from backend');
         return;
@@ -461,12 +384,9 @@ export default function App() {
         STORAGE_KEY_WORK_EXPERIENCES,
       ]);
 
-      const clearReq: ClearDocumentsRequest = {
+      await browser.runtime.sendMessage({
         type: 'HIRELOOP_CLEAR_DOCUMENTS',
-      };
-      await (browser.runtime.sendMessage(
-        clearReq,
-      ) as Promise<ClearDocumentsResponse>);
+      });
 
       setProfile(null);
       setWorkCount(0);
@@ -481,10 +401,7 @@ export default function App() {
     }
   }
 
-  async function handleManualPdfUpload(
-    docType: DocumentType,
-    event: ChangeEvent<HTMLInputElement>,
-  ) {
+  async function handleManualPdfUpload(docType, event) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) {
@@ -507,15 +424,12 @@ export default function App() {
       setDocuments(await fetchDocumentMetaList());
 
       if (health?.reachable) {
-        const uploadReq: ApiUploadResumeRequest = {
+        const backendRes = await browser.runtime.sendMessage({
           type: 'HIRELOOP_API_UPLOAD_RESUME',
           doc_type: docType,
           file_name: file.name,
           base64_data: uint8ArrayToBase64(bytes),
-        };
-        const backendRes = (await browser.runtime.sendMessage(uploadReq)) as
-          | ApiUploadResumeResponse
-          | undefined;
+        });
 
         if (backendRes && backendRes.ok) {
           if (backendRes.profile_synced) {
@@ -558,12 +472,9 @@ export default function App() {
     setNoticeMessage(null);
 
     try {
-      const req: FlushQueuedEditsRequest = {
+      const res = await browser.runtime.sendMessage({
         type: 'HIRELOOP_FLUSH_QUEUED_EDITS',
-      };
-      const res = (await browser.runtime.sendMessage(req)) as
-        | FlushQueuedEditsResponse
-        | undefined;
+      });
       if (!res || !res.ok) {
         setErrorMessage(res?.error || 'Failed to sync self-learning queue');
         return;
@@ -592,12 +503,9 @@ export default function App() {
     setNoticeMessage(null);
 
     try {
-      const req: ClearQueuedEditsRequest = {
+      await browser.runtime.sendMessage({
         type: 'HIRELOOP_CLEAR_QUEUED_EDITS',
-      };
-      await (browser.runtime.sendMessage(
-        req,
-      ) as Promise<ClearQueuedEditsResponse>);
+      });
       setQueuedBatches([]);
       setNoticeMessage('Self-learning queue cleared');
     } catch (error) {
@@ -623,14 +531,10 @@ export default function App() {
         return;
       }
 
-      const payload: AutoFillRequest = {
+      const response = await sendTabMessage(tabId, {
         type: 'HIRELOOP_AUTO_FILL',
         simulateGhostOnLocalhost,
-      };
-      const response = await sendTabMessage<AutoFillRequest, AutoFillResponse>(
-        tabId,
-        payload,
-      );
+      });
 
       if (!response.ok) {
         setAutoFillSummary(null);
@@ -665,11 +569,9 @@ export default function App() {
         return;
       }
 
-      const payload: RunTier1Request = { type: 'HIRELOOP_SCAN_AND_TIER1' };
-      const response = await sendTabMessage<RunTier1Request, RunTier1Response>(
-        tabId,
-        payload,
-      );
+      const response = await sendTabMessage(tabId, {
+        type: 'HIRELOOP_SCAN_AND_TIER1',
+      });
 
       if (!response.ok) {
         setPipelineResult(null);
@@ -701,13 +603,9 @@ export default function App() {
         return;
       }
 
-      const payload: ClearHighlightsRequest = {
+      await sendTabMessage(tabId, {
         type: 'HIRELOOP_CLEAR_HIGHLIGHTS',
-      };
-      await sendTabMessage<ClearHighlightsRequest, ClearHighlightsResponse>(
-        tabId,
-        payload,
-      );
+      });
       setAutoFillSummary(null);
     } catch {
       setErrorMessage(UNSUPPORTED_PAGE_HINT);
@@ -789,7 +687,9 @@ export default function App() {
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                onClick={() => void refreshHealthStatus()}
+                onClick={() => {
+                  refreshHealthStatus();
+                }}
                 disabled={isCheckingHealth}
                 title="Refresh backend health"
                 aria-label="Refresh backend health"
@@ -825,7 +725,10 @@ export default function App() {
               className="flex shrink-0 cursor-pointer items-center gap-1 rounded border border-hl-border bg-hl-badge px-1.5 py-0.5 text-[10px] text-hl-secondary hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
               {health?.reachable ? (
-                <Cloud className="h-2.5 w-2.5 text-hl-success" aria-hidden="true" />
+                <Cloud
+                  className="h-2.5 w-2.5 text-hl-success"
+                  aria-hidden="true"
+                />
               ) : (
                 <CloudOff className="h-2.5 w-2.5" aria-hidden="true" />
               )}
@@ -968,14 +871,18 @@ export default function App() {
             type="file"
             accept=".pdf,application/pdf"
             className="hidden"
-            onChange={(e) => void handleManualPdfUpload('resume', e)}
+            onChange={(e) => {
+              handleManualPdfUpload('resume', e);
+            }}
           />
           <input
             ref={coverLetterInputRef}
             type="file"
             accept=".pdf,application/pdf"
             className="hidden"
-            onChange={(e) => void handleManualPdfUpload('cover_letter', e)}
+            onChange={(e) => {
+              handleManualPdfUpload('cover_letter', e);
+            }}
           />
 
           <div className="mt-1.5 space-y-1.5">

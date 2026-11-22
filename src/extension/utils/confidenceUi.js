@@ -1,5 +1,4 @@
 import { setReactSafeInputValue } from './reactSafeFiller';
-import type { FieldResolutionItem } from './types';
 
 const OVERLAY_HOST_ID = 'hireloop-overlay-host';
 
@@ -79,39 +78,22 @@ const OVERLAY_STYLES = `
   }
 `;
 
-interface SavedElementStyles {
-  outline: string;
-  outlineOffset: string;
-  backgroundColor: string;
-  color: string;
-}
+const savedStyles = new Map();
+const activePills = new Set();
+const activeTabListeners = new Set();
 
-interface FloatingPillRecord {
-  target: HTMLElement;
-  pill: HTMLDivElement;
-}
-
-interface TabListenerRecord {
-  target: HTMLElement;
-  handler: (event: KeyboardEvent) => void;
-}
-
-const savedStyles = new Map<HTMLElement, SavedElementStyles>();
-const activePills = new Set<FloatingPillRecord>();
-const activeTabListeners = new Set<TabListenerRecord>();
-
-let overlayLayer: HTMLDivElement | null = null;
+let overlayLayer = null;
 let positionListenersBound = false;
-let repositionRafId: number | null = null;
+let repositionRafId = null;
 
-function escapeCssValue(value: string): string {
+function escapeCssValue(value) {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
     return CSS.escape(value);
   }
   return value.replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
 }
 
-function ensureOverlayLayer(): HTMLDivElement | null {
+function ensureOverlayLayer() {
   if (!document.body) {
     return null;
   }
@@ -159,7 +141,7 @@ function ensureOverlayLayer(): HTMLDivElement | null {
  * Align pill's RIGHT edge to target's rect.right (clamped inside viewport),
  * sitting just above the input top border so left-aligned labels are never overlapped.
  */
-function positionPill(record: FloatingPillRecord): void {
+function positionPill(record) {
   const { target, pill } = record;
   if (!target.isConnected) {
     pill.style.display = 'none';
@@ -194,21 +176,21 @@ function positionPill(record: FloatingPillRecord): void {
   pill.style.left = `${left}px`;
 }
 
-function repositionAllPills(): void {
+function repositionAllPills() {
   repositionRafId = null;
   for (const record of activePills) {
     positionPill(record);
   }
 }
 
-function scheduleReposition(): void {
+function scheduleReposition() {
   if (repositionRafId !== null) {
     return;
   }
   repositionRafId = window.requestAnimationFrame(repositionAllPills);
 }
 
-function bindPositionListeners(): void {
+function bindPositionListeners() {
   if (positionListenersBound) {
     return;
   }
@@ -220,7 +202,7 @@ function bindPositionListeners(): void {
   positionListenersBound = true;
 }
 
-function unbindPositionListenersIfEmpty(): void {
+function unbindPositionListenersIfEmpty() {
   if (!positionListenersBound || activePills.size > 0) {
     return;
   }
@@ -233,7 +215,7 @@ function unbindPositionListenersIfEmpty(): void {
   positionListenersBound = false;
 }
 
-function rememberOriginalStyles(el: HTMLElement): void {
+function rememberOriginalStyles(el) {
   if (savedStyles.has(el)) {
     return;
   }
@@ -245,7 +227,7 @@ function rememberOriginalStyles(el: HTMLElement): void {
   });
 }
 
-function applySoftGreenStyle(el: HTMLElement): void {
+function applySoftGreenStyle(el) {
   rememberOriginalStyles(el);
   el.style.outline = '2px solid #10B981';
   el.style.outlineOffset = '1px';
@@ -253,37 +235,34 @@ function applySoftGreenStyle(el: HTMLElement): void {
   el.style.color = '#064E3B';
 }
 
-function applyGhostStyle(el: HTMLElement): void {
+function applyGhostStyle(el) {
   rememberOriginalStyles(el);
   el.style.outline = '2px dashed #6366F1';
   el.style.outlineOffset = '1px';
 }
 
-function applyAmberStyle(el: HTMLElement): void {
+function applyAmberStyle(el) {
   rememberOriginalStyles(el);
   el.style.outline = '2px solid #F59E0B';
   el.style.outlineOffset = '1px';
   el.style.backgroundColor = '#FFFBEB';
 }
 
-function mountFloatingPill(
-  target: HTMLElement,
-  pill: HTMLDivElement,
-): FloatingPillRecord | null {
+function mountFloatingPill(target, pill) {
   const layer = ensureOverlayLayer();
   if (!layer) {
     return null;
   }
 
   layer.appendChild(pill);
-  const record: FloatingPillRecord = { target, pill };
+  const record = { target, pill };
   activePills.add(record);
   bindPositionListeners();
   positionPill(record);
   return record;
 }
 
-function removeFloatingPill(record: FloatingPillRecord | null): void {
+function removeFloatingPill(record) {
   if (!record) {
     return;
   }
@@ -292,7 +271,7 @@ function removeFloatingPill(record: FloatingPillRecord | null): void {
   unbindPositionListenersIfEmpty();
 }
 
-export function removeOverlayForElement(el: HTMLElement): void {
+export function removeOverlayForElement(el) {
   for (const record of Array.from(activePills)) {
     if (record.target === el) {
       record.pill.remove();
@@ -308,10 +287,7 @@ export function removeOverlayForElement(el: HTMLElement): void {
   unbindPositionListenersIfEmpty();
 }
 
-export function markElementAutoFilled(
-  el: HTMLElement,
-  badgeText?: string,
-): void {
+export function markElementAutoFilled(el, badgeText) {
   removeOverlayForElement(el);
   applySoftGreenStyle(el);
 
@@ -328,11 +304,11 @@ export function markElementAutoFilled(
   }
 }
 
-export function markFileAttached(el: HTMLElement, fileName: string): void {
+export function markFileAttached(el, fileName) {
   markElementAutoFilled(el, `Attached: ${fileName}`);
 }
 
-export function markElementAmber(el: HTMLElement, badgeNote: string): void {
+export function markElementAmber(el, badgeNote) {
   removeOverlayForElement(el);
   applyAmberStyle(el);
 
@@ -347,7 +323,7 @@ export function markElementAmber(el: HTMLElement, badgeNote: string): void {
   mountFloatingPill(el, badge);
 }
 
-export function clearConfidenceUi(): void {
+export function clearConfidenceUi() {
   for (const [el, original] of savedStyles.entries()) {
     if (el.isConnected) {
       el.style.outline = original.outline;
@@ -377,15 +353,14 @@ export function clearConfidenceUi(): void {
   unbindPositionListenersIfEmpty();
 }
 
-export interface ApplyFieldResolutionOptions {
-  onGhostAccepted?: () => void;
-}
-
-export function applyFieldResolution(
-  item: FieldResolutionItem,
-  options?: ApplyFieldResolutionOptions,
-): 'AUTO_FILL' | 'GHOST_TEXT' | 'NEEDS_USER_INPUT' | 'SKIPPED' {
-  const el = document.querySelector<HTMLElement>(
+/**
+ * Applies confidence-based styling & fills to a target DOM element stamped with data-hl-uid.
+ * @param {{ field_uid: string, proposed_value: string | null, confidence_score: number, action: string, badge_note?: string }} item
+ * @param {{ onGhostAccepted?: () => void }} [options]
+ * @returns {'AUTO_FILL' | 'GHOST_TEXT' | 'NEEDS_USER_INPUT' | 'SKIPPED'}
+ */
+export function applyFieldResolution(item, options) {
+  const el = document.querySelector(
     `[data-hl-uid="${escapeCssValue(item.field_uid)}"]`,
   );
 
@@ -436,14 +411,14 @@ export function applyFieldResolution(
     const pillRecord = mountFloatingPill(el, pill);
     let accepted = false;
 
-    const handleTabKey = (event: KeyboardEvent) => {
+    const handleTabKey = (event) => {
       if (event.key === 'Tab' && !event.shiftKey) {
         event.preventDefault();
         acceptSuggestion();
       }
     };
 
-    const listenerRecord: TabListenerRecord = {
+    const listenerRecord = {
       target: el,
       handler: handleTabKey,
     };

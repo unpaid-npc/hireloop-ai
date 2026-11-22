@@ -1,5 +1,3 @@
-import type { DistilledField, DistillResult, FieldType } from './types';
-
 const MAX_LABEL_LENGTH = 300;
 const MAX_OPTIONS = 25;
 
@@ -27,7 +25,7 @@ const HEADING_SELECTOR = 'h1, h2, h3, h4';
 const SELECT_PLACEHOLDER_PATTERN =
   /^(?:select(?:\s+an?\s+option|\s+one|\.\.\.)?|choose(?:\s+an?\s+option|\s+one|\.\.\.)?|please\s+select.*|--.*|—.*)$/i;
 
-function escapeSelectorValue(value: string): string {
+function escapeSelectorValue(value) {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
     return CSS.escape(value);
   }
@@ -37,8 +35,10 @@ function escapeSelectorValue(value: string): string {
 /**
  * Guardrail #5: Strip HTML tags, zero-width/invisible Unicode characters,
  * and control characters; collapse whitespace; trim; and cap at 300 chars.
+ * @param {string} text
+ * @returns {string}
  */
-export function sanitizeLabel(text: string): string {
+export function sanitizeLabel(text) {
   const cleaned = text
     .replace(/<[^>]*>/g, ' ')
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
@@ -52,7 +52,7 @@ export function sanitizeLabel(text: string): string {
   return cleaned.slice(0, MAX_LABEL_LENGTH).trimEnd();
 }
 
-function isHiddenByStyleOrAttrs(el: Element): boolean {
+function isHiddenByStyleOrAttrs(el) {
   if (
     el.hasAttribute('hidden') ||
     el.hasAttribute('disabled') ||
@@ -65,7 +65,10 @@ function isHiddenByStyleOrAttrs(el: Element): boolean {
     return true;
   }
 
-  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.getComputedStyle === 'function'
+  ) {
     const style = window.getComputedStyle(el);
     if (
       style.display === 'none' ||
@@ -80,7 +83,7 @@ function isHiddenByStyleOrAttrs(el: Element): boolean {
   return false;
 }
 
-export function isElementVisible(el: Element): boolean {
+export function isElementVisible(el) {
   if (isHiddenByStyleOrAttrs(el)) {
     return false;
   }
@@ -101,7 +104,7 @@ export function isElementVisible(el: Element): boolean {
   return true;
 }
 
-function isNodeHiddenForText(el: Element): boolean {
+function isNodeHiddenForText(el) {
   if (
     el.hasAttribute('hidden') ||
     el.getAttribute('aria-hidden') === 'true'
@@ -113,7 +116,10 @@ function isNodeHiddenForText(el: Element): boolean {
     return true;
   }
 
-  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.getComputedStyle === 'function'
+  ) {
     const style = window.getComputedStyle(el);
     if (
       style.display === 'none' ||
@@ -129,7 +135,7 @@ function isNodeHiddenForText(el: Element): boolean {
   return false;
 }
 
-function extractVisibleText(node: Node): string {
+function extractVisibleText(node) {
   if (node.nodeType === Node.TEXT_NODE) {
     return node.textContent ?? '';
   }
@@ -138,13 +144,12 @@ function extractVisibleText(node: Node): string {
     return '';
   }
 
-  const el = node as Element;
-  if (IGNORED_TEXT_TAGS.has(el.tagName) || isNodeHiddenForText(el)) {
+  if (IGNORED_TEXT_TAGS.has(node.tagName) || isNodeHiddenForText(node)) {
     return '';
   }
 
-  const parts: string[] = [];
-  for (const child of Array.from(el.childNodes)) {
+  const parts = [];
+  for (const child of Array.from(node.childNodes)) {
     const chunk = extractVisibleText(child);
     if (chunk.length > 0) {
       parts.push(chunk);
@@ -153,14 +158,14 @@ function extractVisibleText(node: Node): string {
   return parts.join(' ');
 }
 
-function resolveAriaLabelledBy(el: Element, root: ParentNode): string {
+function resolveAriaLabelledBy(el, root) {
   const labelledBy = el.getAttribute('aria-labelledby');
   if (!labelledBy) {
     return '';
   }
 
   const doc = el.ownerDocument ?? (root instanceof Document ? root : document);
-  const texts: string[] = [];
+  const texts = [];
 
   for (const id of labelledBy.trim().split(/\s+/)) {
     if (!id) continue;
@@ -176,7 +181,7 @@ function resolveAriaLabelledBy(el: Element, root: ParentNode): string {
   return sanitizeLabel(texts.join(' '));
 }
 
-function extractLabelForElement(el: Element, root: ParentNode): string {
+function extractLabelForElement(el, root) {
   const id = el.getAttribute('id');
   if (id) {
     const escapedId = escapeSelectorValue(id);
@@ -203,11 +208,11 @@ function extractLabelForElement(el: Element, root: ParentNode): string {
   return '';
 }
 
-function findPrecedingWrapperText(el: Element): string {
-  let current: Element | null = el;
+function findPrecedingWrapperText(el) {
+  let current = el;
 
   for (let depth = 0; depth < 2 && current?.parentElement; depth += 1) {
-    const parent: Element = current.parentElement;
+    const parent = current.parentElement;
     if (
       parent.tagName === 'FORM' ||
       parent.tagName === 'BODY' ||
@@ -238,7 +243,7 @@ function findPrecedingWrapperText(el: Element): string {
   return '';
 }
 
-function resolveLabelText(el: Element, root: ParentNode): string {
+function resolveLabelText(el, root) {
   // (a) label[for="<id>"] (ignoring hidden child spans) or closest('label')
   const explicitLabel = extractLabelForElement(el, root);
   if (explicitLabel) {
@@ -282,7 +287,7 @@ function resolveLabelText(el: Element, root: ParentNode): string {
   return 'Unlabeled Field';
 }
 
-function extractRadioOptionLabel(radio: HTMLInputElement, root: ParentNode): string {
+function extractRadioOptionLabel(radio, root) {
   const fromLabel = extractLabelForElement(radio, root);
   if (fromLabel) {
     return fromLabel;
@@ -308,23 +313,24 @@ function extractRadioOptionLabel(radio: HTMLInputElement, root: ParentNode): str
   return sanitizeLabel(radio.value || '');
 }
 
-function findLowestCommonContainer(elements: Element[]): Element | null {
+function findLowestCommonContainer(elements) {
   const first = elements[0];
   if (!first) {
     return null;
   }
 
-  let candidate: Element | null = first.parentElement;
+  let candidate = first.parentElement;
   while (candidate) {
-    if (elements.every((el) => candidate!.contains(el))) {
-      return candidate;
+    const container = candidate;
+    if (elements.every((el) => container.contains(el))) {
+      return container;
     }
     candidate = candidate.parentElement;
   }
   return null;
 }
 
-function resolveRadioGroupContainer(radios: HTMLInputElement[]): Element | null {
+function resolveRadioGroupContainer(radios) {
   const first = radios[0];
   if (!first) {
     return null;
@@ -337,9 +343,9 @@ function resolveRadioGroupContainer(radios: HTMLInputElement[]): Element | null 
 
   const common = findLowestCommonContainer(radios);
   if (common && common.tagName !== 'FORM' && common.tagName !== 'BODY') {
-    const otherControls = Array.from(common.querySelectorAll(CONTROL_SELECTOR)).filter(
-      (ctrl) => !radios.includes(ctrl as HTMLInputElement),
-    );
+    const otherControls = Array.from(
+      common.querySelectorAll(CONTROL_SELECTOR),
+    ).filter((ctrl) => !radios.includes(ctrl));
     if (otherControls.length === 0) {
       return common;
     }
@@ -348,11 +354,7 @@ function resolveRadioGroupContainer(radios: HTMLInputElement[]): Element | null 
   return null;
 }
 
-function resolveRadioGroupLabel(
-  radios: HTMLInputElement[],
-  groupContainer: Element | null,
-  root: ParentNode,
-): { label: string; usedLegend: Element | null } {
+function resolveRadioGroupLabel(radios, groupContainer, root) {
   const first = radios[0];
   if (!first) {
     return { label: 'Unlabeled Field', usedLegend: null };
@@ -421,11 +423,8 @@ function resolveRadioGroupLabel(
   return { label: 'Unlabeled Field', usedLegend: null };
 }
 
-function resolveSectionHeader(
-  el: Element,
-  skipLegend: Element | null = null,
-): string {
-  let current: Element | null = el;
+function resolveSectionHeader(el, skipLegend = null) {
+  let current = el;
 
   while (current) {
     // Check preceding siblings at this level for headings
@@ -458,7 +457,7 @@ function resolveSectionHeader(
       sibling = sibling.previousElementSibling;
     }
 
-    const parent: Element | null = current.parentElement;
+    const parent = current.parentElement;
     if (!parent) {
       break;
     }
@@ -479,7 +478,7 @@ function resolveSectionHeader(
   return '';
 }
 
-function resolveFieldType(el: Element): FieldType {
+function resolveFieldType(el) {
   if (el.getAttribute('role') === 'combobox') {
     return 'combobox';
   }
@@ -522,7 +521,7 @@ function resolveFieldType(el: Element): FieldType {
   return 'text';
 }
 
-function extractAutomationId(el: Element): string {
+function extractAutomationId(el) {
   return (
     el.getAttribute('data-automation-id')?.trim() ||
     el.getAttribute('data-qa')?.trim() ||
@@ -532,8 +531,8 @@ function extractAutomationId(el: Element): string {
   );
 }
 
-function extractSelectOptions(select: HTMLSelectElement): string[] {
-  const options: string[] = [];
+function extractSelectOptions(select) {
+  const options = [];
 
   for (const opt of Array.from(select.options)) {
     if (options.length >= MAX_OPTIONS) {
@@ -549,8 +548,11 @@ function extractSelectOptions(select: HTMLSelectElement): string[] {
     const hasEmptyValue = opt.value.trim() === '';
 
     if (
-      (hasEmptyValue && (opt.index === 0 || isPlaceholderText || opt.disabled)) ||
-      (opt.index === 0 && isPlaceholderText && (opt.disabled || !opt.hasAttribute('value')))
+      (hasEmptyValue &&
+        (opt.index === 0 || isPlaceholderText || opt.disabled)) ||
+      (opt.index === 0 &&
+        isPlaceholderText &&
+        (opt.disabled || !opt.hasAttribute('value')))
     ) {
       continue;
     }
@@ -561,7 +563,7 @@ function extractSelectOptions(select: HTMLSelectElement): string[] {
   return options;
 }
 
-function extractComboboxOptions(el: Element, root: ParentNode): string[] {
+function extractComboboxOptions(el, root) {
   const controlsId = el.getAttribute('aria-controls');
   if (!controlsId) {
     return [];
@@ -573,7 +575,7 @@ function extractComboboxOptions(el: Element, root: ParentNode): string[] {
     return [];
   }
 
-  const options: string[] = [];
+  const options = [];
   for (const opt of Array.from(listbox.querySelectorAll('[role="option"]'))) {
     if (options.length >= MAX_OPTIONS) {
       break;
@@ -586,22 +588,25 @@ function extractComboboxOptions(el: Element, root: ParentNode): string[] {
   return options;
 }
 
-function isFieldRequired(el: Element): boolean {
+function isFieldRequired(el) {
   return (
-    el.hasAttribute('required') ||
-    el.getAttribute('aria-required') === 'true'
+    el.hasAttribute('required') || el.getAttribute('aria-required') === 'true'
   );
 }
 
-export function distillCareerPageDOM(root: ParentNode = document): DistillResult {
+/**
+ * Distills visible career-page form controls into compact field descriptors,
+ * stamping each with data-hl-uid while skipping hidden, extension-UI, and password inputs.
+ */
+export function distillCareerPageDOM(root = document) {
   const portal_domain =
     typeof window !== 'undefined' && window.location?.hostname
       ? window.location.hostname
       : 'unknown';
 
   const candidates = Array.from(root.querySelectorAll(CONTROL_SELECTOR));
-  const fields: DistilledField[] = [];
-  const seenRadioGroups = new Set<string>();
+  const fields = [];
+  const seenRadioGroups = new Set();
 
   let skipped_hidden_count = 0;
   let skipped_sensitive_count = 0;
@@ -639,11 +644,10 @@ export function distillCareerPageDOM(root: ParentNode = document): DistillResult
 
       const escapedName = escapeSelectorValue(groupName);
       const groupRadios = Array.from(
-        root.querySelectorAll<HTMLInputElement>(
-          `input[type="radio"][name="${escapedName}"]`,
-        ),
+        root.querySelectorAll(`input[type="radio"][name="${escapedName}"]`),
       ).filter(
-        (radio) => !radio.closest('[data-hireloop-ui]') && isElementVisible(radio),
+        (radio) =>
+          !radio.closest('[data-hireloop-ui]') && isElementVisible(radio),
       );
 
       if (groupRadios.length === 0) {
@@ -671,7 +675,7 @@ export function distillCareerPageDOM(root: ParentNode = document): DistillResult
         usedLegend,
       );
 
-      const options: string[] = [];
+      const options = [];
       for (const radio of groupRadios) {
         if (options.length >= MAX_OPTIONS) {
           break;
@@ -709,7 +713,7 @@ export function distillCareerPageDOM(root: ParentNode = document): DistillResult
     const section_header = resolveSectionHeader(el);
     const automation_id = extractAutomationId(el);
 
-    let options: string[] = [];
+    let options = [];
     if (el instanceof HTMLSelectElement) {
       options = extractSelectOptions(el);
     } else if (field_type === 'combobox') {

@@ -1,12 +1,3 @@
-import type {
-  CandidateLocalProfile,
-  DistilledField,
-  DistillResult,
-  EvaluatedField,
-  FieldType,
-  Tier1PipelineResult,
-} from './types';
-
 /**
  * Guardrail #4: Block legal attestations, signatures, compliance disclosures,
  * government/financial identifiers, and EEO/demographic fields from automated fill.
@@ -51,21 +42,14 @@ const NON_PROFILE_QUESTION_REGEX =
 const GENERIC_LABEL_REGEX =
   /^(?:unlabeled\s+field|url|link|website|profile|contact|location|address|name|phone|number|code|field|input|value|text)$/i;
 
-const NON_SCALAR_FIELD_TYPES = new Set<FieldType>([
+const NON_SCALAR_FIELD_TYPES = new Set([
   'textarea',
   'checkbox',
   'radio',
   'file',
 ]);
 
-interface Tier1Rule {
-  key: keyof CandidateLocalProfile;
-  pattern: RegExp;
-  exclude?: RegExp;
-  allowedTypes?: ReadonlySet<FieldType>;
-}
-
-const TEXT_LIKE_TYPES: ReadonlySet<FieldType> = new Set<FieldType>([
+const TEXT_LIKE_TYPES = new Set([
   'text',
   'email',
   'tel',
@@ -74,13 +58,9 @@ const TEXT_LIKE_TYPES: ReadonlySet<FieldType> = new Set<FieldType>([
   'combobox',
 ]);
 
-const SELECT_OR_TEXT_TYPES: ReadonlySet<FieldType> = new Set<FieldType>([
-  'text',
-  'select',
-  'combobox',
-]);
+const SELECT_OR_TEXT_TYPES = new Set(['text', 'select', 'combobox']);
 
-const TIER1_RULES: readonly Tier1Rule[] = [
+const TIER1_RULES = [
   {
     key: 'linkedin_url',
     pattern: /\blinked\s*in\b/i,
@@ -133,7 +113,8 @@ const TIER1_RULES: readonly Tier1Rule[] = [
     key: 'phone_number',
     pattern:
       /\b(?:phone(?:\s+number)?|mobile(?:\s+(?:phone|number))?|cell(?:\s+(?:phone|number))?|telephone(?:\s+number)?|contact\s+number)\b/i,
-    exclude: /\b(?:code|country\s+code|dial|ext|extension|screen|interview|emergency|reference)\b/i,
+    exclude:
+      /\b(?:code|country\s+code|dial|ext|extension|screen|interview|emergency|reference)\b/i,
     allowedTypes: TEXT_LIKE_TYPES,
   },
   {
@@ -186,7 +167,7 @@ const TIER1_RULES: readonly Tier1Rule[] = [
   },
 ];
 
-function normalizeIdentifier(raw: string): string {
+function normalizeIdentifier(raw) {
   return raw
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[-_./]+/g, ' ')
@@ -195,10 +176,7 @@ function normalizeIdentifier(raw: string): string {
     .trim();
 }
 
-function matchProfileKeyForText(
-  text: string,
-  fieldType: FieldType,
-): keyof CandidateLocalProfile | null {
+function matchProfileKeyForText(text, fieldType) {
   if (!text || text.length > 90) {
     return null;
   }
@@ -222,9 +200,7 @@ function matchProfileKeyForText(
   return null;
 }
 
-function resolveTier1ProfileKey(
-  field: DistilledField,
-): keyof CandidateLocalProfile | null {
+function resolveTier1ProfileKey(field) {
   if (NON_SCALAR_FIELD_TYPES.has(field.field_type)) {
     return null;
   }
@@ -272,13 +248,13 @@ function resolveTier1ProfileKey(
  * Strips empty optional keys (empty automation_id, empty options array,
  * false required, empty section_header) before estimating compact token count.
  */
-export function estimateCompactPayloadTokens(fields: DistilledField[]): number {
+export function estimateCompactPayloadTokens(fields) {
   if (fields.length === 0) {
     return 0;
   }
 
   const compact = fields.map((field) => {
-    const entry: Record<string, unknown> = {
+    const entry = {
       field_uid: field.field_uid,
       label_text: field.label_text,
       field_type: field.field_type,
@@ -303,14 +279,15 @@ export function estimateCompactPayloadTokens(fields: DistilledField[]): number {
   return Math.ceil(JSON.stringify(compact).length / 4);
 }
 
-export function runTier1Matching(
-  distillResult: DistillResult,
-  profile: CandidateLocalProfile | null,
-): Tier1PipelineResult {
+/**
+ * Runs <1ms local Tier 1 heuristics, Guardrail #4 legal/sensitive blocking,
+ * and file upload classification against the distilled DOM fields.
+ */
+export function runTier1Matching(distillResult, profile) {
   const startMs = performance.now();
 
-  const evaluated_fields: EvaluatedField[] = [];
-  const unresolved_fields: DistilledField[] = [];
+  const evaluated_fields = [];
+  const unresolved_fields = [];
 
   let tier1_matched_count = 0;
   let guardrail_blocked_count = 0;

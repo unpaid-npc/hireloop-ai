@@ -23,31 +23,6 @@ import {
   LEGAL_AND_SENSITIVE_REGEX,
   runTier1Matching,
 } from '@/utils/tier1Heuristics';
-import type {
-  ApiLearnEditsRequest,
-  ApiLearnEditsResponse,
-  ApiMapFieldsRequest,
-  ApiMapFieldsResponse,
-  AutoFillRequest,
-  AutoFillResponse,
-  AutoFillSummary,
-  BackendMappedField,
-  CandidateLocalProfile,
-  ClearHighlightsRequest,
-  ClearHighlightsResponse,
-  DistilledField,
-  DocumentType,
-  GetDocumentDataRequest,
-  GetDocumentDataResponse,
-  LearnedEditItem,
-  RunTier1Request,
-  RunTier1Response,
-  ScanDomRequest,
-  ScanDomResponse,
-  StoredDocumentPayload,
-  Tier1PipelineResult,
-  WorkExperienceItem,
-} from '@/utils/types';
 
 const WIDGET_HOST_ID = 'hireloop-widget-host';
 
@@ -196,58 +171,34 @@ const WIDGET_STYLES = `
   }
 `;
 
-function escapeCssValue(value: string): string {
+function escapeCssValue(value) {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
     return CSS.escape(value);
   }
   return value.replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
 }
 
-function isMessageWithType(
-  message: unknown,
-  type: string,
-): message is { type: string } {
+function isMessageWithType(message, type) {
   return (
     typeof message === 'object' &&
     message !== null &&
     'type' in message &&
-    (message as { type?: unknown }).type === type
+    message.type === type
   );
 }
 
-function isScanDomRequest(message: unknown): message is ScanDomRequest {
-  return isMessageWithType(message, 'HIRELOOP_SCAN_DOM');
-}
-
-function isRunTier1Request(message: unknown): message is RunTier1Request {
-  return isMessageWithType(message, 'HIRELOOP_SCAN_AND_TIER1');
-}
-
-function isAutoFillRequest(message: unknown): message is AutoFillRequest {
-  return isMessageWithType(message, 'HIRELOOP_AUTO_FILL');
-}
-
-function isClearHighlightsRequest(
-  message: unknown,
-): message is ClearHighlightsRequest {
-  return isMessageWithType(message, 'HIRELOOP_CLEAR_HIGHLIGHTS');
-}
-
-function isCandidateLocalProfile(
-  value: unknown,
-): value is CandidateLocalProfile {
+function isCandidateLocalProfile(value) {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
-  const candidate = value as Record<string, unknown>;
   return (
-    typeof candidate.first_name === 'string' &&
-    typeof candidate.last_name === 'string' &&
-    typeof candidate.email === 'string'
+    typeof value.first_name === 'string' &&
+    typeof value.last_name === 'string' &&
+    typeof value.email === 'string'
   );
 }
 
-function isWorkExperienceList(value: unknown): value is WorkExperienceItem[] {
+function isWorkExperienceList(value) {
   if (!Array.isArray(value)) {
     return false;
   }
@@ -255,34 +206,29 @@ function isWorkExperienceList(value: unknown): value is WorkExperienceItem[] {
     (item) =>
       typeof item === 'object' &&
       item !== null &&
-      typeof (item as Record<string, unknown>).company_name === 'string' &&
-      typeof (item as Record<string, unknown>).job_title === 'string',
+      typeof item.company_name === 'string' &&
+      typeof item.job_title === 'string',
   );
 }
 
-async function loadStoredProfile(): Promise<CandidateLocalProfile | null> {
+async function loadStoredProfile() {
   const stored = await browser.storage.local.get(STORAGE_KEY_PROFILE);
   const rawProfile = stored[STORAGE_KEY_PROFILE];
   return isCandidateLocalProfile(rawProfile) ? rawProfile : null;
 }
 
-async function loadStoredWorkExperiences(): Promise<WorkExperienceItem[]> {
+async function loadStoredWorkExperiences() {
   const stored = await browser.storage.local.get(STORAGE_KEY_WORK_EXPERIENCES);
   const raw = stored[STORAGE_KEY_WORK_EXPERIENCES];
   return isWorkExperienceList(raw) ? raw : [];
 }
 
-async function fetchStoredDocument(
-  docType: DocumentType,
-): Promise<StoredDocumentPayload | null> {
+async function fetchStoredDocument(docType) {
   try {
-    const req: GetDocumentDataRequest = {
+    const res = await browser.runtime.sendMessage({
       type: 'HIRELOOP_GET_DOCUMENT_DATA',
       doc_type: docType,
-    };
-    const res = (await browser.runtime.sendMessage(req)) as
-      | GetDocumentDataResponse
-      | undefined;
+    });
     if (res && res.ok) {
       return res.document;
     }
@@ -293,21 +239,15 @@ async function fetchStoredDocument(
   }
 }
 
-async function requestBackendFieldMapping(
-  portalDomain: string,
-  fields: DistilledField[],
-): Promise<ApiMapFieldsResponse> {
+async function requestBackendFieldMapping(portalDomain, fields) {
   try {
-    const req: ApiMapFieldsRequest = {
+    const res = await browser.runtime.sendMessage({
       type: 'HIRELOOP_API_MAP_FIELDS',
       payload: {
         portal_domain: portalDomain,
         fields,
       },
-    };
-    const res = (await browser.runtime.sendMessage(req)) as
-      | ApiMapFieldsResponse
-      | undefined;
+    });
     return (
       res ?? {
         ok: false,
@@ -325,12 +265,7 @@ async function requestBackendFieldMapping(
   }
 }
 
-function resolveComboboxTargetValue(
-  field: DistilledField,
-  profile: CandidateLocalProfile | null,
-  experiences: WorkExperienceItem[],
-  isLocalhost: boolean,
-): string | null {
+function resolveComboboxTargetValue(field, profile, experiences, isLocalhost) {
   const label = field.label_text;
 
   if (/\b(?:stack|tech|skill|framework|language|backend)\b/i.test(label)) {
@@ -353,7 +288,7 @@ function resolveComboboxTargetValue(
   return null;
 }
 
-function buildBackendBadgeNote(mapped: BackendMappedField): string {
+function buildBackendBadgeNote(mapped) {
   const pct = Math.round(mapped.confidence_score * 100);
   if (mapped.action === 'NEEDS_USER_INPUT') {
     return mapped.tier_used
@@ -378,11 +313,11 @@ export default defineContentScript({
     console.log('[HireLoop] Content script attached');
 
     const tracker = new SelfLearningTracker();
-    let statusEl: HTMLDivElement | null = null;
-    let learnBarEl: HTMLDivElement | null = null;
-    let learnTextEl: HTMLDivElement | null = null;
-    let saveMemoryBtnEl: HTMLButtonElement | null = null;
-    let pendingEdits: LearnedEditItem[] = [];
+    let statusEl = null;
+    let learnBarEl = null;
+    let learnTextEl = null;
+    let saveMemoryBtnEl = null;
+    let pendingEdits = [];
 
     let liveCounts = {
       green: 0,
@@ -392,13 +327,13 @@ export default defineContentScript({
       repeaters: 0,
     };
 
-    function setWidgetStatus(text: string): void {
+    function setWidgetStatus(text) {
       if (statusEl) {
         statusEl.textContent = text;
       }
     }
 
-    function renderLiveCountStatus(): void {
+    function renderLiveCountStatus() {
       const parts = [
         `${liveCounts.green} green`,
         `${liveCounts.ghost} ghost`,
@@ -413,7 +348,7 @@ export default defineContentScript({
       setWidgetStatus(parts.join(' · '));
     }
 
-    function updateLearnConfirmationBar(edits: LearnedEditItem[]): void {
+    function updateLearnConfirmationBar(edits) {
       pendingEdits = edits;
       if (!learnBarEl || !learnTextEl) {
         return;
@@ -428,7 +363,7 @@ export default defineContentScript({
       learnBarEl.classList.add('visible');
     }
 
-    async function handleSavePendingEdits(): Promise<void> {
+    async function handleSavePendingEdits() {
       const editsToSave = tracker.getPendingEdits();
       if (editsToSave.length === 0) {
         updateLearnConfirmationBar([]);
@@ -441,16 +376,13 @@ export default defineContentScript({
       }
 
       try {
-        const req: ApiLearnEditsRequest = {
+        const res = await browser.runtime.sendMessage({
           type: 'HIRELOOP_API_LEARN_EDITS',
           payload: {
             portal_domain: tracker.getPortalDomain(),
             edits: editsToSave,
           },
-        };
-        const res = (await browser.runtime.sendMessage(req)) as
-          | ApiLearnEditsResponse
-          | undefined;
+        });
 
         if (!res || !res.ok) {
           setWidgetStatus(res?.error || 'Failed to save edits');
@@ -477,7 +409,7 @@ export default defineContentScript({
       }
     }
 
-    function resetAllHighlightsAndTracking(statusText: string): void {
+    function resetAllHighlightsAndTracking(statusText) {
       tracker.stopTracking();
       updateLearnConfirmationBar([]);
       clearConfidenceUi();
@@ -491,9 +423,7 @@ export default defineContentScript({
       setWidgetStatus(statusText);
     }
 
-    async function executeAutoFill(
-      simulateGhostOnLocalhost = false,
-    ): Promise<{ summary: AutoFillSummary; pipeline: Tier1PipelineResult }> {
+    async function executeAutoFill(simulateGhostOnLocalhost = false) {
       tracker.stopTracking();
       updateLearnConfirmationBar([]);
       clearConfidenceUi();
@@ -512,7 +442,7 @@ export default defineContentScript({
       let file_pending_count = 0;
       let files_attached_count = 0;
       let backend_mapped_count = 0;
-      let backend_status: 'ONLINE' | 'OFFLINE' | 'SKIPPED' = 'SKIPPED';
+      let backend_status = 'SKIPPED';
 
       const isLocalhost =
         window.location.hostname === '127.0.0.1' ||
@@ -529,12 +459,12 @@ export default defineContentScript({
         renderLiveCountStatus();
       };
 
-      const pendingFileFields: DistilledField[] = [];
-      const unresolvedForBackend: DistilledField[] = [];
+      const pendingFileFields = [];
+      const unresolvedForBackend = [];
 
       for (const evaluated of pipeline.evaluated_fields) {
         const { field, decision } = evaluated;
-        const targetEl = document.querySelector<HTMLElement>(
+        const targetEl = document.querySelector(
           `[data-hl-uid="${escapeCssValue(field.field_uid)}"]`,
         );
 
@@ -611,7 +541,7 @@ export default defineContentScript({
 
         if (backendRes.ok) {
           backend_status = 'ONLINE';
-          const mappedByUid = new Map<string, BackendMappedField>();
+          const mappedByUid = new Map();
           for (const mapped of backendRes.data.mapped_fields) {
             mappedByUid.set(mapped.field_uid, mapped);
           }
@@ -736,7 +666,7 @@ export default defineContentScript({
 
       // Attach PDFs to file inputs via DataTransfer from IndexedDB
       for (const fileField of pendingFileFields) {
-        const fileEl = document.querySelector<HTMLElement>(
+        const fileEl = document.querySelector(
           `[data-hl-uid="${escapeCssValue(fileField.field_uid)}"]`,
         );
         if (!(fileEl instanceof HTMLInputElement)) {
@@ -795,7 +725,7 @@ export default defineContentScript({
       };
       renderLiveCountStatus();
 
-      const summary: AutoFillSummary = {
+      const summary = {
         auto_filled_count,
         ghost_text_count,
         manual_amber_count,
@@ -816,7 +746,7 @@ export default defineContentScript({
       return { summary, pipeline };
     }
 
-    function mountFloatingWidget(): void {
+    function mountFloatingWidget() {
       if (!document.body || document.getElementById(WIDGET_HOST_ID)) {
         return;
       }
@@ -868,7 +798,7 @@ export default defineContentScript({
 
       autoFillBtn.addEventListener('click', () => {
         setWidgetStatus('Running Auto-Fill...');
-        void executeAutoFill(false).catch((error) => {
+        executeAutoFill(false).catch((error) => {
           console.error('[HireLoop] Widget Auto-Fill failed:', error);
           setWidgetStatus('Auto-Fill error');
         });
@@ -900,7 +830,7 @@ export default defineContentScript({
       saveMemoryBtnEl.className = 'hl-btn hl-btn-save';
       saveMemoryBtnEl.textContent = 'Save to Memory';
       saveMemoryBtnEl.addEventListener('click', () => {
-        void handleSavePendingEdits();
+        handleSavePendingEdits();
       });
 
       const dismissBtn = document.createElement('button');
@@ -942,89 +872,77 @@ export default defineContentScript({
       });
     }
 
-    browser.runtime.onMessage.addListener(
-      (
-        message: unknown,
-        _sender: Browser.runtime.MessageSender,
-        sendResponse: (
-          response:
-            | ScanDomResponse
-            | RunTier1Response
-            | AutoFillResponse
-            | ClearHighlightsResponse,
-        ) => void,
-      ) => {
-        if (isScanDomRequest(message)) {
+    browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (isMessageWithType(message, 'HIRELOOP_SCAN_DOM')) {
+        try {
+          const result = distillCareerPageDOM();
+          console.log(
+            `[HireLoop] Distilled ${result.fields.length} fields (~${result.estimated_tokens} tokens)`,
+          );
+          sendResponse({ ok: true, result });
+        } catch (error) {
+          const errorMessage =
+            error instanceof Error
+              ? error.message
+              : 'Failed to distill career page DOM';
+          console.error('[HireLoop] DOM distillation failed:', error);
+          sendResponse({ ok: false, error: errorMessage });
+        }
+
+        return true;
+      }
+
+      if (isMessageWithType(message, 'HIRELOOP_SCAN_AND_TIER1')) {
+        (async () => {
           try {
-            const result = distillCareerPageDOM();
+            const profile = await loadStoredProfile();
+            const distillResult = distillCareerPageDOM();
+            const res = runTier1Matching(distillResult, profile);
+
             console.log(
-              `[HireLoop] Distilled ${result.fields.length} fields (~${result.estimated_tokens} tokens)`,
+              `[HireLoop] Tier 1 resolved ${res.tier1_matched_count}/${res.total_fields} in ${res.tier1_elapsed_ms}ms (backend payload ~${res.backend_estimated_tokens} tokens)`,
             );
-            sendResponse({ ok: true, result });
+            sendResponse({ ok: true, result: res });
           } catch (error) {
             const errorMessage =
               error instanceof Error
                 ? error.message
-                : 'Failed to distill career page DOM';
-            console.error('[HireLoop] DOM distillation failed:', error);
+                : 'Failed to run Tier 1 local heuristics';
+            console.error('[HireLoop] Tier 1 pipeline failed:', error);
             sendResponse({ ok: false, error: errorMessage });
           }
+        })();
 
-          return true;
-        }
+        return true;
+      }
 
-        if (isRunTier1Request(message)) {
-          void (async () => {
-            try {
-              const profile = await loadStoredProfile();
-              const distillResult = distillCareerPageDOM();
-              const res = runTier1Matching(distillResult, profile);
+      if (isMessageWithType(message, 'HIRELOOP_AUTO_FILL')) {
+        (async () => {
+          try {
+            const { summary, pipeline } = await executeAutoFill(
+              Boolean(message.simulateGhostOnLocalhost),
+            );
+            sendResponse({ ok: true, summary, pipeline });
+          } catch (error) {
+            const errorMessage =
+              error instanceof Error
+                ? error.message
+                : 'Failed to run Auto-Fill';
+            console.error('[HireLoop] Auto-Fill failed:', error);
+            sendResponse({ ok: false, error: errorMessage });
+          }
+        })();
 
-              console.log(
-                `[HireLoop] Tier 1 resolved ${res.tier1_matched_count}/${res.total_fields} in ${res.tier1_elapsed_ms}ms (backend payload ~${res.backend_estimated_tokens} tokens)`,
-              );
-              sendResponse({ ok: true, result: res });
-            } catch (error) {
-              const errorMessage =
-                error instanceof Error
-                  ? error.message
-                  : 'Failed to run Tier 1 local heuristics';
-              console.error('[HireLoop] Tier 1 pipeline failed:', error);
-              sendResponse({ ok: false, error: errorMessage });
-            }
-          })();
+        return true;
+      }
 
-          return true;
-        }
+      if (isMessageWithType(message, 'HIRELOOP_CLEAR_HIGHLIGHTS')) {
+        resetAllHighlightsAndTracking('Ready · Highlights cleared');
+        sendResponse({ ok: true });
+        return true;
+      }
 
-        if (isAutoFillRequest(message)) {
-          void (async () => {
-            try {
-              const { summary, pipeline } = await executeAutoFill(
-                Boolean(message.simulateGhostOnLocalhost),
-              );
-              sendResponse({ ok: true, summary, pipeline });
-            } catch (error) {
-              const errorMessage =
-                error instanceof Error
-                  ? error.message
-                  : 'Failed to run Auto-Fill';
-              console.error('[HireLoop] Auto-Fill failed:', error);
-              sendResponse({ ok: false, error: errorMessage });
-            }
-          })();
-
-          return true;
-        }
-
-        if (isClearHighlightsRequest(message)) {
-          resetAllHighlightsAndTracking('Ready · Highlights cleared');
-          sendResponse({ ok: true });
-          return true;
-        }
-
-        return undefined;
-      },
-    );
+      return undefined;
+    });
   },
 });

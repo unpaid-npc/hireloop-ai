@@ -1,7 +1,6 @@
 import { markElementAutoFilled } from './confidenceUi';
 import { isElementVisible, sanitizeLabel } from './domDistiller';
 import { setReactSafeInputValue } from './reactSafeFiller';
-import type { WorkExperienceItem } from './types';
 
 const ADD_WORK_EXP_BUTTON_REGEX =
   /add\s*(another)?\s*(work\s*)?(experience|position|job)/i;
@@ -15,15 +14,15 @@ const WORK_FIELD_CONTROL_SELECTOR =
 const COMBOBOX_WAIT_MS = 400;
 const REPEATER_WAIT_MS = 2000;
 
-function escapeCssValue(value: string): string {
+function escapeCssValue(value) {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
     return CSS.escape(value);
   }
   return value.replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
 }
 
-function getVisibleListboxOptions(comboboxEl: HTMLElement): HTMLElement[] {
-  const listboxes: Element[] = [];
+function getVisibleListboxOptions(comboboxEl) {
+  const listboxes = [];
 
   const controlledId =
     comboboxEl.getAttribute('aria-controls') ||
@@ -43,12 +42,12 @@ function getVisibleListboxOptions(comboboxEl: HTMLElement): HTMLElement[] {
     });
   }
 
-  const options: HTMLElement[] = [];
+  const options = [];
   for (const lb of listboxes) {
     if (!isElementVisible(lb)) {
       continue;
     }
-    lb.querySelectorAll<HTMLElement>('[role="option"]').forEach((opt) => {
+    lb.querySelectorAll('[role="option"]').forEach((opt) => {
       if (isElementVisible(opt)) {
         options.push(opt);
       }
@@ -58,11 +57,7 @@ function getVisibleListboxOptions(comboboxEl: HTMLElement): HTMLElement[] {
   return options;
 }
 
-function pickBestOption(
-  options: HTMLElement[],
-  targetValue: string,
-  searchPrefix: string,
-): HTMLElement | null {
+function pickBestOption(options, targetValue, searchPrefix) {
   const targetLower = targetValue.trim().toLowerCase();
   const prefixLower = searchPrefix.trim().toLowerCase();
 
@@ -96,10 +91,7 @@ function pickBestOption(
  * Fills an async [role="combobox"] by typing the first 4 characters of targetValue,
  * observing [role="listbox"] via MutationObserver (up to 400ms), and clicking the best match.
  */
-export async function fillAsyncCombobox(
-  comboboxEl: HTMLElement,
-  targetValue: string,
-): Promise<boolean> {
+export async function fillAsyncCombobox(comboboxEl, targetValue) {
   const trimmedTarget = targetValue.trim();
   if (!trimmedTarget || !isElementVisible(comboboxEl)) {
     return false;
@@ -111,9 +103,11 @@ export async function fillAsyncCombobox(
   comboboxEl.focus();
 
   const observeTarget =
-    comboboxEl.closest('section, form') ?? document.body ?? document.documentElement;
+    comboboxEl.closest('section, form') ??
+    document.body ??
+    document.documentElement;
 
-  const options = await new Promise<HTMLElement[]>((resolve) => {
+  const options = await new Promise((resolve) => {
     const immediate = getVisibleListboxOptions(comboboxEl);
     if (immediate.length > 0) {
       resolve(immediate);
@@ -121,7 +115,7 @@ export async function fillAsyncCombobox(
     }
 
     let settled = false;
-    const finish = (found: HTMLElement[]) => {
+    const finish = (found) => {
       if (settled) return;
       settled = true;
       observer.disconnect();
@@ -140,7 +134,13 @@ export async function fillAsyncCombobox(
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['style', 'class', 'hidden', 'aria-hidden', 'aria-expanded'],
+      attributeFilter: [
+        'style',
+        'class',
+        'hidden',
+        'aria-hidden',
+        'aria-expanded',
+      ],
     });
 
     const timerId = window.setTimeout(() => {
@@ -176,7 +176,7 @@ export async function fillAsyncCombobox(
   return true;
 }
 
-function getControlLabel(control: HTMLElement): string {
+function getControlLabel(control) {
   const id = control.getAttribute('id');
   if (id) {
     const label = document.querySelector(
@@ -205,9 +205,7 @@ function getControlLabel(control: HTMLElement): string {
   return sanitizeLabel(fallback);
 }
 
-function classifyWorkSubField(
-  control: HTMLElement,
-): keyof WorkExperienceItem | null {
+function classifyWorkSubField(control) {
   const label = getControlLabel(control);
   const identifier =
     `${label} ${control.getAttribute('name') ?? ''} ${control.getAttribute('data-qa') ?? ''} ${control.getAttribute('data-automation-id') ?? ''}`.trim();
@@ -231,7 +229,11 @@ function classifyWorkSubField(
     return 'summary_text';
   }
 
-  if (/\b(?:company(?:\s+name)?|employer(?:\s+name)?|organization)\b/i.test(identifier)) {
+  if (
+    /\b(?:company(?:\s+name)?|employer(?:\s+name)?|organization)\b/i.test(
+      identifier,
+    )
+  ) {
     return 'company_name';
   }
 
@@ -254,33 +256,29 @@ function classifyWorkSubField(
   return null;
 }
 
-function countWorkSubFields(container: Element): number {
-  const matchedKeys = new Set<keyof WorkExperienceItem>();
-  container
-    .querySelectorAll<HTMLElement>(WORK_FIELD_CONTROL_SELECTOR)
-    .forEach((ctrl) => {
-      if (ctrl.closest('[data-hireloop-ui]') || !isElementVisible(ctrl)) {
-        return;
-      }
-      const key = classifyWorkSubField(ctrl);
-      if (key) {
-        matchedKeys.add(key);
-      }
-    });
+function countWorkSubFields(container) {
+  const matchedKeys = new Set();
+  container.querySelectorAll(WORK_FIELD_CONTROL_SELECTOR).forEach((ctrl) => {
+    if (ctrl.closest('[data-hireloop-ui]') || !isElementVisible(ctrl)) {
+      return;
+    }
+    const key = classifyWorkSubField(ctrl);
+    if (key) {
+      matchedKeys.add(key);
+    }
+  });
   return matchedKeys.size;
 }
 
-function findWorkExperienceRepeaterContainer(): HTMLElement | null {
-  const explicit = document.querySelector<HTMLElement>(
+function findWorkExperienceRepeaterContainer() {
+  const explicit = document.querySelector(
     '[data-repeater-group="work_experience"]',
   );
   if (explicit && isElementVisible(explicit)) {
     return explicit;
   }
 
-  const sections = Array.from(
-    document.querySelectorAll<HTMLElement>('section, fieldset'),
-  );
+  const sections = Array.from(document.querySelectorAll('section, fieldset'));
   for (const section of sections) {
     if (section.closest('[data-hireloop-ui]') || !isElementVisible(section)) {
       continue;
@@ -299,22 +297,24 @@ function findWorkExperienceRepeaterContainer(): HTMLElement | null {
   return null;
 }
 
-export function isInsideWorkExperienceRepeater(el: Element): boolean {
+export function isInsideWorkExperienceRepeater(el) {
   const container = findWorkExperienceRepeaterContainer();
   return container !== null && container.contains(el);
 }
 
-function getRenderedWorkBlocks(container: HTMLElement): HTMLElement[] {
+function getRenderedWorkBlocks(container) {
   const explicitItems = Array.from(
-    container.querySelectorAll<HTMLElement>('[data-repeater-item]'),
-  ).filter((item) => !item.closest('[data-hireloop-ui]') && isElementVisible(item));
+    container.querySelectorAll('[data-repeater-item]'),
+  ).filter(
+    (item) => !item.closest('[data-hireloop-ui]') && isElementVisible(item),
+  );
 
   if (explicitItems.length > 0) {
     return explicitItems;
   }
 
   const childBlocks = Array.from(container.children).filter(
-    (child): child is HTMLElement =>
+    (child) =>
       child instanceof HTMLElement &&
       !child.closest('[data-hireloop-ui]') &&
       isElementVisible(child) &&
@@ -328,17 +328,15 @@ function getRenderedWorkBlocks(container: HTMLElement): HTMLElement[] {
   return countWorkSubFields(container) >= 2 ? [container] : [];
 }
 
-function findAddWorkExperienceButton(
-  container: HTMLElement,
-): HTMLElement | null {
-  const scopes: Element[] = [container];
+function findAddWorkExperienceButton(container) {
+  const scopes = [container];
   if (container.parentElement) {
     scopes.push(container.parentElement);
   }
 
   for (const scope of scopes) {
     const buttons = Array.from(
-      scope.querySelectorAll<HTMLElement>('button, [role="button"], a'),
+      scope.querySelectorAll('button, [role="button"], a'),
     );
     for (const btn of buttons) {
       if (btn.closest('[data-hireloop-ui]') || !isElementVisible(btn)) {
@@ -356,15 +354,11 @@ function findAddWorkExperienceButton(
   return null;
 }
 
-function waitForNewWorkBlock(
-  container: HTMLElement,
-  previousCount: number,
-  addButton: HTMLElement,
-): Promise<boolean> {
+function waitForNewWorkBlock(container, previousCount, addButton) {
   return new Promise((resolve) => {
     let settled = false;
 
-    const finish = (added: boolean) => {
+    const finish = (added) => {
       if (settled) return;
       settled = true;
       observer.disconnect();
@@ -396,13 +390,10 @@ function waitForNewWorkBlock(
   });
 }
 
-function fillSingleWorkBlock(
-  block: HTMLElement,
-  exp: WorkExperienceItem,
-): number {
+function fillSingleWorkBlock(block, exp) {
   let filled = 0;
   const controls = Array.from(
-    block.querySelectorAll<HTMLElement>(WORK_FIELD_CONTROL_SELECTOR),
+    block.querySelectorAll(WORK_FIELD_CONTROL_SELECTOR),
   );
 
   for (const control of controls) {
@@ -445,9 +436,7 @@ function fillSingleWorkBlock(
  * Expands dynamic Work Experience repeater blocks via MutationObserver (2000ms safety timeout)
  * and fills each block's fields using setReactSafeInputValue + Soft Green styling.
  */
-export async function fillWorkExperienceRepeaters(
-  experiences: WorkExperienceItem[],
-): Promise<number> {
+export async function fillWorkExperienceRepeaters(experiences) {
   if (experiences.length === 0) {
     return 0;
   }

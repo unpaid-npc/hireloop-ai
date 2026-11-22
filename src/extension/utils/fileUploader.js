@@ -1,10 +1,9 @@
 import { base64ToUint8Array, validatePdfBytes } from './documentStore';
-import type { DistilledField, DocumentType } from './types';
 
 const COVER_LETTER_REGEX = /cover\s*letter/i;
 const RESUME_REGEX = /\b(?:resume|cv|curriculum\s*vitae)\b/i;
 
-export function classifyFileInput(field: DistilledField): DocumentType | null {
+export function classifyFileInput(field) {
   const haystack = `${field.label_text} ${field.automation_id}`.trim();
   if (!haystack) {
     return null;
@@ -21,11 +20,11 @@ export function classifyFileInput(field: DistilledField): DocumentType | null {
   return null;
 }
 
-export function attachPdfToFileInput(
-  fileInput: HTMLInputElement,
-  base64PdfData: string,
-  fileName: string,
-): boolean {
+/**
+ * Attaches a validated PDF file to an <input type="file"> using the DataTransfer API
+ * and dispatches bubbling input/change events.
+ */
+export function attachPdfToFileInput(fileInput, base64PdfData, fileName) {
   if (
     !(fileInput instanceof HTMLInputElement) ||
     fileInput.type.toLowerCase() !== 'file' ||

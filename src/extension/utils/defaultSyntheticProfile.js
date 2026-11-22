@@ -1,9 +1,10 @@
-import type { CandidateLocalProfile, WorkExperienceItem } from './types';
-
 export const STORAGE_KEY_PROFILE = 'hireloop_candidate_profile';
 export const STORAGE_KEY_WORK_EXPERIENCES = 'hireloop_work_experiences';
 
-export const DEFAULT_SYNTHETIC_PROFILE: CandidateLocalProfile = {
+/**
+ * 100% fake synthetic candidate profile for local testing and QA demos.
+ */
+export const DEFAULT_SYNTHETIC_PROFILE = {
   first_name: 'Aarav',
   last_name: 'Sharma',
   full_name: 'Aarav Sharma',
@@ -22,7 +23,7 @@ export const DEFAULT_SYNTHETIC_PROFILE: CandidateLocalProfile = {
   current_title: 'Senior Backend Engineer',
 };
 
-export const DEFAULT_SYNTHETIC_WORK_EXPERIENCES: WorkExperienceItem[] = [
+export const DEFAULT_SYNTHETIC_WORK_EXPERIENCES = [
   {
     company_name: 'FinTech Corp',
     job_title: 'Senior Backend Engineer',

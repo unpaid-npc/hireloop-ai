@@ -1,26 +1,11 @@
-import type {
-  DocumentType,
-  StoredDocumentMeta,
-  StoredDocumentPayload,
-} from './types';
-
 const DB_NAME = 'hireloop_docs_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'documents';
 
 export const MAX_PDF_SIZE_BYTES = 5 * 1024 * 1024;
-const PDF_MAGIC_HEADER = [0x25, 0x50, 0x44, 0x46, 0x2d] as const; // %PDF-
+const PDF_MAGIC_HEADER = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
 
-interface StoredDocumentRecord {
-  doc_type: DocumentType;
-  file_name: string;
-  mime_type: 'application/pdf';
-  size_bytes: number;
-  updated_at: string;
-  data: ArrayBuffer;
-}
-
-export function validatePdfBytes(bytes: Uint8Array): void {
+export function validatePdfBytes(bytes) {
   if (bytes.byteLength === 0) {
     throw new Error('PDF file is empty.');
   }
@@ -37,7 +22,7 @@ export function validatePdfBytes(bytes: Uint8Array): void {
   }
 }
 
-export function uint8ArrayToBase64(bytes: Uint8Array): string {
+export function uint8ArrayToBase64(bytes) {
   const chunkSize = 0x8000;
   let binary = '';
   for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -54,7 +39,7 @@ export function uint8ArrayToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export function base64ToUint8Array(base64: string): Uint8Array {
+export function base64ToUint8Array(base64) {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
@@ -63,7 +48,7 @@ export function base64ToUint8Array(base64: string): Uint8Array {
   return bytes;
 }
 
-function openDocumentsDb(): Promise<IDBDatabase> {
+function openDocumentsDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
@@ -80,18 +65,14 @@ function openDocumentsDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function saveDocument(
-  docType: DocumentType,
-  fileName: string,
-  arrayBuffer: ArrayBuffer,
-): Promise<StoredDocumentMeta> {
+export async function saveDocument(docType, fileName, arrayBuffer) {
   const bytes = new Uint8Array(arrayBuffer);
   validatePdfBytes(bytes);
 
   const sanitizedFileName = fileName.trim() || `${docType}.pdf`;
   const updatedAt = new Date().toISOString();
 
-  const record: StoredDocumentRecord = {
+  const record = {
     doc_type: docType,
     file_name: sanitizedFileName,
     mime_type: 'application/pdf',
@@ -102,7 +83,7 @@ export async function saveDocument(
 
   const db = await openDocumentsDb();
   try {
-    await new Promise<void>((resolve, reject) => {
+    await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       store.put(record);
@@ -124,22 +105,17 @@ export async function saveDocument(
   };
 }
 
-export async function getDocumentData(
-  docType: DocumentType,
-): Promise<StoredDocumentPayload | null> {
+export async function getDocumentData(docType) {
   const db = await openDocumentsDb();
   try {
-    const record = await new Promise<StoredDocumentRecord | undefined>(
-      (resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const store = tx.objectStore(STORE_NAME);
-        const req = store.get(docType);
-        req.onsuccess = () =>
-          resolve(req.result as StoredDocumentRecord | undefined);
-        req.onerror = () =>
-          reject(req.error ?? new Error('Failed to read PDF document'));
-      },
-    );
+    const record = await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(docType);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () =>
+        reject(req.error ?? new Error('Failed to read PDF document'));
+    });
 
     if (!record || !(record.data instanceof ArrayBuffer)) {
       return null;
@@ -156,20 +132,17 @@ export async function getDocumentData(
   }
 }
 
-export async function listDocumentMeta(): Promise<StoredDocumentMeta[]> {
+export async function listDocumentMeta() {
   const db = await openDocumentsDb();
   try {
-    const records = await new Promise<StoredDocumentRecord[]>(
-      (resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const store = tx.objectStore(STORE_NAME);
-        const req = store.getAll();
-        req.onsuccess = () =>
-          resolve((req.result as StoredDocumentRecord[]) ?? []);
-        req.onerror = () =>
-          reject(req.error ?? new Error('Failed to list PDF metadata'));
-      },
-    );
+    const records = await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.getAll();
+      req.onsuccess = () => resolve(req.result ?? []);
+      req.onerror = () =>
+        reject(req.error ?? new Error('Failed to list PDF metadata'));
+    });
 
     return records.map((rec) => ({
       doc_type: rec.doc_type,
@@ -182,10 +155,10 @@ export async function listDocumentMeta(): Promise<StoredDocumentMeta[]> {
   }
 }
 
-export async function clearDocuments(): Promise<void> {
+export async function clearDocuments() {
   const db = await openDocumentsDb();
   try {
-    await new Promise<void>((resolve, reject) => {
+    await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       store.clear();
@@ -198,7 +171,7 @@ export async function clearDocuments(): Promise<void> {
   }
 }
 
-function escapePdfText(input: string): string {
+function escapePdfText(input) {
   const ascii = input.replace(/[^\x20-\x7E]/g, ' ');
   return ascii
     .replace(/\\/g, '\\\\')
@@ -206,14 +179,14 @@ function escapePdfText(input: string): string {
     .replace(/\)/g, '\\)');
 }
 
-function wrapLine(text: string, maxChars = 84): string[] {
+function wrapLine(text, maxChars = 84) {
   const trimmed = text.trim();
   if (trimmed.length <= maxChars) {
     return [trimmed];
   }
 
   const words = trimmed.split(/\s+/);
-  const result: string[] = [];
+  const result = [];
   let current = '';
 
   for (const word of words) {
@@ -235,15 +208,15 @@ function wrapLine(text: string, maxChars = 84): string[] {
 
 /**
  * Generates a minimal, spec-compliant %PDF-1.4 binary with exact byte offsets
- * in pure TypeScript (zero external libraries).
+ * in pure JavaScript (zero external libraries).
+ * @param {string} title
+ * @param {string[]} lines
+ * @returns {Uint8Array}
  */
-export function createSyntheticPdfBytes(
-  title: string,
-  lines: string[],
-): Uint8Array {
+export function createSyntheticPdfBytes(title, lines) {
   const encoder = new TextEncoder();
 
-  const wrappedBody: string[] = [];
+  const wrappedBody = [];
   for (const line of lines) {
     if (line.trim().length === 0) {
       wrappedBody.push('');
@@ -252,7 +225,7 @@ export function createSyntheticPdfBytes(
     }
   }
 
-  const streamCommands: string[] = [
+  const streamCommands = [
     'BT',
     '/F2 15 Tf',
     '50 742 Td',
@@ -276,7 +249,7 @@ export function createSyntheticPdfBytes(
   const streamBody = `${streamCommands.join('\n')}\n`;
   const streamByteLength = encoder.encode(streamBody).byteLength;
 
-  const objects: string[] = [
+  const objects = [
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
     '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n',
@@ -285,10 +258,10 @@ export function createSyntheticPdfBytes(
     `6 0 obj\n<< /Length ${streamByteLength} >>\nstream\n${streamBody}endstream\nendobj\n`,
   ];
 
-  const chunks: Uint8Array[] = [];
+  const chunks = [];
   let offset = 0;
 
-  const pushText = (text: string) => {
+  const pushText = (text) => {
     const encoded = encoder.encode(text);
     chunks.push(encoded);
     offset += encoded.byteLength;
@@ -296,7 +269,7 @@ export function createSyntheticPdfBytes(
 
   pushText('%PDF-1.4\n');
 
-  const offsets: number[] = [];
+  const offsets = [];
   for (const obj of objects) {
     offsets.push(offset);
     pushText(obj);

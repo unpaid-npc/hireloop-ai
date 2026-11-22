@@ -11,14 +11,14 @@ const SUPPORTED_INPUT_TYPES = new Set([
   'search',
 ]);
 
-function escapeCssValue(value: string): string {
+function escapeCssValue(value) {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
     return CSS.escape(value);
   }
   return value.replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
 }
 
-function dispatchSyntheticEvents(element: HTMLElement): void {
+function dispatchSyntheticEvents(element) {
   element.dispatchEvent(
     new Event('input', { bubbles: true, cancelable: true }),
   );
@@ -30,7 +30,7 @@ function dispatchSyntheticEvents(element: HTMLElement): void {
   );
 }
 
-function getRadioLabelText(radio: HTMLInputElement): string {
+function getRadioLabelText(radio) {
   const id = radio.getAttribute('id');
   if (id) {
     const label = document.querySelector(
@@ -54,11 +54,11 @@ function getRadioLabelText(radio: HTMLInputElement): string {
   return '';
 }
 
-function collectRadioGroup(element: HTMLElement): HTMLInputElement[] {
-  const radios: HTMLInputElement[] = [];
-  const seen = new Set<HTMLInputElement>();
+function collectRadioGroup(element) {
+  const radios = [];
+  const seen = new Set();
 
-  const addIfRadio = (node: Element) => {
+  const addIfRadio = (node) => {
     if (
       node instanceof HTMLInputElement &&
       node.type.toLowerCase() === 'radio' &&
@@ -96,7 +96,7 @@ function collectRadioGroup(element: HTMLElement): HTMLInputElement[] {
   return radios;
 }
 
-function setRadioGroupValue(element: HTMLElement, value: string): boolean {
+function setRadioGroupValue(element, value) {
   const radios = collectRadioGroup(element);
   if (radios.length === 0) {
     return false;
@@ -151,7 +151,7 @@ function setRadioGroupValue(element: HTMLElement, value: string): boolean {
   return true;
 }
 
-function setSelectValue(select: HTMLSelectElement, value: string): boolean {
+function setSelectValue(select, value) {
   const normalizedTarget = value.trim().toLowerCase();
   if (!normalizedTarget) {
     return false;
@@ -192,14 +192,11 @@ function setSelectValue(select: HTMLSelectElement, value: string): boolean {
 }
 
 /**
- * Writes a value using native prototype setters to bypass React 16/17/18
+ * Writes a value using native prototype setters to bypass React 16/17/18/19
  * internal _valueTracker and dispatches bubbling synthetic events for
  * React, Angular, Vue, and vanilla forms.
  */
-export function setReactSafeInputValue(
-  element: HTMLElement,
-  value: string,
-): boolean {
+export function setReactSafeInputValue(element, value) {
   if (element instanceof HTMLInputElement) {
     const inputType = element.type.toLowerCase();
 

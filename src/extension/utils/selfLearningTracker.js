@@ -1,19 +1,18 @@
 import { LEGAL_AND_SENSITIVE_REGEX } from './tier1Heuristics';
-import type { DistilledField, FieldType, LearnedEditItem } from './types';
 
 const MAX_EDIT_VALUE_LENGTH = 500;
 
 export const OTP_AND_AUTH_SENSITIVE_REGEX =
   /(?:otp|one-time|verification\s*code|captcha|passcode|\bpin\b)/i;
 
-function escapeCssValue(value: string): string {
+function escapeCssValue(value) {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
     return CSS.escape(value);
   }
   return value.replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
 }
 
-function getRadioLabelText(radio: HTMLInputElement): string {
+function getRadioLabelText(radio) {
   const id = radio.getAttribute('id');
   if (id) {
     const label = document.querySelector(
@@ -32,10 +31,7 @@ function getRadioLabelText(radio: HTMLInputElement): string {
   return (radio.getAttribute('aria-label') ?? radio.value).trim();
 }
 
-export function isExcludedFromLearning(
-  field: DistilledField,
-  el: HTMLElement | null,
-): boolean {
+export function isExcludedFromLearning(field, el) {
   if (field.field_type === 'file') {
     return true;
   }
@@ -76,7 +72,7 @@ export function isExcludedFromLearning(
   return false;
 }
 
-export function readControlValue(el: HTMLElement, fieldType: FieldType): string {
+export function readControlValue(el, fieldType) {
   if (el instanceof HTMLInputElement) {
     const inputType = el.type.toLowerCase();
     if (
@@ -95,7 +91,7 @@ export function readControlValue(el: HTMLElement, fieldType: FieldType): string 
       const uid = el.getAttribute('data-hl-uid');
       const radios = uid
         ? Array.from(
-            document.querySelectorAll<HTMLInputElement>(
+            document.querySelectorAll(
               `input[type="radio"][data-hl-uid="${escapeCssValue(uid)}"]`,
             ),
           )
@@ -120,22 +116,18 @@ export function readControlValue(el: HTMLElement, fieldType: FieldType): string 
   }
 
   if (fieldType === 'radio') {
-    const checked = el.querySelector<HTMLInputElement>(
-      'input[type="radio"]:checked',
-    );
+    const checked = el.querySelector('input[type="radio"]:checked');
     return checked ? getRadioLabelText(checked) : '';
   }
 
   return '';
 }
 
-export function captureFieldSnapshot(
-  distilledFields: DistilledField[],
-): Map<string, string> {
-  const snapshot = new Map<string, string>();
+export function captureFieldSnapshot(distilledFields) {
+  const snapshot = new Map();
 
   for (const field of distilledFields) {
-    const el = document.querySelector<HTMLElement>(
+    const el = document.querySelector(
       `[data-hl-uid="${escapeCssValue(field.field_uid)}"]`,
     );
     if (isExcludedFromLearning(field, el) || !el) {
@@ -147,30 +139,21 @@ export function captureFieldSnapshot(
   return snapshot;
 }
 
-interface BoundListener {
-  target: EventTarget;
-  event: 'input' | 'change' | 'blur';
-  handler: EventListener;
-}
-
+/**
+ * Confirmation-gated self-learning edit tracker.
+ * Never transmits edits automatically — tracks diffs from initial post-fill values
+ * and surfaces them via onPendingChange so the user explicitly clicks "Save to Memory".
+ */
 export class SelfLearningTracker {
-  private portalDomain = '';
-  private trackedFields = new Map<
-    string,
-    { field: DistilledField; element: HTMLElement }
-  >();
-  private initialSnapshot = new Map<string, string>();
-  private pendingEdits = new Map<string, LearnedEditItem>();
-  private listeners: BoundListener[] = [];
-  private onPendingChange: ((edits: LearnedEditItem[]) => void) | null = null;
-  private lastEmittedSignature = '';
+  portalDomain = '';
+  trackedFields = new Map();
+  initialSnapshot = new Map();
+  pendingEdits = new Map();
+  listeners = [];
+  onPendingChange = null;
+  lastEmittedSignature = '';
 
-  public startTracking(
-    portalDomain: string,
-    distilledFields: DistilledField[],
-    initialSnapshot: Map<string, string>,
-    onPendingChange: (edits: LearnedEditItem[]) => void,
-  ): void {
+  startTracking(portalDomain, distilledFields, initialSnapshot, onPendingChange) {
     this.stopTracking();
 
     this.portalDomain = portalDomain;
@@ -178,7 +161,7 @@ export class SelfLearningTracker {
     this.onPendingChange = onPendingChange;
 
     for (const field of distilledFields) {
-      const el = document.querySelector<HTMLElement>(
+      const el = document.querySelector(
         `[data-hl-uid="${escapeCssValue(field.field_uid)}"]`,
       );
       if (isExcludedFromLearning(field, el) || !el) {
@@ -187,13 +170,13 @@ export class SelfLearningTracker {
 
       this.trackedFields.set(field.field_uid, { field, element: el });
 
-      const handler: EventListener = () => {
+      const handler = () => {
         this.evaluateField(field.field_uid);
       };
 
-      const targets: EventTarget[] = [el];
+      const targets = [el];
       if (field.field_type === 'radio') {
-        const radios = document.querySelectorAll<HTMLInputElement>(
+        const radios = document.querySelectorAll(
           `input[type="radio"][data-hl-uid="${escapeCssValue(field.field_uid)}"]`,
         );
         radios.forEach((radio) => {
@@ -204,7 +187,7 @@ export class SelfLearningTracker {
       }
 
       for (const target of targets) {
-        for (const eventName of ['input', 'change', 'blur'] as const) {
+        for (const eventName of ['input', 'change', 'blur']) {
           target.addEventListener(eventName, handler);
           this.listeners.push({ target, event: eventName, handler });
         }
@@ -212,7 +195,7 @@ export class SelfLearningTracker {
     }
   }
 
-  private evaluateField(fieldUid: string): void {
+  evaluateField(fieldUid) {
     const entry = this.trackedFields.get(fieldUid);
     if (!entry) {
       return;
@@ -244,7 +227,7 @@ export class SelfLearningTracker {
     this.emitIfChanged();
   }
 
-  private emitIfChanged(): void {
+  emitIfChanged() {
     const list = Array.from(this.pendingEdits.values());
     const signature = JSON.stringify(list);
     if (signature === this.lastEmittedSignature) {
@@ -254,15 +237,15 @@ export class SelfLearningTracker {
     this.onPendingChange?.(list);
   }
 
-  public getPortalDomain(): string {
+  getPortalDomain() {
     return this.portalDomain;
   }
 
-  public getPendingEdits(): LearnedEditItem[] {
+  getPendingEdits() {
     return Array.from(this.pendingEdits.values());
   }
 
-  public clearPending(): void {
+  clearPending() {
     for (const [uid, entry] of this.trackedFields.entries()) {
       const current = readControlValue(entry.element, entry.field.field_type);
       this.initialSnapshot.set(uid, current.trim());
@@ -271,7 +254,7 @@ export class SelfLearningTracker {
     this.emitIfChanged();
   }
 
-  public stopTracking(): void {
+  stopTracking() {
     for (const bound of this.listeners) {
       bound.target.removeEventListener(bound.event, bound.handler);
     }

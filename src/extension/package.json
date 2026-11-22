@@ -11,7 +11,7 @@
     "build:firefox": "wxt build -b firefox",
     "zip": "wxt zip",
     "zip:firefox": "wxt zip -b firefox",
-    "compile": "tsc --noEmit",
+    "check": "node -e \"const fs=require('fs'),cp=require('child_process');const files=['wxt.config.js',...fs.readdirSync('entrypoints').filter(f=>f.endsWith('.js')).map(f=>'entrypoints/'+f),...fs.readdirSync('utils').filter(f=>f.endsWith('.js')).map(f=>'utils/'+f)];for(const f of files){cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});}console.log('JS syntax OK ('+files.length+' files)');\" && wxt prepare",
     "postinstall": "wxt prepare"
   },
   "dependencies": {
@@ -22,10 +22,7 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
     "@wxt-dev/module-react": "^1.1.5",
-    "typescript": "^5.9.3",
     "web-ext": "^10.5.0",
     "wxt": "^0.21.3"
   }
