@@ -1,7 +1,11 @@
 import FeatureGrid from './components/FeatureGrid.jsx';
+import Footer from './components/Footer.jsx';
 import GlassNavbar from './components/GlassNavbar.jsx';
+import GuardrailsAndBenchmarks from './components/GuardrailsAndBenchmarks.jsx';
 import HeroSection from './components/HeroSection.jsx';
+import InstallSection from './components/InstallSection.jsx';
 import InteractivePreview from './components/InteractivePreview.jsx';
+import SupportedPortals from './components/SupportedPortals.jsx';
 
 export default function App() {
   return (
@@ -11,12 +15,11 @@ export default function App() {
         <HeroSection />
         <InteractivePreview />
         <FeatureGrid />
-
-        {/* Module W2 (Deepak Half B) sections attach cleanly below */}
-        <div id="guardrails" />
-        <div id="benchmarks" />
-        <div id="install" />
+        <GuardrailsAndBenchmarks />
+        <SupportedPortals />
+        <InstallSection />
       </main>
+      <Footer />
     </div>
   );
 }
