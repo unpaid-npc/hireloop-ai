@@ -1,17 +1,28 @@
 import {
   AlertTriangle,
-  EyeOff,
+  CheckCircle2,
+  Cpu,
+  FileUp,
   Link2,
   Loader2,
   ScanSearch,
   ShieldAlert,
+  Trash2,
+  UserCheck,
+  UserX,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
+import {
+  DEFAULT_SYNTHETIC_PROFILE,
+  STORAGE_KEY_PROFILE,
+} from '@/utils/defaultSyntheticProfile';
 import type {
-  DistillResult,
-  ScanDomRequest,
-  ScanDomResponse,
+  CandidateLocalProfile,
+  EvaluatedField,
+  RunTier1Request,
+  RunTier1Response,
+  Tier1PipelineResult,
 } from '@/utils/types';
 
 const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000';
@@ -38,12 +49,25 @@ function isRestrictedTabUrl(url?: string): boolean {
   );
 }
 
-async function sendScanMessage(tabId: number): Promise<ScanDomResponse> {
-  const payload: ScanDomRequest = { type: 'HIRELOOP_SCAN_DOM' };
+function isCandidateLocalProfile(
+  value: unknown,
+): value is CandidateLocalProfile {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.full_name === 'string' &&
+    typeof candidate.email === 'string'
+  );
+}
+
+async function sendTier1Message(tabId: number): Promise<RunTier1Response> {
+  const payload: RunTier1Request = { type: 'HIRELOOP_SCAN_AND_TIER1' };
   const response = (await browser.tabs.sendMessage(
     tabId,
     payload,
-  )) as ScanDomResponse | undefined;
+  )) as RunTier1Response | undefined;
 
   if (!response) {
     throw new Error('No response from content script');
@@ -51,13 +75,72 @@ async function sendScanMessage(tabId: number): Promise<ScanDomResponse> {
   return response;
 }
 
+function formatElapsedMs(ms: number): string {
+  return ms < 1 ? '<1ms' : `${ms}ms`;
+}
+
+function getDecisionBadge(decision: EvaluatedField['decision']): {
+  label: string;
+  className: string;
+} {
+  switch (decision) {
+    case 'TIER_1_MATCH':
+      return {
+        label: 'TIER 1',
+        className:
+          'border-hl-success/30 bg-hl-success/15 text-hl-success',
+      };
+    case 'GUARDRAIL_BLOCK':
+      return {
+        label: 'BLOCKED',
+        className: 'border-amber-400/35 bg-amber-500/15 text-amber-300',
+      };
+    case 'FILE_UPLOAD':
+      return {
+        label: 'FILE',
+        className: 'border-sky-400/35 bg-sky-500/15 text-sky-300',
+      };
+    case 'UNRESOLVED_BACKEND':
+      return {
+        label: 'BACKEND',
+        className: 'border-white/15 bg-hl-badge text-hl-secondary',
+      };
+  }
+}
+
 export default function App() {
   const apiBaseUrl = getApiBaseUrl();
+  const [profile, setProfile] = useState<CandidateLocalProfile | null>(null);
   const [isScanning, setIsScanning] = useState(false);
-  const [scanResult, setScanResult] = useState<DistillResult | null>(null);
+  const [pipelineResult, setPipelineResult] =
+    useState<Tier1PipelineResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function handleScanPage() {
+  useEffect(() => {
+    let active = true;
+    void browser.storage.local.get(STORAGE_KEY_PROFILE).then((stored) => {
+      if (!active) return;
+      const raw = stored[STORAGE_KEY_PROFILE];
+      setProfile(isCandidateLocalProfile(raw) ? raw : null);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleLoadSyntheticProfile() {
+    await browser.storage.local.set({
+      [STORAGE_KEY_PROFILE]: DEFAULT_SYNTHETIC_PROFILE,
+    });
+    setProfile(DEFAULT_SYNTHETIC_PROFILE);
+  }
+
+  async function handleClearProfile() {
+    await browser.storage.local.remove(STORAGE_KEY_PROFILE);
+    setProfile(null);
+  }
+
+  async function handleScanAndRunTier1() {
     setIsScanning(true);
     setErrorMessage(null);
 
@@ -69,34 +152,34 @@ export default function App() {
       const activeTab = tabs[0];
 
       if (!activeTab?.id || isRestrictedTabUrl(activeTab.url)) {
-        setScanResult(null);
+        setPipelineResult(null);
         setErrorMessage(UNSUPPORTED_PAGE_HINT);
         return;
       }
 
-      const response = await sendScanMessage(activeTab.id);
+      const response = await sendTier1Message(activeTab.id);
 
       if (!response.ok) {
-        setScanResult(null);
+        setPipelineResult(null);
         setErrorMessage(response.error || UNSUPPORTED_PAGE_HINT);
         return;
       }
 
-      setScanResult(response.result);
+      setPipelineResult(response.result);
     } catch {
-      setScanResult(null);
+      setPipelineResult(null);
       setErrorMessage(UNSUPPORTED_PAGE_HINT);
     } finally {
       setIsScanning(false);
     }
   }
 
-  const isWithinTokenBudget =
-    scanResult !== null && scanResult.estimated_tokens <= 400;
+  const isBackendWithinBudget =
+    pipelineResult !== null && pipelineResult.backend_estimated_tokens <= 400;
 
   return (
-    <main className="w-[340px] bg-hl-canvas p-4 text-white">
-      <section className="rounded-2xl border border-white/10 bg-hl-surface p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),inset_0_-1px_0_rgba(0,0,0,0.4)]">
+    <main className="w-[340px] bg-hl-canvas p-3.5 text-white">
+      <section className="rounded-2xl border border-white/10 bg-hl-surface p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),inset_0_-1px_0_rgba(0,0,0,0.4)]">
         <header className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <span
@@ -120,43 +203,81 @@ export default function App() {
           </span>
         </header>
 
-        <div className="mt-3 flex items-center gap-2 rounded-full border border-hl-success/25 bg-hl-success/10 px-3 py-1.5">
-          <span
-            aria-hidden="true"
-            className="h-2 w-2 rounded-full bg-hl-success"
-          />
-          <span className="text-xs font-medium text-hl-success">
-            {scanResult
-              ? `Scanned ${scanResult.portal_domain}`
-              : 'Extension Ready — Module E2'}
-          </span>
+        {/* Candidate Profile (Local) bar */}
+        <div className="mt-3 rounded-lg border border-hl-border/80 bg-hl-recessed p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-medium tracking-wider text-hl-muted uppercase">
+              Candidate Profile (Local)
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleLoadSyntheticProfile}
+                className="cursor-pointer rounded-md border border-white/15 bg-hl-badge px-2 py-0.5 text-[10px] font-medium text-white transition hover:border-white/30 hover:bg-white/10"
+              >
+                Load Synthetic
+              </button>
+              <button
+                type="button"
+                onClick={handleClearProfile}
+                disabled={!profile}
+                aria-label="Clear local profile"
+                className="flex cursor-pointer items-center gap-1 rounded-md border border-hl-border px-1.5 py-0.5 text-[10px] font-medium text-hl-secondary transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Trash2 className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>Clear</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-1.5 flex items-center gap-1.5 text-xs">
+            {profile ? (
+              <>
+                <UserCheck
+                  className="h-3.5 w-3.5 shrink-0 text-hl-success"
+                  aria-hidden="true"
+                />
+                <span className="truncate font-medium text-white">
+                  {profile.full_name} (Synthetic)
+                </span>
+              </>
+            ) : (
+              <>
+                <UserX
+                  className="h-3.5 w-3.5 shrink-0 text-hl-muted"
+                  aria-hidden="true"
+                />
+                <span className="text-hl-muted">No profile loaded</span>
+              </>
+            )}
+          </div>
         </div>
 
-        <div className="mt-3 rounded-lg border border-hl-border/80 bg-hl-recessed p-2.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-medium tracking-wider text-hl-muted uppercase">
+        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-hl-border/60 bg-hl-recessed/70 px-2.5 py-1.5">
+          <div className="flex items-center gap-1.5 text-[10px] text-hl-muted">
             <Link2 className="h-3 w-3 text-hl-secondary" aria-hidden="true" />
-            <span>API Base URL</span>
+            <span>API</span>
           </div>
-          <p
+          <span
             title={apiBaseUrl}
-            className="mt-1 truncate font-mono text-xs text-white/90"
+            className="truncate font-mono text-[11px] text-hl-secondary"
           >
             {apiBaseUrl}
-          </p>
+          </span>
         </div>
 
         <button
           type="button"
-          onClick={handleScanPage}
+          onClick={handleScanAndRunTier1}
           disabled={isScanning}
-          className="mt-3.5 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#e6e6e6] px-3 py-2 text-xs font-medium text-[#1b1c1e] transition hover:bg-white disabled:cursor-wait disabled:opacity-70"
+          className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#e6e6e6] px-3 py-2 text-xs font-medium text-[#1b1c1e] transition hover:bg-white disabled:cursor-wait disabled:opacity-70"
         >
           {isScanning ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
           ) : (
             <ScanSearch className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          <span>{isScanning ? 'Scanning Page...' : 'Scan Page Fields'}</span>
+          <span>{isScanning ? 'Running Tier 1...' : 'Scan & Run Tier 1'}</span>
         </button>
 
         {errorMessage && (
@@ -172,99 +293,127 @@ export default function App() {
           </div>
         )}
 
-        {scanResult && (
-          <div className="mt-3.5 space-y-2.5">
+        {pipelineResult && (
+          <div className="mt-3 space-y-2.5">
+            {/* 4-pill metrics summary */}
             <div className="grid grid-cols-2 gap-1.5">
-              <div className="rounded-lg border border-hl-border/80 bg-hl-recessed px-2.5 py-2">
-                <span className="block text-[10px] tracking-wider text-hl-muted uppercase">
-                  Fields
-                </span>
-                <span className="mt-0.5 block font-mono text-sm font-medium text-white">
-                  {scanResult.fields.length}
-                </span>
-              </div>
-
-              <div
-                className={`rounded-lg border px-2.5 py-2 ${
-                  isWithinTokenBudget
-                    ? 'border-hl-success/30 bg-hl-success/10'
-                    : 'border-amber-400/30 bg-amber-500/10'
-                }`}
-              >
-                <span className="block text-[10px] tracking-wider text-hl-secondary uppercase">
-                  Est. Tokens
-                </span>
-                <span
-                  className={`mt-0.5 block font-mono text-sm font-medium ${
-                    isWithinTokenBudget ? 'text-hl-success' : 'text-amber-300'
-                  }`}
-                >
-                  ~{scanResult.estimated_tokens}
+              <div className="rounded-lg border border-hl-success/30 bg-hl-success/10 px-2.5 py-2">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1 text-[10px] font-medium text-hl-success uppercase">
+                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                    Tier 1
+                  </span>
+                  <span className="font-mono text-[10px] text-hl-success/90">
+                    {formatElapsedMs(pipelineResult.tier1_elapsed_ms)}
+                  </span>
+                </div>
+                <span className="mt-0.5 block font-mono text-sm font-semibold text-hl-success">
+                  {pipelineResult.tier1_matched_count}
+                  <span className="text-[11px] font-normal text-hl-success/75">
+                    /{pipelineResult.total_fields}
+                  </span>
                 </span>
               </div>
 
-              <div className="flex items-center justify-between rounded-lg border border-hl-border/80 bg-hl-recessed px-2.5 py-1.5">
-                <span className="flex items-center gap-1 text-[10px] text-hl-muted">
-                  <EyeOff className="h-3 w-3" aria-hidden="true" />
-                  Hidden
-                </span>
-                <span className="font-mono text-xs text-hl-secondary">
-                  {scanResult.skipped_hidden_count}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between rounded-lg border border-hl-border/80 bg-hl-recessed px-2.5 py-1.5">
-                <span className="flex items-center gap-1 text-[10px] text-hl-muted">
+              <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-2">
+                <span className="flex items-center gap-1 text-[10px] font-medium text-amber-300 uppercase">
                   <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                  Sensitive
+                  Blocked
                 </span>
-                <span className="font-mono text-xs text-hl-coral">
-                  {scanResult.skipped_sensitive_count}
+                <span className="mt-0.5 block font-mono text-sm font-semibold text-amber-300">
+                  {pipelineResult.guardrail_blocked_count}
+                </span>
+              </div>
+
+              <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-2">
+                <span className="flex items-center gap-1 text-[10px] font-medium text-sky-300 uppercase">
+                  <FileUp className="h-3 w-3" aria-hidden="true" />
+                  Files
+                </span>
+                <span className="mt-0.5 block font-mono text-sm font-semibold text-sky-300">
+                  {pipelineResult.file_upload_count}
+                </span>
+              </div>
+
+              <div className="rounded-lg border border-hl-border/80 bg-hl-recessed px-2.5 py-2">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1 text-[10px] font-medium text-hl-secondary uppercase">
+                    <Cpu className="h-3 w-3" aria-hidden="true" />
+                    Backend
+                  </span>
+                  <span
+                    className={`rounded px-1 py-0.5 font-mono text-[9px] font-medium ${
+                      isBackendWithinBudget
+                        ? 'bg-hl-success/15 text-hl-success'
+                        : 'bg-amber-500/15 text-amber-300'
+                    }`}
+                  >
+                    ~{pipelineResult.backend_estimated_tokens} tok
+                  </span>
+                </div>
+                <span className="mt-0.5 block font-mono text-sm font-semibold text-white">
+                  {pipelineResult.unresolved_count}
                 </span>
               </div>
             </div>
 
-            {scanResult.fields.length === 0 ? (
+            <div className="flex items-center justify-between px-0.5 font-mono text-[10px] text-hl-muted">
+              <span>{pipelineResult.portal_domain}</span>
+              <span>
+                Hidden: {pipelineResult.skipped_hidden_count} · Sensitive:{' '}
+                {pipelineResult.skipped_sensitive_count}
+              </span>
+            </div>
+
+            {pipelineResult.evaluated_fields.length === 0 ? (
               <p className="rounded-lg border border-hl-border/70 bg-hl-recessed p-3 text-center text-xs text-hl-muted">
                 No visible form fields detected on this page.
               </p>
             ) : (
-              <div className="max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
-                {scanResult.fields.map((field) => (
-                  <article
-                    key={field.field_uid}
-                    className="rounded-lg border border-hl-border/80 bg-hl-recessed p-2"
-                  >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="font-mono text-[10px] text-hl-secondary">
-                        {field.field_uid}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        {field.options.length > 0 && (
-                          <span className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[10px] text-hl-secondary">
-                            {field.options.length} opts
-                          </span>
-                        )}
-                        <span className="rounded bg-hl-badge px-1.5 py-0.5 font-mono text-[10px] text-white/90">
-                          {field.field_type}
+              <div className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5">
+                {pipelineResult.evaluated_fields.map((item) => {
+                  const badge = getDecisionBadge(item.decision);
+                  return (
+                    <article
+                      key={item.field.field_uid}
+                      className="rounded-lg border border-hl-border/80 bg-hl-recessed p-2"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-mono text-[10px] text-hl-muted">
+                          {item.field.field_uid} · {item.field.field_type}
+                        </span>
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-medium ${badge.className}`}
+                        >
+                          {badge.label}
                         </span>
                       </div>
-                    </div>
 
-                    {field.section_header && (
-                      <p className="mt-1 truncate text-[10px] tracking-wide text-hl-muted uppercase">
-                        {field.section_header}
+                      <p
+                        title={item.field.label_text}
+                        className="mt-1 line-clamp-2 text-xs leading-snug text-white/95"
+                      >
+                        {item.field.label_text}
                       </p>
-                    )}
 
-                    <p
-                      title={field.label_text}
-                      className="mt-0.5 line-clamp-2 text-xs leading-snug text-white/95"
-                    >
-                      {field.label_text}
-                    </p>
-                  </article>
-                ))}
+                      {item.decision === 'TIER_1_MATCH' &&
+                        item.proposed_value && (
+                          <p
+                            title={item.proposed_value}
+                            className="mt-1 truncate font-mono text-[11px] text-hl-success"
+                          >
+                            -&gt; {item.proposed_value}
+                          </p>
+                        )}
+
+                      {item.decision === 'GUARDRAIL_BLOCK' && item.reason && (
+                        <p className="mt-1 truncate text-[10px] text-amber-300/90">
+                          {item.reason}
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             )}
           </div>

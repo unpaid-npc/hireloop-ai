@@ -30,10 +30,76 @@ export interface DistillResult {
   skipped_sensitive_count: number;
 }
 
+export interface CandidateLocalProfile {
+  first_name: string;
+  middle_name?: string;
+  last_name: string;
+  full_name: string;
+  email: string;
+  phone_code: string;
+  phone_number: string;
+  street_address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  country: string;
+  linkedin_url: string;
+  github_url: string;
+  portfolio_url: string;
+  current_company?: string;
+  current_title?: string;
+}
+
+export type Tier1DecisionType =
+  | 'TIER_1_MATCH'
+  | 'GUARDRAIL_BLOCK'
+  | 'FILE_UPLOAD'
+  | 'UNRESOLVED_BACKEND';
+
+export type Tier1ActionType =
+  | 'AUTO_FILL'
+  | 'NEEDS_USER_INPUT'
+  | 'PENDING_BACKEND'
+  | 'FILE_UPLOAD';
+
+export interface EvaluatedField {
+  field: DistilledField;
+  decision: Tier1DecisionType;
+  matched_key?: keyof CandidateLocalProfile;
+  proposed_value?: string;
+  confidence_score: number;
+  action: Tier1ActionType;
+  reason?: string;
+}
+
+export interface Tier1PipelineResult {
+  portal_domain: string;
+  total_fields: number;
+  evaluated_fields: EvaluatedField[];
+  unresolved_fields: DistilledField[];
+  tier1_matched_count: number;
+  guardrail_blocked_count: number;
+  file_upload_count: number;
+  unresolved_count: number;
+  skipped_hidden_count: number;
+  skipped_sensitive_count: number;
+  raw_estimated_tokens: number;
+  backend_estimated_tokens: number;
+  tier1_elapsed_ms: number;
+}
+
 export interface ScanDomRequest {
   type: 'HIRELOOP_SCAN_DOM';
 }
 
 export type ScanDomResponse =
   | { ok: true; result: DistillResult }
+  | { ok: false; error: string };
+
+export interface RunTier1Request {
+  type: 'HIRELOOP_SCAN_AND_TIER1';
+}
+
+export type RunTier1Response =
+  | { ok: true; result: Tier1PipelineResult }
   | { ok: false; error: string };
