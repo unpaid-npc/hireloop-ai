@@ -1,6 +1,9 @@
 import {
   AlertTriangle,
+  Brain,
   CheckCircle2,
+  Cloud,
+  CloudOff,
   Cpu,
   Eraser,
   FileCheck2,
@@ -8,9 +11,10 @@ import {
   FileUp,
   Ghost,
   Layers,
-  Link2,
   Loader2,
+  RefreshCw,
   ScanSearch,
+  Settings2,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -31,20 +35,39 @@ import {
   uint8ArrayToBase64,
 } from '@/utils/documentStore';
 import type {
+  ApiConfig,
+  ApiSyncProfileRequest,
+  ApiSyncProfileResponse,
+  ApiUploadResumeRequest,
+  ApiUploadResumeResponse,
   AutoFillRequest,
   AutoFillResponse,
   AutoFillSummary,
   CandidateLocalProfile,
+  CheckHealthRequest,
+  CheckHealthResponse,
   ClearDocumentsRequest,
   ClearDocumentsResponse,
   ClearHighlightsRequest,
   ClearHighlightsResponse,
+  ClearQueuedEditsRequest,
+  ClearQueuedEditsResponse,
   DocumentType,
   EvaluatedField,
+  FlushQueuedEditsRequest,
+  FlushQueuedEditsResponse,
+  GetApiConfigRequest,
+  GetApiConfigResponse,
   GetDocumentMetaRequest,
   GetDocumentMetaResponse,
+  GetQueuedEditsRequest,
+  GetQueuedEditsResponse,
+  HealthCheckResult,
+  QueuedEditBatch,
   RunTier1Request,
   RunTier1Response,
+  SaveApiConfigRequest,
+  SaveApiConfigResponse,
   SaveDocumentRequest,
   SaveDocumentResponse,
   StoredDocumentMeta,
@@ -54,13 +77,6 @@ import type {
 const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000';
 const UNSUPPORTED_PAGE_HINT =
   'Open a supported ATS page or local mock portal at http://127.0.0.1:4173';
-
-function getApiBaseUrl(): string {
-  const configured = import.meta.env.VITE_API_BASE_URL;
-  return typeof configured === 'string' && configured.trim().length > 0
-    ? configured.trim()
-    : DEFAULT_API_BASE_URL;
-}
 
 function isRestrictedTabUrl(url?: string): boolean {
   if (!url) {
@@ -118,10 +134,37 @@ async function fetchDocumentMetaList(): Promise<StoredDocumentMeta[]> {
   const res = (await browser.runtime.sendMessage(req)) as
     | GetDocumentMetaResponse
     | undefined;
+  return res && res.ok ? res.documents : [];
+}
+
+async function fetchQueuedEdits(): Promise<QueuedEditBatch[]> {
+  const req: GetQueuedEditsRequest = { type: 'HIRELOOP_GET_QUEUED_EDITS' };
+  const res = (await browser.runtime.sendMessage(req)) as
+    | GetQueuedEditsResponse
+    | undefined;
+  return res && res.ok ? res.batches : [];
+}
+
+async function fetchApiConfig(): Promise<ApiConfig> {
+  const req: GetApiConfigRequest = { type: 'HIRELOOP_GET_API_CONFIG' };
+  const res = (await browser.runtime.sendMessage(req)) as
+    | GetApiConfigResponse
+    | undefined;
   if (res && res.ok) {
-    return res.documents;
+    return res.config;
   }
-  return [];
+  return {
+    base_url: DEFAULT_API_BASE_URL,
+    auth_token: 'dev-token-cand_01_aarav',
+  };
+}
+
+async function fetchHealth(): Promise<HealthCheckResult> {
+  const req: CheckHealthRequest = { type: 'HIRELOOP_CHECK_HEALTH' };
+  const res = (await browser.runtime.sendMessage(req)) as
+    | CheckHealthResponse
+    | undefined;
+  return res?.health ?? { reachable: false, error: 'Background unavailable' };
 }
 
 async function savePdfViaBackground(
@@ -141,7 +184,9 @@ async function savePdfViaBackground(
   const res = (await browser.runtime.sendMessage(req)) as
     | SaveDocumentResponse
     | undefined;
-  return res ?? { ok: false, error: 'Background service worker did not respond' };
+  return (
+    res ?? { ok: false, error: 'Background service worker did not respond' }
+  );
 }
 
 function formatElapsedMs(ms: number): string {
@@ -187,23 +232,53 @@ function getDecisionBadge(decision: EvaluatedField['decision']): {
 }
 
 export default function App() {
-  const apiBaseUrl = getApiBaseUrl();
   const [profile, setProfile] = useState<CandidateLocalProfile | null>(null);
   const [workCount, setWorkCount] = useState(0);
   const [documents, setDocuments] = useState<StoredDocumentMeta[]>([]);
+  const [queuedBatches, setQueuedBatches] = useState<QueuedEditBatch[]>([]);
+  const [apiConfig, setApiConfig] = useState<ApiConfig>({
+    base_url: DEFAULT_API_BASE_URL,
+    auth_token: 'dev-token-cand_01_aarav',
+  });
+  const [configDraft, setConfigDraft] = useState<ApiConfig>({
+    base_url: DEFAULT_API_BASE_URL,
+    auth_token: 'dev-token-cand_01_aarav',
+  });
+  const [showConfig, setShowConfig] = useState(false);
+  const [health, setHealth] = useState<HealthCheckResult | null>(null);
+  const [isCheckingHealth, setIsCheckingHealth] = useState(false);
   const [simulateGhostOnLocalhost, setSimulateGhostOnLocalhost] =
     useState(false);
   const [busyAction, setBusyAction] = useState<
-    'autofill' | 'scan' | 'clear' | 'synthetic' | 'upload' | null
+    | 'autofill'
+    | 'scan'
+    | 'clear'
+    | 'synthetic'
+    | 'upload'
+    | 'sync-profile'
+    | 'save-config'
+    | 'flush-queue'
+    | null
   >(null);
   const [autoFillSummary, setAutoFillSummary] =
     useState<AutoFillSummary | null>(null);
   const [pipelineResult, setPipelineResult] =
     useState<Tier1PipelineResult | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const resumeInputRef = useRef<HTMLInputElement | null>(null);
   const coverLetterInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function refreshHealthStatus() {
+    setIsCheckingHealth(true);
+    try {
+      const result = await fetchHealth();
+      setHealth(result);
+    } finally {
+      setIsCheckingHealth(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -214,13 +289,20 @@ export default function App() {
         STORAGE_KEY_WORK_EXPERIENCES,
       ]),
       fetchDocumentMetaList(),
-    ]).then(([stored, docs]) => {
+      fetchQueuedEdits(),
+      fetchApiConfig(),
+      fetchHealth(),
+    ]).then(([stored, docs, batches, cfg, healthRes]) => {
       if (!active) return;
       const rawProfile = stored[STORAGE_KEY_PROFILE];
       const rawWork = stored[STORAGE_KEY_WORK_EXPERIENCES];
       setProfile(isCandidateLocalProfile(rawProfile) ? rawProfile : null);
       setWorkCount(Array.isArray(rawWork) ? rawWork.length : 0);
       setDocuments(docs);
+      setQueuedBatches(batches);
+      setApiConfig(cfg);
+      setConfigDraft(cfg);
+      setHealth(healthRes);
     });
 
     return () => {
@@ -228,9 +310,69 @@ export default function App() {
     };
   }, []);
 
+  async function handleSaveApiConfig() {
+    setBusyAction('save-config');
+    setErrorMessage(null);
+    setNoticeMessage(null);
+
+    try {
+      const req: SaveApiConfigRequest = {
+        type: 'HIRELOOP_SAVE_API_CONFIG',
+        config: configDraft,
+      };
+      const res = (await browser.runtime.sendMessage(req)) as
+        | SaveApiConfigResponse
+        | undefined;
+      if (!res || !res.ok) {
+        setErrorMessage(res?.error || 'Failed to save API configuration');
+        return;
+      }
+
+      setApiConfig(res.config);
+      setConfigDraft(res.config);
+      setShowConfig(false);
+      setNoticeMessage('API settings saved');
+      await refreshHealthStatus();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Failed to save API settings',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleSyncProfileFromBackend() {
+    setBusyAction('sync-profile');
+    setErrorMessage(null);
+    setNoticeMessage(null);
+
+    try {
+      const req: ApiSyncProfileRequest = { type: 'HIRELOOP_API_SYNC_PROFILE' };
+      const res = (await browser.runtime.sendMessage(req)) as
+        | ApiSyncProfileResponse
+        | undefined;
+      if (!res || !res.ok) {
+        setErrorMessage(res?.error || 'Failed to sync profile from backend');
+        return;
+      }
+
+      setProfile(res.profile);
+      setWorkCount(res.work_experiences_count);
+      setNoticeMessage(`Synced ${res.profile.full_name} from backend`);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Profile sync failed',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleLoadSyntheticProfile() {
     setBusyAction('synthetic');
     setErrorMessage(null);
+    setNoticeMessage(null);
 
     try {
       await browser.storage.local.set({
@@ -296,6 +438,7 @@ export default function App() {
       setProfile(DEFAULT_SYNTHETIC_PROFILE);
       setWorkCount(DEFAULT_SYNTHETIC_WORK_EXPERIENCES.length);
       setDocuments(await fetchDocumentMetaList());
+      setNoticeMessage('Synthetic profile, 2 roles & 2 PDFs ready locally');
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -310,6 +453,7 @@ export default function App() {
   async function handleClearAllLocalData() {
     setBusyAction('clear');
     setErrorMessage(null);
+    setNoticeMessage(null);
 
     try {
       await browser.storage.local.remove([
@@ -327,6 +471,7 @@ export default function App() {
       setProfile(null);
       setWorkCount(0);
       setDocuments([]);
+      setNoticeMessage('Cleared local profile and PDFs');
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Failed to clear local data',
@@ -348,19 +493,56 @@ export default function App() {
 
     setBusyAction('upload');
     setErrorMessage(null);
+    setNoticeMessage(null);
 
     try {
       const buffer = await file.arrayBuffer();
-      const res = await savePdfViaBackground(
-        docType,
-        file.name,
-        new Uint8Array(buffer),
-      );
-      if (!res.ok) {
-        setErrorMessage(res.error);
+      const bytes = new Uint8Array(buffer);
+      const localRes = await savePdfViaBackground(docType, file.name, bytes);
+      if (!localRes.ok) {
+        setErrorMessage(localRes.error);
         return;
       }
+
       setDocuments(await fetchDocumentMetaList());
+
+      if (health?.reachable) {
+        const uploadReq: ApiUploadResumeRequest = {
+          type: 'HIRELOOP_API_UPLOAD_RESUME',
+          doc_type: docType,
+          file_name: file.name,
+          base64_data: uint8ArrayToBase64(bytes),
+        };
+        const backendRes = (await browser.runtime.sendMessage(uploadReq)) as
+          | ApiUploadResumeResponse
+          | undefined;
+
+        if (backendRes && backendRes.ok) {
+          if (backendRes.profile_synced) {
+            const stored = await browser.storage.local.get([
+              STORAGE_KEY_PROFILE,
+              STORAGE_KEY_WORK_EXPERIENCES,
+            ]);
+            const rawProfile = stored[STORAGE_KEY_PROFILE];
+            const rawWork = stored[STORAGE_KEY_WORK_EXPERIENCES];
+            if (isCandidateLocalProfile(rawProfile)) {
+              setProfile(rawProfile);
+            }
+            if (Array.isArray(rawWork)) {
+              setWorkCount(rawWork.length);
+            }
+          }
+          setNoticeMessage(
+            `Saved locally & indexed on backend (${backendRes.chunks_indexed ?? 0} chunks)`,
+          );
+        } else {
+          setNoticeMessage(
+            `Saved ${file.name} locally (backend upload skipped)`,
+          );
+        }
+      } else {
+        setNoticeMessage(`Saved ${file.name} to IndexedDB`);
+      }
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Failed to upload PDF file',
@@ -370,9 +552,67 @@ export default function App() {
     }
   }
 
+  async function handleFlushQueue() {
+    setBusyAction('flush-queue');
+    setErrorMessage(null);
+    setNoticeMessage(null);
+
+    try {
+      const req: FlushQueuedEditsRequest = {
+        type: 'HIRELOOP_FLUSH_QUEUED_EDITS',
+      };
+      const res = (await browser.runtime.sendMessage(req)) as
+        | FlushQueuedEditsResponse
+        | undefined;
+      if (!res || !res.ok) {
+        setErrorMessage(res?.error || 'Failed to sync self-learning queue');
+        return;
+      }
+
+      setQueuedBatches(res.remaining_batches);
+      if (res.flushed_batches > 0) {
+        setNoticeMessage(
+          `Synced ${res.saved_edits} learned edit(s) to backend`,
+        );
+      } else {
+        setErrorMessage('Backend offline — edits remain queued locally');
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Queue sync failed',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleClearQueue() {
+    setBusyAction('clear');
+    setErrorMessage(null);
+    setNoticeMessage(null);
+
+    try {
+      const req: ClearQueuedEditsRequest = {
+        type: 'HIRELOOP_CLEAR_QUEUED_EDITS',
+      };
+      await (browser.runtime.sendMessage(
+        req,
+      ) as Promise<ClearQueuedEditsResponse>);
+      setQueuedBatches([]);
+      setNoticeMessage('Self-learning queue cleared');
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Failed to clear queue',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleAutoFillPage() {
     setBusyAction('autofill');
     setErrorMessage(null);
+    setNoticeMessage(null);
 
     try {
       const tabId = await getSupportedActiveTabId();
@@ -401,6 +641,7 @@ export default function App() {
 
       setAutoFillSummary(response.summary);
       setPipelineResult(response.pipeline);
+      setQueuedBatches(await fetchQueuedEdits());
     } catch {
       setAutoFillSummary(null);
       setPipelineResult(null);
@@ -413,6 +654,7 @@ export default function App() {
   async function handleScanOnly() {
     setBusyAction('scan');
     setErrorMessage(null);
+    setNoticeMessage(null);
 
     try {
       const tabId = await getSupportedActiveTabId();
@@ -450,6 +692,7 @@ export default function App() {
   async function handleClearHighlights() {
     setBusyAction('clear');
     setErrorMessage(null);
+    setNoticeMessage(null);
 
     try {
       const tabId = await getSupportedActiveTabId();
@@ -477,6 +720,12 @@ export default function App() {
   const resumeDoc = documents.find((d) => d.doc_type === 'resume') ?? null;
   const coverLetterDoc =
     documents.find((d) => d.doc_type === 'cover_letter') ?? null;
+  const queuedEditsFlat = queuedBatches.flatMap((batch) =>
+    batch.edits.map((edit) => ({
+      portal_domain: batch.portal_domain,
+      edit,
+    })),
+  );
   const backendTokens =
     autoFillSummary?.backend_estimated_tokens ??
     pipelineResult?.backend_estimated_tokens ??
@@ -509,8 +758,143 @@ export default function App() {
           </span>
         </header>
 
-        {/* Candidate Profile (Local) bar */}
+        {/* Backend Status & API Config Card */}
         <div className="mt-3 rounded-lg border border-hl-border/80 bg-hl-recessed p-2.5">
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {health?.reachable ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full bg-hl-success"
+                  />
+                  <span className="truncate text-[11px] font-medium text-hl-success">
+                    Backend Online
+                    {health.llm_provider ? ` · ${health.llm_provider}` : ''}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full bg-amber-400/80"
+                  />
+                  <span className="truncate text-[11px] font-medium text-amber-300/90">
+                    Offline · Local Tier 1 Mode
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => void refreshHealthStatus()}
+                disabled={isCheckingHealth}
+                title="Refresh backend health"
+                aria-label="Refresh backend health"
+                className="cursor-pointer rounded border border-hl-border bg-hl-badge p-1 text-hl-secondary hover:border-white/25 hover:text-white disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-2.5 w-2.5 ${isCheckingHealth ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowConfig((prev) => !prev)}
+                className="flex cursor-pointer items-center gap-1 rounded border border-hl-border bg-hl-badge px-1.5 py-0.5 text-[10px] text-hl-secondary hover:border-white/25 hover:text-white"
+              >
+                <Settings2 className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>Config</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-1.5 flex items-center justify-between gap-1.5">
+            <span
+              title={apiConfig.base_url}
+              className="truncate font-mono text-[10px] text-hl-muted"
+            >
+              {apiConfig.base_url}
+            </span>
+            <button
+              type="button"
+              onClick={handleSyncProfileFromBackend}
+              disabled={isBusy || !health?.reachable}
+              className="flex shrink-0 cursor-pointer items-center gap-1 rounded border border-hl-border bg-hl-badge px-1.5 py-0.5 text-[10px] text-hl-secondary hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {health?.reachable ? (
+                <Cloud className="h-2.5 w-2.5 text-hl-success" aria-hidden="true" />
+              ) : (
+                <CloudOff className="h-2.5 w-2.5" aria-hidden="true" />
+              )}
+              <span>
+                {busyAction === 'sync-profile' ? 'Syncing...' : 'Sync Profile'}
+              </span>
+            </button>
+          </div>
+
+          {showConfig && (
+            <div className="mt-2 space-y-1.5 border-t border-white/10 pt-2">
+              <div>
+                <label
+                  htmlFor="hl-api-url"
+                  className="block text-[9.5px] tracking-wider text-hl-muted uppercase"
+                >
+                  API Base URL
+                </label>
+                <input
+                  id="hl-api-url"
+                  type="text"
+                  value={configDraft.base_url}
+                  onChange={(e) =>
+                    setConfigDraft((prev) => ({
+                      ...prev,
+                      base_url: e.target.value,
+                    }))
+                  }
+                  placeholder="http://127.0.0.1:8000"
+                  className="mt-0.5 w-full rounded border border-hl-border bg-hl-canvas px-2 py-1 font-mono text-[11px] text-white outline-none focus:border-white/40"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="hl-auth-token"
+                  className="block text-[9.5px] tracking-wider text-hl-muted uppercase"
+                >
+                  Dev Bearer Token
+                </label>
+                <input
+                  id="hl-auth-token"
+                  type="password"
+                  value={configDraft.auth_token}
+                  onChange={(e) =>
+                    setConfigDraft((prev) => ({
+                      ...prev,
+                      auth_token: e.target.value,
+                    }))
+                  }
+                  placeholder="dev-token-cand_01_aarav"
+                  className="mt-0.5 w-full rounded border border-hl-border bg-hl-canvas px-2 py-1 font-mono text-[11px] text-white outline-none focus:border-white/40"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSaveApiConfig}
+                disabled={isBusy}
+                className="w-full cursor-pointer rounded bg-[#e6e6e6] px-2 py-1 text-[10.5px] font-medium text-[#1b1c1e] hover:bg-white disabled:opacity-50"
+              >
+                {busyAction === 'save-config' ? 'Saving...' : 'Save API Config'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Candidate Profile (Local) bar */}
+        <div className="mt-2 rounded-lg border border-hl-border/80 bg-hl-recessed p-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-medium tracking-wider text-hl-muted uppercase">
               Candidate Profile (Local)
@@ -571,7 +955,10 @@ export default function App() {
         <div className="mt-2 rounded-lg border border-hl-border/80 bg-hl-recessed p-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1 text-[10px] font-medium tracking-wider text-hl-muted uppercase">
-              <FileText className="h-3 w-3 text-hl-secondary" aria-hidden="true" />
+              <FileText
+                className="h-3 w-3 text-hl-secondary"
+                aria-hidden="true"
+              />
               Documents (IndexedDB)
             </span>
           </div>
@@ -645,18 +1032,47 @@ export default function App() {
           </div>
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-hl-border/60 bg-hl-recessed/70 px-2.5 py-1.5">
-          <div className="flex items-center gap-1.5 text-[10px] text-hl-muted">
-            <Link2 className="h-3 w-3 text-hl-secondary" aria-hidden="true" />
-            <span>API</span>
+        {/* Self-Learning Queue Box (shown whenever queued edits exist) */}
+        {queuedEditsFlat.length > 0 && (
+          <div className="mt-2 rounded-lg border border-emerald-400/30 bg-emerald-500/10 p-2.5">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="flex items-center gap-1 text-[10px] font-medium tracking-wider text-emerald-300 uppercase">
+                <Brain className="h-3 w-3" aria-hidden="true" />
+                Self-Learning Queue ({queuedEditsFlat.length})
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handleFlushQueue}
+                  disabled={isBusy}
+                  className="cursor-pointer rounded border border-emerald-400/40 bg-emerald-600/30 px-1.5 py-0.5 text-[10px] font-medium text-emerald-100 hover:bg-emerald-600/50 disabled:opacity-50"
+                >
+                  {busyAction === 'flush-queue' ? 'Syncing...' : 'Sync Queue'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearQueue}
+                  disabled={isBusy}
+                  className="cursor-pointer rounded border border-white/15 bg-hl-recessed px-1.5 py-0.5 text-[10px] text-hl-secondary hover:text-white disabled:opacity-50"
+                >
+                  Clear Queue
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-1.5 max-h-24 space-y-1 overflow-y-auto pr-0.5">
+              {queuedEditsFlat.map((entry, idx) => (
+                <div
+                  key={`${entry.portal_domain}-${entry.edit.label_text}-${idx}`}
+                  className="truncate rounded bg-hl-canvas/70 px-2 py-1 font-mono text-[10px] text-emerald-100/90"
+                  title={`${entry.edit.label_text} -> ${entry.edit.final_user_value}`}
+                >
+                  {entry.edit.label_text} -&gt; {entry.edit.final_user_value}
+                </div>
+              ))}
+            </div>
           </div>
-          <span
-            title={apiBaseUrl}
-            className="truncate font-mono text-[11px] text-hl-secondary"
-          >
-            {apiBaseUrl}
-          </span>
-        </div>
+        )}
 
         {/* Action buttons */}
         <div className="mt-3 flex items-center gap-1.5">
@@ -715,10 +1131,16 @@ export default function App() {
           <span>{busyAction === 'scan' ? 'Scanning...' : 'Scan Only'}</span>
         </button>
 
+        {noticeMessage && (
+          <div className="mt-2.5 rounded-lg border border-hl-success/30 bg-hl-success/10 px-2.5 py-1.5 text-[11px] text-hl-success">
+            {noticeMessage}
+          </div>
+        )}
+
         {errorMessage && (
           <div
             role="alert"
-            className="mt-3 flex items-start gap-2 rounded-lg border border-amber-400/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-amber-200"
+            className="mt-2.5 flex items-start gap-2 rounded-lg border border-amber-400/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-amber-200"
           >
             <AlertTriangle
               className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
@@ -785,13 +1207,16 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1.5">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1.5">
               <span className="flex items-center gap-1.5 text-[10px] font-medium text-emerald-300 uppercase">
                 <Layers className="h-3 w-3" aria-hidden="true" />
-                Repeaters Filled
+                Repeaters: {autoFillSummary.repeaters_filled_count}
               </span>
-              <span className="font-mono text-xs font-semibold text-emerald-200">
-                {autoFillSummary.repeaters_filled_count}
+              <span className="font-mono text-[10px] text-hl-secondary">
+                API: {autoFillSummary.backend_status}
+                {autoFillSummary.backend_mapped_count > 0
+                  ? ` (${autoFillSummary.backend_mapped_count})`
+                  : ''}
               </span>
             </div>
           </div>
@@ -889,7 +1314,7 @@ export default function App() {
                 No visible form fields detected on this page.
               </p>
             ) : (
-              <div className="max-h-48 space-y-1.5 overflow-y-auto pr-0.5">
+              <div className="max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
                 {pipelineResult.evaluated_fields.map((item) => {
                   const badge = getDecisionBadge(item.decision);
                   return (

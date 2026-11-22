@@ -15,11 +15,23 @@ import {
   fillWorkExperienceRepeaters,
   isInsideWorkExperienceRepeater,
 } from '@/utils/repeaterHandler';
-import { runTier1Matching } from '@/utils/tier1Heuristics';
+import {
+  captureFieldSnapshot,
+  SelfLearningTracker,
+} from '@/utils/selfLearningTracker';
+import {
+  LEGAL_AND_SENSITIVE_REGEX,
+  runTier1Matching,
+} from '@/utils/tier1Heuristics';
 import type {
+  ApiLearnEditsRequest,
+  ApiLearnEditsResponse,
+  ApiMapFieldsRequest,
+  ApiMapFieldsResponse,
   AutoFillRequest,
   AutoFillResponse,
   AutoFillSummary,
+  BackendMappedField,
   CandidateLocalProfile,
   ClearHighlightsRequest,
   ClearHighlightsResponse,
@@ -27,6 +39,7 @@ import type {
   DocumentType,
   GetDocumentDataRequest,
   GetDocumentDataResponse,
+  LearnedEditItem,
   RunTier1Request,
   RunTier1Response,
   ScanDomRequest,
@@ -56,7 +69,8 @@ const WIDGET_STYLES = `
     display: flex;
     flex-direction: column;
     gap: 8px;
-    min-width: 244px;
+    min-width: 256px;
+    max-width: 310px;
   }
 
   .hl-widget-row {
@@ -120,6 +134,57 @@ const WIDGET_STYLES = `
   .hl-btn-secondary:hover {
     border-color: #454647;
     color: #ffffff;
+  }
+
+  .hl-btn-save {
+    border: 1px solid #10b981;
+    background: #065f46;
+    color: #ecfdf5;
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+
+  .hl-btn-save:hover {
+    background: #047857;
+  }
+
+  .hl-btn-dismiss {
+    border: 1px solid #2f3031;
+    background: #111214;
+    color: #9c9c9d;
+    padding: 4px 7px;
+    font-size: 10.5px;
+  }
+
+  .hl-btn-dismiss:hover {
+    color: #ffffff;
+    border-color: #454647;
+  }
+
+  .hl-learn-bar {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 8px;
+    background: #0d1914;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+  }
+
+  .hl-learn-bar.visible {
+    display: flex;
+  }
+
+  .hl-learn-text {
+    font-size: 11px;
+    font-weight: 500;
+    color: #a7f3d0;
+  }
+
+  .hl-learn-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .hl-status {
@@ -228,6 +293,38 @@ async function fetchStoredDocument(
   }
 }
 
+async function requestBackendFieldMapping(
+  portalDomain: string,
+  fields: DistilledField[],
+): Promise<ApiMapFieldsResponse> {
+  try {
+    const req: ApiMapFieldsRequest = {
+      type: 'HIRELOOP_API_MAP_FIELDS',
+      payload: {
+        portal_domain: portalDomain,
+        fields,
+      },
+    };
+    const res = (await browser.runtime.sendMessage(req)) as
+      | ApiMapFieldsResponse
+      | undefined;
+    return (
+      res ?? {
+        ok: false,
+        offline: true,
+        error: 'No response from background service worker',
+      }
+    );
+  } catch (error) {
+    return {
+      ok: false,
+      offline: true,
+      error:
+        error instanceof Error ? error.message : 'Backend mapping unavailable',
+    };
+  }
+}
+
 function resolveComboboxTargetValue(
   field: DistilledField,
   profile: CandidateLocalProfile | null,
@@ -256,6 +353,18 @@ function resolveComboboxTargetValue(
   return null;
 }
 
+function buildBackendBadgeNote(mapped: BackendMappedField): string {
+  const pct = Math.round(mapped.confidence_score * 100);
+  if (mapped.action === 'NEEDS_USER_INPUT') {
+    return mapped.tier_used
+      ? `Manual Needed (${mapped.tier_used})`
+      : 'Manual Input Needed';
+  }
+  return mapped.tier_used
+    ? `${mapped.tier_used} · ${pct}%`
+    : `Backend ${pct}%`;
+}
+
 export default defineContentScript({
   matches: [
     '*://*.myworkdayjobs.com/*',
@@ -268,7 +377,13 @@ export default defineContentScript({
   main() {
     console.log('[HireLoop] Content script attached');
 
+    const tracker = new SelfLearningTracker();
     let statusEl: HTMLDivElement | null = null;
+    let learnBarEl: HTMLDivElement | null = null;
+    let learnTextEl: HTMLDivElement | null = null;
+    let saveMemoryBtnEl: HTMLButtonElement | null = null;
+    let pendingEdits: LearnedEditItem[] = [];
+
     let liveCounts = {
       green: 0,
       ghost: 0,
@@ -298,9 +413,89 @@ export default defineContentScript({
       setWidgetStatus(parts.join(' · '));
     }
 
+    function updateLearnConfirmationBar(edits: LearnedEditItem[]): void {
+      pendingEdits = edits;
+      if (!learnBarEl || !learnTextEl) {
+        return;
+      }
+
+      if (edits.length === 0) {
+        learnBarEl.classList.remove('visible');
+        return;
+      }
+
+      learnTextEl.textContent = `${edits.length} manual edit(s) ready to learn`;
+      learnBarEl.classList.add('visible');
+    }
+
+    async function handleSavePendingEdits(): Promise<void> {
+      const editsToSave = tracker.getPendingEdits();
+      if (editsToSave.length === 0) {
+        updateLearnConfirmationBar([]);
+        return;
+      }
+
+      if (saveMemoryBtnEl) {
+        saveMemoryBtnEl.disabled = true;
+        saveMemoryBtnEl.textContent = 'Saving...';
+      }
+
+      try {
+        const req: ApiLearnEditsRequest = {
+          type: 'HIRELOOP_API_LEARN_EDITS',
+          payload: {
+            portal_domain: tracker.getPortalDomain(),
+            edits: editsToSave,
+          },
+        };
+        const res = (await browser.runtime.sendMessage(req)) as
+          | ApiLearnEditsResponse
+          | undefined;
+
+        if (!res || !res.ok) {
+          setWidgetStatus(res?.error || 'Failed to save edits');
+          return;
+        }
+
+        tracker.clearPending();
+
+        if (res.mode === 'SYNCED') {
+          setWidgetStatus(`Saved ${res.response.saved_count} to memory`);
+        } else {
+          setWidgetStatus(
+            `Backend offline — queued ${editsToSave.length} locally`,
+          );
+        }
+      } catch (error) {
+        console.error('[HireLoop] Save to Memory failed:', error);
+        setWidgetStatus('Failed to save edits');
+      } finally {
+        if (saveMemoryBtnEl) {
+          saveMemoryBtnEl.disabled = false;
+          saveMemoryBtnEl.textContent = 'Save to Memory';
+        }
+      }
+    }
+
+    function resetAllHighlightsAndTracking(statusText: string): void {
+      tracker.stopTracking();
+      updateLearnConfirmationBar([]);
+      clearConfidenceUi();
+      liveCounts = {
+        green: 0,
+        ghost: 0,
+        amber: 0,
+        files: 0,
+        repeaters: 0,
+      };
+      setWidgetStatus(statusText);
+    }
+
     async function executeAutoFill(
       simulateGhostOnLocalhost = false,
     ): Promise<{ summary: AutoFillSummary; pipeline: Tier1PipelineResult }> {
+      tracker.stopTracking();
+      updateLearnConfirmationBar([]);
       clearConfidenceUi();
 
       const [profile, workExperiences] = await Promise.all([
@@ -316,10 +511,14 @@ export default defineContentScript({
       let manual_amber_count = 0;
       let file_pending_count = 0;
       let files_attached_count = 0;
+      let backend_mapped_count = 0;
+      let backend_status: 'ONLINE' | 'OFFLINE' | 'SKIPPED' = 'SKIPPED';
 
       const isLocalhost =
         window.location.hostname === '127.0.0.1' ||
         window.location.hostname === 'localhost';
+      const useLocalGhostPreview =
+        Boolean(simulateGhostOnLocalhost) && isLocalhost;
 
       const handleGhostAccepted = () => {
         liveCounts = {
@@ -331,6 +530,7 @@ export default defineContentScript({
       };
 
       const pendingFileFields: DistilledField[] = [];
+      const unresolvedForBackend: DistilledField[] = [];
 
       for (const evaluated of pipeline.evaluated_fields) {
         const { field, decision } = evaluated;
@@ -379,7 +579,7 @@ export default defineContentScript({
           continue;
         }
 
-        // UNRESOLVED_BACKEND: handle async comboboxes locally when target skill/profile matches
+        // Handle local async comboboxes before querying backend
         if (field.field_type === 'combobox' && targetEl) {
           const comboboxTarget = resolveComboboxTargetValue(
             field,
@@ -399,8 +599,94 @@ export default defineContentScript({
           }
         }
 
-        // Optional localhost-only Ghost-Text preview
-        if (simulateGhostOnLocalhost && isLocalhost) {
+        unresolvedForBackend.push(field);
+      }
+
+      // Query FastAPI /api/v1/map-fields for unresolved fields (unless localhost Ghost preview is enabled)
+      if (unresolvedForBackend.length > 0 && !useLocalGhostPreview) {
+        const backendRes = await requestBackendFieldMapping(
+          distillResult.portal_domain,
+          unresolvedForBackend,
+        );
+
+        if (backendRes.ok) {
+          backend_status = 'ONLINE';
+          const mappedByUid = new Map<string, BackendMappedField>();
+          for (const mapped of backendRes.data.mapped_fields) {
+            mappedByUid.set(mapped.field_uid, mapped);
+          }
+
+          for (const field of unresolvedForBackend) {
+            // Guardrail #4 defense-in-depth: never auto-fill a blocked field even if backend returns it
+            if (LEGAL_AND_SENSITIVE_REGEX.test(field.label_text)) {
+              const outcome = applyFieldResolution({
+                field_uid: field.field_uid,
+                proposed_value: null,
+                confidence_score: 0,
+                action: 'NEEDS_USER_INPUT',
+                badge_note: 'Blocked: Legal/Sensitive',
+              });
+              if (outcome === 'NEEDS_USER_INPUT') {
+                manual_amber_count += 1;
+              }
+              continue;
+            }
+
+            const mapped = mappedByUid.get(field.field_uid);
+            if (!mapped) {
+              const outcome = applyFieldResolution({
+                field_uid: field.field_uid,
+                proposed_value: null,
+                confidence_score: 0.2,
+                action: 'NEEDS_USER_INPUT',
+                badge_note: 'Manual Input Needed',
+              });
+              if (outcome === 'NEEDS_USER_INPUT') {
+                manual_amber_count += 1;
+              }
+              continue;
+            }
+
+            const outcome = applyFieldResolution(
+              {
+                field_uid: mapped.field_uid,
+                proposed_value: mapped.proposed_value,
+                confidence_score: mapped.confidence_score,
+                action: mapped.action,
+                badge_note: buildBackendBadgeNote(mapped),
+              },
+              { onGhostAccepted: handleGhostAccepted },
+            );
+
+            if (outcome === 'AUTO_FILL') {
+              auto_filled_count += 1;
+              backend_mapped_count += 1;
+            } else if (outcome === 'GHOST_TEXT') {
+              ghost_text_count += 1;
+              backend_mapped_count += 1;
+            } else if (outcome === 'NEEDS_USER_INPUT') {
+              manual_amber_count += 1;
+            }
+          }
+        } else {
+          // Graceful offline degradation
+          backend_status = 'OFFLINE';
+          for (const field of unresolvedForBackend) {
+            const outcome = applyFieldResolution({
+              field_uid: field.field_uid,
+              proposed_value: null,
+              confidence_score: 0.2,
+              action: 'NEEDS_USER_INPUT',
+              badge_note: 'Manual / Backend Offline',
+            });
+            if (outcome === 'NEEDS_USER_INPUT') {
+              manual_amber_count += 1;
+            }
+          }
+        }
+      } else if (unresolvedForBackend.length > 0 && useLocalGhostPreview) {
+        backend_status = 'SKIPPED';
+        for (const field of unresolvedForBackend) {
           if (/notice period/i.test(field.label_text)) {
             const outcome = applyFieldResolution(
               {
@@ -434,17 +720,17 @@ export default defineContentScript({
             }
             continue;
           }
-        }
 
-        const outcome = applyFieldResolution({
-          field_uid: field.field_uid,
-          proposed_value: null,
-          confidence_score: 0.2,
-          action: 'NEEDS_USER_INPUT',
-          badge_note: 'Manual / Backend Pending',
-        });
-        if (outcome === 'NEEDS_USER_INPUT') {
-          manual_amber_count += 1;
+          const outcome = applyFieldResolution({
+            field_uid: field.field_uid,
+            proposed_value: null,
+            confidence_score: 0.2,
+            action: 'NEEDS_USER_INPUT',
+            badge_note: 'Manual / Backend Pending',
+          });
+          if (outcome === 'NEEDS_USER_INPUT') {
+            manual_amber_count += 1;
+          }
         }
       }
 
@@ -491,6 +777,15 @@ export default defineContentScript({
           ? await fillWorkExperienceRepeaters(workExperiences)
           : 0;
 
+      // Capture post-fill snapshot & start confirmation-gated self-learning tracker
+      const initialSnapshot = captureFieldSnapshot(distillResult.fields);
+      tracker.startTracking(
+        distillResult.portal_domain,
+        distillResult.fields,
+        initialSnapshot,
+        updateLearnConfirmationBar,
+      );
+
       liveCounts = {
         green: auto_filled_count,
         ghost: ghost_text_count,
@@ -507,13 +802,15 @@ export default defineContentScript({
         file_pending_count,
         files_attached_count,
         repeaters_filled_count,
+        backend_status,
+        backend_mapped_count,
         tier1_elapsed_ms: pipeline.tier1_elapsed_ms,
         backend_estimated_tokens: pipeline.backend_estimated_tokens,
         total_fields: pipeline.total_fields,
       };
 
       console.log(
-        `[HireLoop] Auto-Fill complete: ${auto_filled_count} green, ${ghost_text_count} ghost, ${manual_amber_count} amber, ${files_attached_count} files attached, ${repeaters_filled_count} repeater fields`,
+        `[HireLoop] Auto-Fill complete (${backend_status}): ${auto_filled_count} green, ${ghost_text_count} ghost, ${manual_amber_count} amber, ${files_attached_count} pdf, ${repeaters_filled_count} repeaters`,
       );
 
       return { summary, pipeline };
@@ -578,15 +875,7 @@ export default defineContentScript({
       });
 
       clearBtn.addEventListener('click', () => {
-        clearConfidenceUi();
-        liveCounts = {
-          green: 0,
-          ghost: 0,
-          amber: 0,
-          files: 0,
-          repeaters: 0,
-        };
-        setWidgetStatus('Ready · Highlights cleared');
+        resetAllHighlightsAndTracking('Ready · Highlights cleared');
       });
 
       actions.appendChild(autoFillBtn);
@@ -595,11 +884,48 @@ export default defineContentScript({
       topRow.appendChild(brand);
       topRow.appendChild(actions);
 
+      // Confirmation-gated self-learning bar (hidden until pendingEdits.length > 0)
+      learnBarEl = document.createElement('div');
+      learnBarEl.className = 'hl-learn-bar';
+
+      learnTextEl = document.createElement('div');
+      learnTextEl.className = 'hl-learn-text';
+      learnTextEl.textContent = '';
+
+      const learnActions = document.createElement('div');
+      learnActions.className = 'hl-learn-actions';
+
+      saveMemoryBtnEl = document.createElement('button');
+      saveMemoryBtnEl.type = 'button';
+      saveMemoryBtnEl.className = 'hl-btn hl-btn-save';
+      saveMemoryBtnEl.textContent = 'Save to Memory';
+      saveMemoryBtnEl.addEventListener('click', () => {
+        void handleSavePendingEdits();
+      });
+
+      const dismissBtn = document.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'hl-btn hl-btn-dismiss';
+      dismissBtn.textContent = 'Dismiss';
+      dismissBtn.addEventListener('click', () => {
+        if (pendingEdits.length > 0) {
+          tracker.clearPending();
+          setWidgetStatus('Manual edits dismissed');
+        }
+      });
+
+      learnActions.appendChild(saveMemoryBtnEl);
+      learnActions.appendChild(dismissBtn);
+
+      learnBarEl.appendChild(learnTextEl);
+      learnBarEl.appendChild(learnActions);
+
       statusEl = document.createElement('div');
       statusEl.className = 'hl-status';
-      statusEl.textContent = 'Ready · Module E5';
+      statusEl.textContent = 'Ready · Module E6';
 
       card.appendChild(topRow);
+      card.appendChild(learnBarEl);
       card.appendChild(statusEl);
 
       shadowRoot.appendChild(styleEl);
@@ -692,15 +1018,7 @@ export default defineContentScript({
         }
 
         if (isClearHighlightsRequest(message)) {
-          clearConfidenceUi();
-          liveCounts = {
-            green: 0,
-            ghost: 0,
-            amber: 0,
-            files: 0,
-            repeaters: 0,
-          };
-          setWidgetStatus('Ready · Highlights cleared');
+          resetAllHighlightsAndTracking('Ready · Highlights cleared');
           sendResponse({ ok: true });
           return true;
         }

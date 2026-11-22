@@ -76,6 +76,20 @@ export interface StoredDocumentPayload {
   base64_data: string;
 }
 
+export interface ApiConfig {
+  base_url: string;
+  auth_token: string;
+}
+
+export interface HealthCheckResult {
+  reachable: boolean;
+  status?: string;
+  postgres?: boolean;
+  redis?: boolean;
+  llm_provider?: string;
+  error?: string;
+}
+
 export type Tier1DecisionType =
   | 'TIER_1_MATCH'
   | 'GUARDRAIL_BLOCK'
@@ -127,6 +141,47 @@ export interface FieldResolutionItem {
   badge_note?: string;
 }
 
+export interface BackendMappedField {
+  field_uid: string;
+  proposed_value: string | null;
+  confidence_score: number;
+  action: FieldResolutionAction;
+  tier_used?: string;
+  supporting_evidence_id?: string | null;
+}
+
+export interface MapFieldsRequestPayload {
+  portal_domain: string;
+  fields: DistilledField[];
+}
+
+export interface MapFieldsResponsePayload {
+  mapped_fields: BackendMappedField[];
+}
+
+export interface LearnedEditItem {
+  label_text: string;
+  field_type: FieldType;
+  initial_ai_value: string | null;
+  final_user_value: string;
+}
+
+export interface LearnEditsRequestPayload {
+  portal_domain: string;
+  edits: LearnedEditItem[];
+}
+
+export interface LearnEditsResponsePayload {
+  saved_count: number;
+  skipped_sensitive_count: number;
+}
+
+export interface QueuedEditBatch {
+  portal_domain: string;
+  edits: LearnedEditItem[];
+  queued_at: string;
+}
+
 export interface AutoFillSummary {
   auto_filled_count: number;
   ghost_text_count: number;
@@ -134,6 +189,8 @@ export interface AutoFillSummary {
   file_pending_count: number;
   files_attached_count: number;
   repeaters_filled_count: number;
+  backend_status: 'ONLINE' | 'OFFLINE' | 'SKIPPED';
+  backend_mapped_count: number;
   tier1_elapsed_ms: number;
   backend_estimated_tokens: number;
   total_fields: number;
@@ -203,5 +260,107 @@ export interface ClearDocumentsRequest {
 }
 
 export type ClearDocumentsResponse =
+  | { ok: true }
+  | { ok: false; error: string };
+
+export interface GetApiConfigRequest {
+  type: 'HIRELOOP_GET_API_CONFIG';
+}
+
+export type GetApiConfigResponse =
+  | { ok: true; config: ApiConfig }
+  | { ok: false; error: string };
+
+export interface SaveApiConfigRequest {
+  type: 'HIRELOOP_SAVE_API_CONFIG';
+  config: ApiConfig;
+}
+
+export type SaveApiConfigResponse =
+  | { ok: true; config: ApiConfig }
+  | { ok: false; error: string };
+
+export interface CheckHealthRequest {
+  type: 'HIRELOOP_CHECK_HEALTH';
+}
+
+export interface CheckHealthResponse {
+  ok: true;
+  health: HealthCheckResult;
+}
+
+export interface ApiMapFieldsRequest {
+  type: 'HIRELOOP_API_MAP_FIELDS';
+  payload: MapFieldsRequestPayload;
+}
+
+export type ApiMapFieldsResponse =
+  | { ok: true; data: MapFieldsResponsePayload }
+  | { ok: false; offline: boolean; error: string };
+
+export interface ApiLearnEditsRequest {
+  type: 'HIRELOOP_API_LEARN_EDITS';
+  payload: LearnEditsRequestPayload;
+}
+
+export type ApiLearnEditsResponse =
+  | { ok: true; mode: 'SYNCED'; response: LearnEditsResponsePayload }
+  | { ok: true; mode: 'QUEUED_OFFLINE'; queued_count: number }
+  | { ok: false; error: string };
+
+export interface ApiUploadResumeRequest {
+  type: 'HIRELOOP_API_UPLOAD_RESUME';
+  doc_type: DocumentType;
+  file_name: string;
+  base64_data: string;
+}
+
+export type ApiUploadResumeResponse =
+  | {
+      ok: true;
+      candidate_id?: string;
+      chunks_indexed?: number;
+      profile_synced: boolean;
+    }
+  | { ok: false; error: string };
+
+export interface ApiSyncProfileRequest {
+  type: 'HIRELOOP_API_SYNC_PROFILE';
+}
+
+export type ApiSyncProfileResponse =
+  | {
+      ok: true;
+      profile: CandidateLocalProfile;
+      work_experiences_count: number;
+    }
+  | { ok: false; error: string };
+
+export interface GetQueuedEditsRequest {
+  type: 'HIRELOOP_GET_QUEUED_EDITS';
+}
+
+export type GetQueuedEditsResponse =
+  | { ok: true; batches: QueuedEditBatch[] }
+  | { ok: false; error: string };
+
+export interface FlushQueuedEditsRequest {
+  type: 'HIRELOOP_FLUSH_QUEUED_EDITS';
+}
+
+export type FlushQueuedEditsResponse =
+  | {
+      ok: true;
+      flushed_batches: number;
+      saved_edits: number;
+      remaining_batches: QueuedEditBatch[];
+    }
+  | { ok: false; error: string };
+
+export interface ClearQueuedEditsRequest {
+  type: 'HIRELOOP_CLEAR_QUEUED_EDITS';
+}
+
+export type ClearQueuedEditsResponse =
   | { ok: true }
   | { ok: false; error: string };
