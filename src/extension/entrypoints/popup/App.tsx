@@ -3,33 +3,51 @@ import {
   CheckCircle2,
   Cpu,
   Eraser,
+  FileCheck2,
+  FileText,
   FileUp,
   Ghost,
+  Layers,
   Link2,
   Loader2,
   ScanSearch,
   ShieldAlert,
   Sparkles,
   Trash2,
+  Upload,
   UserCheck,
   UserX,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 
 import {
   DEFAULT_SYNTHETIC_PROFILE,
+  DEFAULT_SYNTHETIC_WORK_EXPERIENCES,
   STORAGE_KEY_PROFILE,
+  STORAGE_KEY_WORK_EXPERIENCES,
 } from '@/utils/defaultSyntheticProfile';
+import {
+  createSyntheticPdfBytes,
+  uint8ArrayToBase64,
+} from '@/utils/documentStore';
 import type {
   AutoFillRequest,
   AutoFillResponse,
   AutoFillSummary,
   CandidateLocalProfile,
+  ClearDocumentsRequest,
+  ClearDocumentsResponse,
   ClearHighlightsRequest,
   ClearHighlightsResponse,
+  DocumentType,
   EvaluatedField,
+  GetDocumentMetaRequest,
+  GetDocumentMetaResponse,
   RunTier1Request,
   RunTier1Response,
+  SaveDocumentRequest,
+  SaveDocumentResponse,
+  StoredDocumentMeta,
   Tier1PipelineResult,
 } from '@/utils/types';
 
@@ -95,8 +113,49 @@ async function sendTabMessage<TReq, TRes>(
   return response;
 }
 
+async function fetchDocumentMetaList(): Promise<StoredDocumentMeta[]> {
+  const req: GetDocumentMetaRequest = { type: 'HIRELOOP_GET_DOCUMENT_META' };
+  const res = (await browser.runtime.sendMessage(req)) as
+    | GetDocumentMetaResponse
+    | undefined;
+  if (res && res.ok) {
+    return res.documents;
+  }
+  return [];
+}
+
+async function savePdfViaBackground(
+  docType: DocumentType,
+  fileName: string,
+  bytes: Uint8Array,
+): Promise<SaveDocumentResponse> {
+  const req: SaveDocumentRequest = {
+    type: 'HIRELOOP_SAVE_DOCUMENT',
+    payload: {
+      doc_type: docType,
+      file_name: fileName,
+      mime_type: 'application/pdf',
+      base64_data: uint8ArrayToBase64(bytes),
+    },
+  };
+  const res = (await browser.runtime.sendMessage(req)) as
+    | SaveDocumentResponse
+    | undefined;
+  return res ?? { ok: false, error: 'Background service worker did not respond' };
+}
+
 function formatElapsedMs(ms: number): string {
   return ms < 1 ? '<1ms' : `${ms}ms`;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function getDecisionBadge(decision: EvaluatedField['decision']): {
@@ -130,10 +189,12 @@ function getDecisionBadge(decision: EvaluatedField['decision']): {
 export default function App() {
   const apiBaseUrl = getApiBaseUrl();
   const [profile, setProfile] = useState<CandidateLocalProfile | null>(null);
+  const [workCount, setWorkCount] = useState(0);
+  const [documents, setDocuments] = useState<StoredDocumentMeta[]>([]);
   const [simulateGhostOnLocalhost, setSimulateGhostOnLocalhost] =
     useState(false);
   const [busyAction, setBusyAction] = useState<
-    'autofill' | 'scan' | 'clear' | null
+    'autofill' | 'scan' | 'clear' | 'synthetic' | 'upload' | null
   >(null);
   const [autoFillSummary, setAutoFillSummary] =
     useState<AutoFillSummary | null>(null);
@@ -141,28 +202,172 @@ export default function App() {
     useState<Tier1PipelineResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const resumeInputRef = useRef<HTMLInputElement | null>(null);
+  const coverLetterInputRef = useRef<HTMLInputElement | null>(null);
+
   useEffect(() => {
     let active = true;
-    void browser.storage.local.get(STORAGE_KEY_PROFILE).then((stored) => {
+
+    void Promise.all([
+      browser.storage.local.get([
+        STORAGE_KEY_PROFILE,
+        STORAGE_KEY_WORK_EXPERIENCES,
+      ]),
+      fetchDocumentMetaList(),
+    ]).then(([stored, docs]) => {
       if (!active) return;
-      const raw = stored[STORAGE_KEY_PROFILE];
-      setProfile(isCandidateLocalProfile(raw) ? raw : null);
+      const rawProfile = stored[STORAGE_KEY_PROFILE];
+      const rawWork = stored[STORAGE_KEY_WORK_EXPERIENCES];
+      setProfile(isCandidateLocalProfile(rawProfile) ? rawProfile : null);
+      setWorkCount(Array.isArray(rawWork) ? rawWork.length : 0);
+      setDocuments(docs);
     });
+
     return () => {
       active = false;
     };
   }, []);
 
   async function handleLoadSyntheticProfile() {
-    await browser.storage.local.set({
-      [STORAGE_KEY_PROFILE]: DEFAULT_SYNTHETIC_PROFILE,
-    });
-    setProfile(DEFAULT_SYNTHETIC_PROFILE);
+    setBusyAction('synthetic');
+    setErrorMessage(null);
+
+    try {
+      await browser.storage.local.set({
+        [STORAGE_KEY_PROFILE]: DEFAULT_SYNTHETIC_PROFILE,
+        [STORAGE_KEY_WORK_EXPERIENCES]: DEFAULT_SYNTHETIC_WORK_EXPERIENCES,
+      });
+
+      const resumeBytes = createSyntheticPdfBytes(
+        'Aarav Sharma - Senior Backend Engineer (Synthetic Resume)',
+        [
+          'Email: aarav.sharma.synthetic@example.com | Phone: +91 9888000001 | Bengaluru, India',
+          'LinkedIn: https://linkedin.com/in/aarav-sharma-synthetic',
+          'GitHub: https://github.com/aarav-sharma-synthetic',
+          '',
+          'SUMMARY',
+          'Senior Backend Engineer with 6 years of experience in Python, FastAPI, PostgreSQL, pgvector, and Redis.',
+          'Expected CTC: 24 LPA | Notice Period: 30 Days',
+          '',
+          'WORK EXPERIENCE',
+          'FinTech Corp - Senior Backend Engineer (Bengaluru, India | 01/2023 - Present)',
+          '- Built Python FastAPI microservices and pgvector search pipelines serving 2M+ requests/day.',
+          '',
+          'CloudSys - Backend Software Engineer (Bengaluru, India | 06/2020 - 12/2022)',
+          '- Designed PostgreSQL data models, Redis caching layers, and CI/CD automation pipelines.',
+          '',
+          'Note: 100% synthetic candidate document generated locally for HireLoop AI testing.',
+        ],
+      );
+
+      const coverLetterBytes = createSyntheticPdfBytes(
+        'Aarav Sharma - Cover Letter (Synthetic)',
+        [
+          'Date: November 2026 | Candidate ID: cand_01_aarav',
+          '',
+          'Dear Hiring Team,',
+          '',
+          'I am excited to apply for the Senior Backend Engineer role. Over the past 6 years,',
+          'I have architected high-throughput Python and FastAPI services backed by PostgreSQL,',
+          'pgvector, and Redis at FinTech Corp and CloudSys.',
+          '',
+          'Thank you for considering my application.',
+          '',
+          'Sincerely,',
+          'Aarav Sharma (Synthetic Test Candidate)',
+        ],
+      );
+
+      const [resumeSave, coverSave] = await Promise.all([
+        savePdfViaBackground('resume', 'Candidate_1_Resume.pdf', resumeBytes),
+        savePdfViaBackground(
+          'cover_letter',
+          'Candidate_1_CoverLetter.pdf',
+          coverLetterBytes,
+        ),
+      ]);
+
+      if (!resumeSave.ok) {
+        setErrorMessage(resumeSave.error);
+      } else if (!coverSave.ok) {
+        setErrorMessage(coverSave.error);
+      }
+
+      setProfile(DEFAULT_SYNTHETIC_PROFILE);
+      setWorkCount(DEFAULT_SYNTHETIC_WORK_EXPERIENCES.length);
+      setDocuments(await fetchDocumentMetaList());
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Failed to load synthetic profile and documents',
+      );
+    } finally {
+      setBusyAction(null);
+    }
   }
 
-  async function handleClearProfile() {
-    await browser.storage.local.remove(STORAGE_KEY_PROFILE);
-    setProfile(null);
+  async function handleClearAllLocalData() {
+    setBusyAction('clear');
+    setErrorMessage(null);
+
+    try {
+      await browser.storage.local.remove([
+        STORAGE_KEY_PROFILE,
+        STORAGE_KEY_WORK_EXPERIENCES,
+      ]);
+
+      const clearReq: ClearDocumentsRequest = {
+        type: 'HIRELOOP_CLEAR_DOCUMENTS',
+      };
+      await (browser.runtime.sendMessage(
+        clearReq,
+      ) as Promise<ClearDocumentsResponse>);
+
+      setProfile(null);
+      setWorkCount(0);
+      setDocuments([]);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Failed to clear local data',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleManualPdfUpload(
+    docType: DocumentType,
+    event: ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+
+    setBusyAction('upload');
+    setErrorMessage(null);
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const res = await savePdfViaBackground(
+        docType,
+        file.name,
+        new Uint8Array(buffer),
+      );
+      if (!res.ok) {
+        setErrorMessage(res.error);
+        return;
+      }
+      setDocuments(await fetchDocumentMetaList());
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Failed to upload PDF file',
+      );
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function handleAutoFillPage() {
@@ -269,6 +474,9 @@ export default function App() {
   }
 
   const isBusy = busyAction !== null;
+  const resumeDoc = documents.find((d) => d.doc_type === 'resume') ?? null;
+  const coverLetterDoc =
+    documents.find((d) => d.doc_type === 'cover_letter') ?? null;
   const backendTokens =
     autoFillSummary?.backend_estimated_tokens ??
     pipelineResult?.backend_estimated_tokens ??
@@ -311,15 +519,16 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleLoadSyntheticProfile}
-                className="cursor-pointer rounded-md border border-white/15 bg-hl-badge px-2 py-0.5 text-[10px] font-medium text-white transition hover:border-white/30 hover:bg-white/10"
+                disabled={isBusy}
+                className="cursor-pointer rounded-md border border-white/15 bg-hl-badge px-2 py-0.5 text-[10px] font-medium text-white transition hover:border-white/30 hover:bg-white/10 disabled:opacity-50"
               >
-                Load Synthetic
+                {busyAction === 'synthetic' ? 'Loading...' : 'Load Synthetic'}
               </button>
               <button
                 type="button"
-                onClick={handleClearProfile}
-                disabled={!profile}
-                aria-label="Clear local profile"
+                onClick={handleClearAllLocalData}
+                disabled={isBusy || (!profile && documents.length === 0)}
+                aria-label="Clear local profile and documents"
                 className="flex cursor-pointer items-center gap-1 rounded-md border border-hl-border px-1.5 py-0.5 text-[10px] font-medium text-hl-secondary transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Trash2 className="h-2.5 w-2.5" aria-hidden="true" />
@@ -328,30 +537,115 @@ export default function App() {
             </div>
           </div>
 
-          <div className="mt-1.5 flex items-center gap-1.5 text-xs">
-            {profile ? (
-              <>
-                <UserCheck
-                  className="h-3.5 w-3.5 shrink-0 text-hl-success"
-                  aria-hidden="true"
-                />
-                <span className="truncate font-medium text-white">
-                  {profile.full_name} (Synthetic)
-                </span>
-              </>
-            ) : (
-              <>
-                <UserX
-                  className="h-3.5 w-3.5 shrink-0 text-hl-muted"
-                  aria-hidden="true"
-                />
-                <span className="text-hl-muted">No profile loaded</span>
-              </>
+          <div className="mt-1.5 flex items-center justify-between gap-1.5 text-xs">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {profile ? (
+                <>
+                  <UserCheck
+                    className="h-3.5 w-3.5 shrink-0 text-hl-success"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-medium text-white">
+                    {profile.full_name} (Synthetic)
+                  </span>
+                </>
+              ) : (
+                <>
+                  <UserX
+                    className="h-3.5 w-3.5 shrink-0 text-hl-muted"
+                    aria-hidden="true"
+                  />
+                  <span className="text-hl-muted">No profile loaded</span>
+                </>
+              )}
+            </div>
+            {workCount > 0 && (
+              <span className="shrink-0 rounded bg-white/5 px-1.5 py-0.5 font-mono text-[9.5px] text-hl-secondary">
+                {workCount} roles
+              </span>
             )}
           </div>
         </div>
 
-        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-hl-border/60 bg-hl-recessed/70 px-2.5 py-1.5">
+        {/* Documents (IndexedDB) row */}
+        <div className="mt-2 rounded-lg border border-hl-border/80 bg-hl-recessed p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1 text-[10px] font-medium tracking-wider text-hl-muted uppercase">
+              <FileText className="h-3 w-3 text-hl-secondary" aria-hidden="true" />
+              Documents (IndexedDB)
+            </span>
+          </div>
+
+          <input
+            ref={resumeInputRef}
+            type="file"
+            accept=".pdf,application/pdf"
+            className="hidden"
+            onChange={(e) => void handleManualPdfUpload('resume', e)}
+          />
+          <input
+            ref={coverLetterInputRef}
+            type="file"
+            accept=".pdf,application/pdf"
+            className="hidden"
+            onChange={(e) => void handleManualPdfUpload('cover_letter', e)}
+          />
+
+          <div className="mt-1.5 space-y-1.5">
+            <div className="flex items-center justify-between gap-1.5 text-[11px]">
+              <div className="min-w-0 flex-1">
+                <span className="text-hl-muted">Resume: </span>
+                {resumeDoc ? (
+                  <span
+                    title={resumeDoc.file_name}
+                    className="font-mono text-[10.5px] text-hl-success"
+                  >
+                    {resumeDoc.file_name} ({formatBytes(resumeDoc.size_bytes)})
+                  </span>
+                ) : (
+                  <span className="text-hl-muted">None</span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => resumeInputRef.current?.click()}
+                disabled={isBusy}
+                className="flex shrink-0 cursor-pointer items-center gap-1 rounded border border-hl-border bg-hl-badge px-1.5 py-0.5 text-[10px] text-hl-secondary hover:border-white/25 hover:text-white disabled:opacity-40"
+              >
+                <Upload className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>PDF</span>
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-1.5 text-[11px]">
+              <div className="min-w-0 flex-1">
+                <span className="text-hl-muted">Cover: </span>
+                {coverLetterDoc ? (
+                  <span
+                    title={coverLetterDoc.file_name}
+                    className="font-mono text-[10.5px] text-hl-success"
+                  >
+                    {coverLetterDoc.file_name} (
+                    {formatBytes(coverLetterDoc.size_bytes)})
+                  </span>
+                ) : (
+                  <span className="text-hl-muted">None</span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => coverLetterInputRef.current?.click()}
+                disabled={isBusy}
+                className="flex shrink-0 cursor-pointer items-center gap-1 rounded border border-hl-border bg-hl-badge px-1.5 py-0.5 text-[10px] text-hl-secondary hover:border-white/25 hover:text-white disabled:opacity-40"
+              >
+                <Upload className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>PDF</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-hl-border/60 bg-hl-recessed/70 px-2.5 py-1.5">
           <div className="flex items-center gap-1.5 text-[10px] text-hl-muted">
             <Link2 className="h-3 w-3 text-hl-secondary" aria-hidden="true" />
             <span>API</span>
@@ -434,11 +728,11 @@ export default function App() {
           </div>
         )}
 
-        {/* Auto-Fill 4-card summary */}
+        {/* Auto-Fill summary */}
         {autoFillSummary && (
-          <div className="mt-3 space-y-2">
+          <div className="mt-3 space-y-1.5">
             <div className="grid grid-cols-2 gap-1.5">
-              <div className="rounded-lg border border-hl-success/30 bg-hl-success/10 px-2.5 py-2">
+              <div className="rounded-lg border border-hl-success/30 bg-hl-success/10 px-2.5 py-1.5">
                 <div className="flex items-center justify-between gap-1">
                   <span className="flex items-center gap-1 text-[10px] font-medium text-hl-success uppercase">
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
@@ -453,7 +747,7 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="rounded-lg border border-indigo-400/35 bg-indigo-500/15 px-2.5 py-2">
+              <div className="rounded-lg border border-indigo-400/35 bg-indigo-500/15 px-2.5 py-1.5">
                 <span className="flex items-center gap-1 text-[10px] font-medium text-indigo-300 uppercase">
                   <Ghost className="h-3 w-3" aria-hidden="true" />
                   Ghost Tab
@@ -463,7 +757,7 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-2">
+              <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1.5">
                 <span className="flex items-center gap-1 text-[10px] font-medium text-amber-300 uppercase">
                   <ShieldAlert className="h-3 w-3" aria-hidden="true" />
                   Amber Manual
@@ -473,20 +767,37 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-2">
-                <span className="flex items-center gap-1 text-[10px] font-medium text-sky-300 uppercase">
-                  <FileUp className="h-3 w-3" aria-hidden="true" />
-                  Files Pending
-                </span>
-                <span className="mt-0.5 block font-mono text-sm font-semibold text-sky-300">
-                  {autoFillSummary.file_pending_count}
+              <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1 text-[10px] font-medium text-sky-300 uppercase">
+                    <FileCheck2 className="h-3 w-3" aria-hidden="true" />
+                    Files Attached
+                  </span>
+                  {autoFillSummary.file_pending_count > 0 && (
+                    <span className="font-mono text-[9.5px] text-amber-300">
+                      +{autoFillSummary.file_pending_count} pending
+                    </span>
+                  )}
+                </div>
+                <span className="mt-0.5 block font-mono text-sm font-semibold text-sky-200">
+                  {autoFillSummary.files_attached_count}
                 </span>
               </div>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1.5">
+              <span className="flex items-center gap-1.5 text-[10px] font-medium text-emerald-300 uppercase">
+                <Layers className="h-3 w-3" aria-hidden="true" />
+                Repeaters Filled
+              </span>
+              <span className="font-mono text-xs font-semibold text-emerald-200">
+                {autoFillSummary.repeaters_filled_count}
+              </span>
             </div>
           </div>
         )}
 
-        {/* Scan-only summary (when Auto-Fill hasn't been executed) */}
+        {/* Scan-only summary */}
         {!autoFillSummary && pipelineResult && (
           <div className="mt-3 grid grid-cols-2 gap-1.5">
             <div className="rounded-lg border border-hl-success/30 bg-hl-success/10 px-2.5 py-2">
@@ -578,7 +889,7 @@ export default function App() {
                 No visible form fields detected on this page.
               </p>
             ) : (
-              <div className="max-h-52 space-y-1.5 overflow-y-auto pr-0.5">
+              <div className="max-h-48 space-y-1.5 overflow-y-auto pr-0.5">
                 {pipelineResult.evaluated_fields.map((item) => {
                   const badge = getDecisionBadge(item.decision);
                   return (

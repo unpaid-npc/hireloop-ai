@@ -24,8 +24,8 @@ const OVERLAY_STYLES = `
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    max-width: 360px;
-    padding: 4px 8px;
+    max-width: 340px;
+    padding: 3px 8px;
     border-radius: 6px;
     font-size: 11px;
     font-weight: 500;
@@ -69,6 +69,13 @@ const OVERLAY_STYLES = `
     background: #451a03;
     color: #fde68a;
     border: 1px solid #f59e0b;
+  }
+
+  .hl-pill-green {
+    pointer-events: none;
+    background: #064e3b;
+    color: #a7f3d0;
+    border: 1px solid #10b981;
   }
 `;
 
@@ -148,6 +155,10 @@ function ensureOverlayLayer(): HTMLDivElement | null {
   return layer;
 }
 
+/**
+ * Align pill's RIGHT edge to target's rect.right (clamped inside viewport),
+ * sitting just above the input top border so left-aligned labels are never overlapped.
+ */
 function positionPill(record: FloatingPillRecord): void {
   const { target, pill } = record;
   if (!target.isConnected) {
@@ -171,12 +182,13 @@ function positionPill(record: FloatingPillRecord): void {
   pill.style.display = 'inline-flex';
 
   const pillRect = pill.getBoundingClientRect();
-  const pillHeight = pillRect.height || 24;
-  const pillWidth = pillRect.width || 180;
+  const pillHeight = pillRect.height || 22;
+  const pillWidth = pillRect.width || 160;
 
-  const top = Math.max(4, rect.top - pillHeight - 6);
+  const top = Math.max(4, rect.top - pillHeight - 4);
+  const rawLeft = rect.right - pillWidth;
   const maxLeft = Math.max(8, window.innerWidth - pillWidth - 8);
-  const left = Math.min(Math.max(8, rect.left), maxLeft);
+  const left = Math.min(Math.max(8, rawLeft), maxLeft);
 
   pill.style.top = `${top}px`;
   pill.style.left = `${left}px`;
@@ -280,6 +292,61 @@ function removeFloatingPill(record: FloatingPillRecord | null): void {
   unbindPositionListenersIfEmpty();
 }
 
+export function removeOverlayForElement(el: HTMLElement): void {
+  for (const record of Array.from(activePills)) {
+    if (record.target === el) {
+      record.pill.remove();
+      activePills.delete(record);
+    }
+  }
+  for (const listener of Array.from(activeTabListeners)) {
+    if (listener.target === el) {
+      listener.target.removeEventListener('keydown', listener.handler);
+      activeTabListeners.delete(listener);
+    }
+  }
+  unbindPositionListenersIfEmpty();
+}
+
+export function markElementAutoFilled(
+  el: HTMLElement,
+  badgeText?: string,
+): void {
+  removeOverlayForElement(el);
+  applySoftGreenStyle(el);
+
+  if (badgeText) {
+    const badge = document.createElement('div');
+    badge.className = 'hl-pill hl-pill-green';
+
+    const textSpan = document.createElement('span');
+    textSpan.className = 'hl-pill-text';
+    textSpan.textContent = badgeText;
+
+    badge.appendChild(textSpan);
+    mountFloatingPill(el, badge);
+  }
+}
+
+export function markFileAttached(el: HTMLElement, fileName: string): void {
+  markElementAutoFilled(el, `Attached: ${fileName}`);
+}
+
+export function markElementAmber(el: HTMLElement, badgeNote: string): void {
+  removeOverlayForElement(el);
+  applyAmberStyle(el);
+
+  const badge = document.createElement('div');
+  badge.className = 'hl-pill hl-pill-amber';
+
+  const textSpan = document.createElement('span');
+  textSpan.className = 'hl-pill-text';
+  textSpan.textContent = badgeNote || 'Manual Input Needed';
+
+  badge.appendChild(textSpan);
+  mountFloatingPill(el, badge);
+}
+
 export function clearConfidenceUi(): void {
   for (const [el, original] of savedStyles.entries()) {
     if (el.isConnected) {
@@ -336,7 +403,7 @@ export function applyFieldResolution(
     if (!filled) {
       return 'SKIPPED';
     }
-    applySoftGreenStyle(el);
+    markElementAutoFilled(el);
     return 'AUTO_FILL';
   }
 
@@ -348,6 +415,7 @@ export function applyFieldResolution(
     item.proposed_value
   ) {
     const proposedValue = item.proposed_value;
+    removeOverlayForElement(el);
     applyGhostStyle(el);
 
     const pill = document.createElement('div');
@@ -411,18 +479,7 @@ export function applyFieldResolution(
 
   // Case 3: Low confidence (< 0.50) or explicit NEEDS_USER_INPUT
   if (item.action === 'NEEDS_USER_INPUT' || item.confidence_score < 0.5) {
-    applyAmberStyle(el);
-
-    const badge = document.createElement('div');
-    badge.className = 'hl-pill hl-pill-amber';
-
-    const textSpan = document.createElement('span');
-    textSpan.className = 'hl-pill-text';
-    textSpan.textContent = item.badge_note || 'Manual Input Needed';
-
-    badge.appendChild(textSpan);
-    mountFloatingPill(el, badge);
-
+    markElementAmber(el, item.badge_note || 'Manual Input Needed');
     return 'NEEDS_USER_INPUT';
   }
 

@@ -1,9 +1,20 @@
 import {
   applyFieldResolution,
   clearConfidenceUi,
+  markElementAmber,
+  markFileAttached,
 } from '@/utils/confidenceUi';
-import { STORAGE_KEY_PROFILE } from '@/utils/defaultSyntheticProfile';
+import {
+  STORAGE_KEY_PROFILE,
+  STORAGE_KEY_WORK_EXPERIENCES,
+} from '@/utils/defaultSyntheticProfile';
 import { distillCareerPageDOM } from '@/utils/domDistiller';
+import { attachPdfToFileInput, classifyFileInput } from '@/utils/fileUploader';
+import {
+  fillAsyncCombobox,
+  fillWorkExperienceRepeaters,
+  isInsideWorkExperienceRepeater,
+} from '@/utils/repeaterHandler';
 import { runTier1Matching } from '@/utils/tier1Heuristics';
 import type {
   AutoFillRequest,
@@ -12,11 +23,17 @@ import type {
   CandidateLocalProfile,
   ClearHighlightsRequest,
   ClearHighlightsResponse,
+  DistilledField,
+  DocumentType,
+  GetDocumentDataRequest,
+  GetDocumentDataResponse,
   RunTier1Request,
   RunTier1Response,
   ScanDomRequest,
   ScanDomResponse,
+  StoredDocumentPayload,
   Tier1PipelineResult,
+  WorkExperienceItem,
 } from '@/utils/types';
 
 const WIDGET_HOST_ID = 'hireloop-widget-host';
@@ -39,7 +56,7 @@ const WIDGET_STYLES = `
     display: flex;
     flex-direction: column;
     gap: 8px;
-    min-width: 224px;
+    min-width: 244px;
   }
 
   .hl-widget-row {
@@ -114,6 +131,13 @@ const WIDGET_STYLES = `
   }
 `;
 
+function escapeCssValue(value: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(value);
+  }
+  return value.replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
+}
+
 function isMessageWithType(
   message: unknown,
   type: string,
@@ -158,10 +182,78 @@ function isCandidateLocalProfile(
   );
 }
 
+function isWorkExperienceList(value: unknown): value is WorkExperienceItem[] {
+  if (!Array.isArray(value)) {
+    return false;
+  }
+  return value.every(
+    (item) =>
+      typeof item === 'object' &&
+      item !== null &&
+      typeof (item as Record<string, unknown>).company_name === 'string' &&
+      typeof (item as Record<string, unknown>).job_title === 'string',
+  );
+}
+
 async function loadStoredProfile(): Promise<CandidateLocalProfile | null> {
   const stored = await browser.storage.local.get(STORAGE_KEY_PROFILE);
   const rawProfile = stored[STORAGE_KEY_PROFILE];
   return isCandidateLocalProfile(rawProfile) ? rawProfile : null;
+}
+
+async function loadStoredWorkExperiences(): Promise<WorkExperienceItem[]> {
+  const stored = await browser.storage.local.get(STORAGE_KEY_WORK_EXPERIENCES);
+  const raw = stored[STORAGE_KEY_WORK_EXPERIENCES];
+  return isWorkExperienceList(raw) ? raw : [];
+}
+
+async function fetchStoredDocument(
+  docType: DocumentType,
+): Promise<StoredDocumentPayload | null> {
+  try {
+    const req: GetDocumentDataRequest = {
+      type: 'HIRELOOP_GET_DOCUMENT_DATA',
+      doc_type: docType,
+    };
+    const res = (await browser.runtime.sendMessage(req)) as
+      | GetDocumentDataResponse
+      | undefined;
+    if (res && res.ok) {
+      return res.document;
+    }
+    return null;
+  } catch (error) {
+    console.error('[HireLoop] Failed to fetch stored document:', error);
+    return null;
+  }
+}
+
+function resolveComboboxTargetValue(
+  field: DistilledField,
+  profile: CandidateLocalProfile | null,
+  experiences: WorkExperienceItem[],
+  isLocalhost: boolean,
+): string | null {
+  const label = field.label_text;
+
+  if (/\b(?:stack|tech|skill|framework|language|backend)\b/i.test(label)) {
+    const mentionsPythonFastApi = experiences.some((exp) =>
+      /python|fastapi/i.test(`${exp.job_title} ${exp.summary_text}`),
+    );
+    if (mentionsPythonFastApi || isLocalhost) {
+      return 'Python & FastAPI';
+    }
+  }
+
+  if (/\bcity\b/i.test(label) && profile?.city) {
+    return profile.city;
+  }
+
+  if (/\bcountry\b/i.test(label) && profile?.country) {
+    return profile.country;
+  }
+
+  return null;
 }
 
 export default defineContentScript({
@@ -177,7 +269,13 @@ export default defineContentScript({
     console.log('[HireLoop] Content script attached');
 
     let statusEl: HTMLDivElement | null = null;
-    let liveCounts = { green: 0, ghost: 0, amber: 0 };
+    let liveCounts = {
+      green: 0,
+      ghost: 0,
+      amber: 0,
+      files: 0,
+      repeaters: 0,
+    };
 
     function setWidgetStatus(text: string): void {
       if (statusEl) {
@@ -186,9 +284,18 @@ export default defineContentScript({
     }
 
     function renderLiveCountStatus(): void {
-      setWidgetStatus(
-        `${liveCounts.green} green · ${liveCounts.ghost} ghost · ${liveCounts.amber} amber`,
-      );
+      const parts = [
+        `${liveCounts.green} green`,
+        `${liveCounts.ghost} ghost`,
+        `${liveCounts.amber} amber`,
+      ];
+      if (liveCounts.files > 0) {
+        parts.push(`${liveCounts.files} pdf`);
+      }
+      if (liveCounts.repeaters > 0) {
+        parts.push(`${liveCounts.repeaters} rep`);
+      }
+      setWidgetStatus(parts.join(' · '));
     }
 
     async function executeAutoFill(
@@ -196,7 +303,11 @@ export default defineContentScript({
     ): Promise<{ summary: AutoFillSummary; pipeline: Tier1PipelineResult }> {
       clearConfidenceUi();
 
-      const profile = await loadStoredProfile();
+      const [profile, workExperiences] = await Promise.all([
+        loadStoredProfile(),
+        loadStoredWorkExperiences(),
+      ]);
+
       const distillResult = distillCareerPageDOM();
       const pipeline = runTier1Matching(distillResult, profile);
 
@@ -204,6 +315,7 @@ export default defineContentScript({
       let ghost_text_count = 0;
       let manual_amber_count = 0;
       let file_pending_count = 0;
+      let files_attached_count = 0;
 
       const isLocalhost =
         window.location.hostname === '127.0.0.1' ||
@@ -218,8 +330,22 @@ export default defineContentScript({
         renderLiveCountStatus();
       };
 
+      const pendingFileFields: DistilledField[] = [];
+
       for (const evaluated of pipeline.evaluated_fields) {
         const { field, decision } = evaluated;
+        const targetEl = document.querySelector<HTMLElement>(
+          `[data-hl-uid="${escapeCssValue(field.field_uid)}"]`,
+        );
+
+        // Defer work-experience repeater controls to fillWorkExperienceRepeaters
+        if (
+          workExperiences.length > 0 &&
+          targetEl &&
+          isInsideWorkExperienceRepeater(targetEl)
+        ) {
+          continue;
+        }
 
         if (decision === 'TIER_1_MATCH') {
           const outcome = applyFieldResolution({
@@ -249,11 +375,31 @@ export default defineContentScript({
         }
 
         if (decision === 'FILE_UPLOAD') {
-          file_pending_count += 1;
+          pendingFileFields.push(field);
           continue;
         }
 
-        // UNRESOLVED_BACKEND
+        // UNRESOLVED_BACKEND: handle async comboboxes locally when target skill/profile matches
+        if (field.field_type === 'combobox' && targetEl) {
+          const comboboxTarget = resolveComboboxTargetValue(
+            field,
+            profile,
+            workExperiences,
+            isLocalhost,
+          );
+          if (comboboxTarget) {
+            const comboboxFilled = await fillAsyncCombobox(
+              targetEl,
+              comboboxTarget,
+            );
+            if (comboboxFilled) {
+              auto_filled_count += 1;
+              continue;
+            }
+          }
+        }
+
+        // Optional localhost-only Ghost-Text preview
         if (simulateGhostOnLocalhost && isLocalhost) {
           if (/notice period/i.test(field.label_text)) {
             const outcome = applyFieldResolution(
@@ -302,10 +448,55 @@ export default defineContentScript({
         }
       }
 
+      // Attach PDFs to file inputs via DataTransfer from IndexedDB
+      for (const fileField of pendingFileFields) {
+        const fileEl = document.querySelector<HTMLElement>(
+          `[data-hl-uid="${escapeCssValue(fileField.field_uid)}"]`,
+        );
+        if (!(fileEl instanceof HTMLInputElement)) {
+          continue;
+        }
+
+        const docType = classifyFileInput(fileField);
+        if (!docType) {
+          markElementAmber(fileEl, 'Upload PDF in Popup');
+          file_pending_count += 1;
+          continue;
+        }
+
+        const storedDoc = await fetchStoredDocument(docType);
+        if (!storedDoc) {
+          markElementAmber(fileEl, 'Upload PDF in Popup');
+          file_pending_count += 1;
+          continue;
+        }
+
+        const attached = attachPdfToFileInput(
+          fileEl,
+          storedDoc.base64_data,
+          storedDoc.file_name,
+        );
+        if (attached) {
+          markFileAttached(fileEl, storedDoc.file_name);
+          files_attached_count += 1;
+        } else {
+          markElementAmber(fileEl, 'Upload PDF in Popup');
+          file_pending_count += 1;
+        }
+      }
+
+      // Fill dynamic Work Experience repeaters using MutationObserver
+      const repeaters_filled_count =
+        workExperiences.length > 0
+          ? await fillWorkExperienceRepeaters(workExperiences)
+          : 0;
+
       liveCounts = {
         green: auto_filled_count,
         ghost: ghost_text_count,
         amber: manual_amber_count,
+        files: files_attached_count,
+        repeaters: repeaters_filled_count,
       };
       renderLiveCountStatus();
 
@@ -314,13 +505,15 @@ export default defineContentScript({
         ghost_text_count,
         manual_amber_count,
         file_pending_count,
+        files_attached_count,
+        repeaters_filled_count,
         tier1_elapsed_ms: pipeline.tier1_elapsed_ms,
         backend_estimated_tokens: pipeline.backend_estimated_tokens,
         total_fields: pipeline.total_fields,
       };
 
       console.log(
-        `[HireLoop] Auto-Fill complete: ${auto_filled_count} green, ${ghost_text_count} ghost, ${manual_amber_count} amber, ${file_pending_count} files`,
+        `[HireLoop] Auto-Fill complete: ${auto_filled_count} green, ${ghost_text_count} ghost, ${manual_amber_count} amber, ${files_attached_count} files attached, ${repeaters_filled_count} repeater fields`,
       );
 
       return { summary, pipeline };
@@ -386,7 +579,13 @@ export default defineContentScript({
 
       clearBtn.addEventListener('click', () => {
         clearConfidenceUi();
-        liveCounts = { green: 0, ghost: 0, amber: 0 };
+        liveCounts = {
+          green: 0,
+          ghost: 0,
+          amber: 0,
+          files: 0,
+          repeaters: 0,
+        };
         setWidgetStatus('Ready · Highlights cleared');
       });
 
@@ -398,7 +597,7 @@ export default defineContentScript({
 
       statusEl = document.createElement('div');
       statusEl.className = 'hl-status';
-      statusEl.textContent = 'Ready · Module E4';
+      statusEl.textContent = 'Ready · Module E5';
 
       card.appendChild(topRow);
       card.appendChild(statusEl);
@@ -494,7 +693,13 @@ export default defineContentScript({
 
         if (isClearHighlightsRequest(message)) {
           clearConfidenceUi();
-          liveCounts = { green: 0, ghost: 0, amber: 0 };
+          liveCounts = {
+            green: 0,
+            ghost: 0,
+            amber: 0,
+            files: 0,
+            repeaters: 0,
+          };
           setWidgetStatus('Ready · Highlights cleared');
           sendResponse({ ok: true });
           return true;

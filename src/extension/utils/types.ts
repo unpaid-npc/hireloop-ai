@@ -50,6 +50,32 @@ export interface CandidateLocalProfile {
   current_title?: string;
 }
 
+export interface WorkExperienceItem {
+  company_name: string;
+  job_title: string;
+  location: string;
+  start_date: string;
+  end_date: string;
+  is_current_role: boolean;
+  summary_text: string;
+}
+
+export type DocumentType = 'resume' | 'cover_letter';
+
+export interface StoredDocumentMeta {
+  doc_type: DocumentType;
+  file_name: string;
+  size_bytes: number;
+  updated_at: string;
+}
+
+export interface StoredDocumentPayload {
+  doc_type: DocumentType;
+  file_name: string;
+  mime_type: 'application/pdf';
+  base64_data: string;
+}
+
 export type Tier1DecisionType =
   | 'TIER_1_MATCH'
   | 'GUARDRAIL_BLOCK'
@@ -106,6 +132,8 @@ export interface AutoFillSummary {
   ghost_text_count: number;
   manual_amber_count: number;
   file_pending_count: number;
+  files_attached_count: number;
+  repeaters_filled_count: number;
   tier1_elapsed_ms: number;
   backend_estimated_tokens: number;
   total_fields: number;
@@ -143,3 +171,37 @@ export interface ClearHighlightsRequest {
 export interface ClearHighlightsResponse {
   ok: true;
 }
+
+export interface SaveDocumentRequest {
+  type: 'HIRELOOP_SAVE_DOCUMENT';
+  payload: StoredDocumentPayload;
+}
+
+export type SaveDocumentResponse =
+  | { ok: true; meta: StoredDocumentMeta }
+  | { ok: false; error: string };
+
+export interface GetDocumentMetaRequest {
+  type: 'HIRELOOP_GET_DOCUMENT_META';
+}
+
+export type GetDocumentMetaResponse =
+  | { ok: true; documents: StoredDocumentMeta[] }
+  | { ok: false; error: string };
+
+export interface GetDocumentDataRequest {
+  type: 'HIRELOOP_GET_DOCUMENT_DATA';
+  doc_type: DocumentType;
+}
+
+export type GetDocumentDataResponse =
+  | { ok: true; document: StoredDocumentPayload | null }
+  | { ok: false; error: string };
+
+export interface ClearDocumentsRequest {
+  type: 'HIRELOOP_CLEAR_DOCUMENTS';
+}
+
+export type ClearDocumentsResponse =
+  | { ok: true }
+  | { ok: false; error: string };
