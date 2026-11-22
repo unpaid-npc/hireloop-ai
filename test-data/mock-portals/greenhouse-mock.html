@@ -244,6 +244,20 @@
         display: none;
       }
 
+      .event-monitor {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        background-color: #0d1117;
+        border: 1px solid #30363d;
+        color: #c9d1d9;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+      }
+
       @media (max-width: 600px) {
         .field-grid {
           grid-template-columns: 1fr;
@@ -264,6 +278,15 @@
 
     <main class="portal-container">
       <form id="application-form" novalidate>
+        <div
+          id="framework-event-monitor"
+          class="event-monitor"
+          role="status"
+          aria-live="polite"
+        >
+          Framework Event Monitor: 0 input events · 0 change events
+        </div>
+
         <!-- Section 1: Personal Information -->
         <section class="card-section" aria-labelledby="sec-personal">
           <h2 id="sec-personal">Personal Information</h2>
@@ -549,15 +572,41 @@
     </main>
 
     <script>
-      document
-        .getElementById('application-form')
-        ?.addEventListener('submit', function (event) {
+      (function () {
+        var form = document.getElementById('application-form');
+        var monitor = document.getElementById('framework-event-monitor');
+        var inputEvents = 0;
+        var changeEvents = 0;
+
+        function updateMonitor() {
+          if (monitor) {
+            monitor.textContent =
+              'Framework Event Monitor: ' +
+              inputEvents +
+              ' input events · ' +
+              changeEvents +
+              ' change events';
+          }
+        }
+
+        form?.addEventListener('input', function () {
+          inputEvents += 1;
+          updateMonitor();
+        });
+
+        form?.addEventListener('change', function () {
+          changeEvents += 1;
+          updateMonitor();
+        });
+
+        form?.addEventListener('submit', function (event) {
           event.preventDefault();
           var banner = document.getElementById('submit-status');
           if (banner) {
             banner.style.display = 'block';
           }
         });
+      })();
     </script>
   </body>
 </html>

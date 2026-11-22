@@ -88,6 +88,29 @@ export interface Tier1PipelineResult {
   tier1_elapsed_ms: number;
 }
 
+export type FieldResolutionAction =
+  | 'AUTO_FILL'
+  | 'GHOST_TEXT'
+  | 'NEEDS_USER_INPUT';
+
+export interface FieldResolutionItem {
+  field_uid: string;
+  proposed_value: string | null;
+  confidence_score: number;
+  action: FieldResolutionAction;
+  badge_note?: string;
+}
+
+export interface AutoFillSummary {
+  auto_filled_count: number;
+  ghost_text_count: number;
+  manual_amber_count: number;
+  file_pending_count: number;
+  tier1_elapsed_ms: number;
+  backend_estimated_tokens: number;
+  total_fields: number;
+}
+
 export interface ScanDomRequest {
   type: 'HIRELOOP_SCAN_DOM';
 }
@@ -103,3 +126,20 @@ export interface RunTier1Request {
 export type RunTier1Response =
   | { ok: true; result: Tier1PipelineResult }
   | { ok: false; error: string };
+
+export interface AutoFillRequest {
+  type: 'HIRELOOP_AUTO_FILL';
+  simulateGhostOnLocalhost?: boolean;
+}
+
+export type AutoFillResponse =
+  | { ok: true; summary: AutoFillSummary; pipeline: Tier1PipelineResult }
+  | { ok: false; error: string };
+
+export interface ClearHighlightsRequest {
+  type: 'HIRELOOP_CLEAR_HIGHLIGHTS';
+}
+
+export interface ClearHighlightsResponse {
+  ok: true;
+}
