@@ -10,12 +10,14 @@ HireLoop AI helps job applicants fill out complex career portal applications fas
 
 ```text
 hireloop-ai/
-├── docs/                        # Architecture, design tokens, contracts & security policies
+├── docs/                        # Architecture, design tokens, contracts, allocation & security
 │   ├── CONTRACT_PARTH_SHUBH.md  # Locked v1 API & integration contract (Parth <-> Shubh)
-│   ├── DESIGN.md                # Visual design system & UI tokens
-│   └── SECURITY.md              # Secret hygiene, synthetic data rules & key rotation runbook
+│   ├── DESIGN.md                # Visual design system & Raycast-inspired UI tokens
+│   ├── SECURITY.md              # Secret hygiene, synthetic data rules & key rotation runbook
+│   ├── TEAM_TASK.md             # Approved team split, checklists, boundaries & upload protocol
+│   └── WORK_ALLOCATION_AND_STATUS.md  # 32/32/18/18 allocation, completion snapshot & provenance ledger
 ├── src/
-│   ├── web/                     # Marketing landing page & web interface
+│   ├── web/                     # Raycast-inspired landing page (Priyanshu Half A, Deepak Half B; Parth PR reviewer)
 │   ├── extension/               # Chrome extension (WXT, DOM distillation, autofill & ghost-text UI)
 │   └── backend/                 # FastAPI service, LangGraph workflows & pgvector RAG memory
 ├── test-data/                   # Synthetic candidate resumes & QA fixtures (zero real PII)
@@ -25,16 +27,18 @@ hireloop-ai/
 
 ---
 
-## Team Ownership
+## Team Ownership & Workload (100% Total)
 
-| Member | Ownership & Responsibilities |
-| :--- | :--- |
-| **Parth** | `src/extension/` (Chrome extension & DOM distillation), `src/web/` (landing page & web UI), and GitHub repository administration (branch protection, merges, repo settings) |
-| **Shubh** | `src/backend/` (FastAPI API, LangGraph mapping orchestration, PostgreSQL + `pgvector` RAG & learning store) |
-| **Priyanshu** | Documentation, synthetic QA fixtures, and test reporting via the GitHub Web UI |
-| **Deepak** | Documentation, synthetic QA fixtures, and test reporting via the GitHub Web UI |
+| Member | Share | Owned Paths & Responsibilities |
+| :--- | :---: | :--- |
+| **Parth Lalit** | **32%** | `src/extension/` (Chrome extension E1–E6, DOM distillation, mock portals), GitHub repository administration, PR review gatekeeper for `src/backend/` & `src/web/`, live ATS read-only tests, Dec 3 security audit, Nov 28 Milestone 1 & final release merge to `main`, 2-min backup demo video |
+| **Shubh Yadav** | **32%** | `src/backend/` (FastAPI, 5-node LangGraph, `pgvector` RAG B1–B6), local device verification & GitHub push on `feat/backend-langgraph-rag`, PR into `dev`, optional `$0` Neon Postgres+`pgvector` / Upstash Redis check, AI accuracy & zero-hallucination evaluation on P1/D1 data, Dec 2 code freeze, backend Viva defense |
+| **Priyanshu Shrivas** | **18%** | `src/web/` **Half A** (Vite + React + TypeScript + Tailwind v4 scaffold with `docs/DESIGN.md` Raycast tokens, `GlassNavbar`, `HeroSection`, `InteractivePreview`, `FeatureGrid` — via `feat/web-landing-page`, PR reviewed & merged by Parth) + Tasks P1–P4 (ATS inventory, competitor matrix, unpacked extension QA, `docs/USER_GUIDE.md` via GitHub Web UI) |
+| **Deepak Goyal** | **18%** | `src/web/` **Half B** (`GuardrailsAndBenchmarks`, `SupportedPortals`, `InstallSection`, `Footer`, `tsc`/build/responsive QA, `$0` static deploy on GitHub Pages or Cloudflare Pages — via `feat/web-landing-page`, PR reviewed & merged by Parth) + Tasks D1–D4 (synthetic resumes, report/`docs/REFERENCES_AND_OVERVIEW.md` via GitHub Web UI, E2E QA, Viva deck & tracker) |
 
-See [docs/CONTRACT_PARTH_SHUBH.md](docs/CONTRACT_PARTH_SHUBH.md) for detailed interface boundaries, naming conventions (`data-hl-uid`, `[HireLoop]`), and locked v1 API schemas.
+- See [docs/WORK_ALLOCATION_AND_STATUS.md](docs/WORK_ALLOCATION_AND_STATUS.md) for the approved `32% / 32% / 18% / 18%` redistribution, evidence-based completion snapshot, and master provenance ledger.
+- See [docs/TEAM_TASK.md](docs/TEAM_TASK.md) for individual task checklists, repository boundaries, and attribution policy.
+- See [docs/CONTRACT_PARTH_SHUBH.md](docs/CONTRACT_PARTH_SHUBH.md) for detailed interface boundaries, naming conventions (`data-hl-uid`, `[HireLoop]`), and locked v1 API schemas.
 
 ---
 
@@ -45,10 +49,10 @@ We use a three-tier Git flow to keep `main` stable while enabling parallel work 
 - **`main`** — Protected branch. Always demo-ready; updated only via reviewed Pull Requests from `dev` (or approved hotfixes).
 - **`dev`** — Shared integration branch where frontend, extension, backend, and documentation changes come together for end-to-end verification.
 - **Feature branches** — Created off `dev` and merged back into `dev` via Pull Requests:
-  - `feat/web-landing-page` (`src/web/`)
-  - `feat/extension-dom-distill` (`src/extension/`)
-  - `feat/backend-langgraph-rag` (`src/backend/`)
-  - `docs/*` or `qa/*` branches (including edits made via the GitHub Web UI)
+  - `feat/web-landing-page` (`src/web/` — Priyanshu Half A & Deepak Half B; PR reviewed & merged by Parth)
+  - `feat/extension-dom-distill` (`src/extension/` — Parth)
+  - `feat/backend-langgraph-rag` (`src/backend/` — Shubh)
+  - `docs/*` or `qa/*` branches (including approved `/docs` edits made via the GitHub Web UI)
 
 ---
 

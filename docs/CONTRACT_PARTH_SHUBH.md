@@ -1,6 +1,6 @@
 # Parth & Shubh Engineering Contract (v1)
 
-This document is the shared technical agreement between **Parth** (Web + Extension + GitHub Admin) and **Shubh** (Backend + LangGraph + `pgvector`). Any breaking change to branding identifiers, folder ownership, or locked v1 API schemas requires mutual approval before merging to `dev`.
+This document is the shared technical agreement between **Parth Lalit (32% — Extension Lead, GitHub Admin & PR Gatekeeper)** and **Shubh Yadav (32% — Backend & AI Lead)**. Any breaking change to branding identifiers, folder ownership, or locked v1 API schemas requires mutual approval before merging to `dev`. For the full four-member `32% / 32% / 18% / 18%` allocation and live provenance ledger, see [docs/WORK_ALLOCATION_AND_STATUS.md](WORK_ALLOCATION_AND_STATUS.md).
 
 ---
 
@@ -14,14 +14,18 @@ This document is the shared technical agreement between **Parth** (Web + Extensi
 
 ---
 
-## 2. Folder Ownership
+## 2. Directory Ownership
 
-| Owner | Owned Paths | Scope |
-| :--- | :--- | :--- |
-| **Parth** | `src/web/`, `src/extension/` | Landing page, web UI, Chrome extension, DOM distiller (`data-hl-uid`), autofill/ghost-text overlay, confirmation UX, GitHub repo administration |
-| **Shubh** | `src/backend/` | FastAPI HTTP service, JWT auth & candidate identity derivation, PDF parsing, LangGraph orchestration, `pgvector` indexing & retrieval, edit-learning persistence |
+| Owner | Workload Share | Owned Paths | Scope & Gatekeeping |
+| :--- | :---: | :--- | :--- |
+| **Parth Lalit** | **32%** | `src/extension/`, `test-data/mock-portals/`, GitHub Admin | Chrome extension (E1–E6), DOM distiller (`data-hl-uid`), autofill/ghost-text overlay, confirmation UX, live ATS read-only tests, Dec 3 security audit, releases, and **PR review gatekeeper for `src/backend/` & `src/web/`** |
+| **Shubh Yadav** | **32%** | `src/backend/` | FastAPI HTTP service (B1–B6), JWT auth & server-derived `candidate_id`, Docling/`pypdf` PDF parsing, 5-node LangGraph orchestration, `pgvector` indexing & retrieval, 5 guardrails, self-learning persistence, device verification & PR (`feat/backend-langgraph-rag`), AI accuracy/zero-hallucination evaluation, Dec 2 code freeze |
+| **Priyanshu Shrivas** | **18%** | `src/web/` (**Half A**) + `/docs` Web UI | Raycast landing page Half A (Vite/React/TS/Tailwind v4 scaffold, `GlassNavbar`, `HeroSection`, `InteractivePreview`, `FeatureGrid`) via `feat/web-landing-page` (**Parth reviews & merges**) + Tasks P1–P4 (`docs/USER_GUIDE.md`) |
+| **Deepak Goyal** | **18%** | `src/web/` (**Half B**) + `/docs` Web UI | Raycast landing page Half B (`GuardrailsAndBenchmarks`, `SupportedPortals`, `InstallSection`, `Footer`, build/responsive QA, `$0` static deploy) via `feat/web-landing-page` (**Parth reviews & merges**) + Tasks D1–D4 (`docs/REFERENCES_AND_OVERVIEW.md`) |
 
-Cross-folder PRs require review from the owning engineer. Shared documentation in `docs/` may be updated by either engineer (or by Priyanshu & Deepak for docs/QA) via Pull Requests into `dev`.
+**Boundary & Review Rules:**
+- Priyanshu and Deepak are permitted to contribute code **ONLY inside `src/web/`** (PR reviewed and merged by Parth) plus approved Markdown docs in `docs/` via the GitHub Web UI. They must **NOT** edit `src/extension/` or `src/backend/`.
+- Cross-folder PRs between `src/extension/` and `src/backend/` require approval from both Parth and Shubh. See [docs/WORK_ALLOCATION_AND_STATUS.md](WORK_ALLOCATION_AND_STATUS.md) for the complete provenance policy.
 
 ---
 
@@ -29,9 +33,9 @@ Cross-folder PRs require review from the owning engineer. Shared documentation i
 
 | Branch | Role | Notes |
 | :--- | :--- | :--- |
-| `main` | Protected | Release / demo-ready branch; PRs only from `dev` |
-| `dev` | Integration | Primary integration branch for extension + web + backend |
-| `feat/web-landing-page` | Feature (Parth) | `src/web/` landing page implementation |
+| `main` | Protected | Release / demo-ready branch; PRs only from `dev` (merged by Parth) |
+| `dev` | Integration | Primary integration branch for extension + web + backend + docs |
+| `feat/web-landing-page` | Feature (Priyanshu Half A & Deepak Half B) | `src/web/` Raycast landing page; PR reviewed & merged into `dev` by Parth |
 | `feat/extension-dom-distill` | Feature (Parth) | `src/extension/` DOM distillation & autofill client |
 | `feat/backend-langgraph-rag` | Feature (Shubh) | `src/backend/` FastAPI, LangGraph & `pgvector` RAG pipeline |
 
