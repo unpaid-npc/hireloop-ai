@@ -1,0 +1,1469 @@
+openapi: 3.1.0
+info:
+  title: HireLoop AI API
+  version: 1.1.0
+  description: |
+    Canonical, additive OpenAPI 3.1.0 contract shared by the HireLoop AI Chrome Extension
+    (`src/extension/`), Web Landing Page & Account Dashboard (`src/web/`), and FastAPI +
+    LangGraph + pgvector Backend (`src/backend/`).
+
+    **Compatibility & Privacy Guarantees:**
+    - All v1.1 additions are strictly additive under `/api/v1/`; existing v1.0 routes remain
+      100% backward-compatible.
+    - Clients inspect `GET /health` (`api_contract_version` and `capabilities`) and degrade
+      gracefully on HTTP 404/501 when communicating with a v1.0 backend.
+    - Per-user document vaults and approved personal facts are scoped strictly to the
+      authenticated `candidate_id` derived server-side from Bearer tokens and are used
+      exclusively for per-user retrieval (zero model training).
+    - Document upload allowlist: `.pdf`, `.docx`, `.txt`, max 5 MB (`5242880` bytes),
+      max 15 pages / `50,000` extracted characters.
+    - Passwords, OTPs/2FA codes, legal attestations, government/financial IDs, and EEO
+      demographics are hard-blocked across both field mapping and self-learning.
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local FastAPI development server
+
+tags:
+  - name: system
+    description: Service health and capability discovery
+  - name: auth
+    description: Account registration, SMTP OTP verification, login, OAuth, and identity
+  - name: extension-linking
+    description: Backend-verified one-time linking flow between Web Dashboard and Chrome Extension
+  - name: profile
+    description: Legacy v1.0 candidate profile and resume upload endpoints
+  - name: documents
+    description: Multi-document personal vault (.pdf, .docx, .txt) and user-reviewed fact extraction
+  - name: facts
+    description: User-approved per-candidate personal facts for autofill retrieval
+  - name: mapping
+    description: 5-node LangGraph field mapping and confirmation-gated self-learning
+
+paths:
+  /health:
+    get:
+      tags: [system]
+      summary: Service liveness and v1.1 capability discovery
+      operationId: getHealth
+      responses:
+        '200':
+          description: Backend status and optional v1.1 capability flags
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      summary: Inspect authenticated candidate identity derived from Bearer token
+      operationId: getAuthMe
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Authenticated identity metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthMeResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/auth/providers:
+    get:
+      tags: [auth]
+      summary: Discover configured authentication providers for graceful UI degradation
+      operationId: getAuthProviders
+      responses:
+        '200':
+          description: Configured auth providers on this backend instance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthProvidersResponse'
+
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      summary: Register a new candidate account and dispatch a 6-digit SMTP OTP
+      operationId: registerAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          description: Verification OTP dispatched (or logged in local dev console fallback)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '409':
+          description: Account email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/auth/verify-otp:
+    post:
+      tags: [auth]
+      summary: Verify 6-digit email OTP and issue an authenticated session token
+      operationId: verifyOtp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyOtpRequest'
+      responses:
+        '200':
+          description: Email verified and session established
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/auth/resend-otp:
+    post:
+      tags: [auth]
+      summary: Resend email verification OTP (cooldown-enforced)
+      operationId: resendOtp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendOtpRequest'
+      responses:
+        '200':
+          description: Fresh verification OTP dispatched
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResendOtpResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Authenticate with verified email and password
+      operationId: loginAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated session token and candidate summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          description: Email verification required before login
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke current authenticated session token
+      operationId: logoutAccount
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Session revoked cleanly
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/auth/oauth/{provider}/start:
+    get:
+      tags: [auth]
+      summary: Initiate OAuth 2.0 authorization flow for Google or GitHub
+      operationId: startOAuth
+      parameters:
+        - $ref: '#/components/parameters/OAuthProviderParam'
+      responses:
+        '200':
+          description: Provider authorization URL and CSRF state token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthStartResponse'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+        '503':
+          description: OAuth provider credentials are not configured (`provider_not_configured`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/auth/oauth/{provider}/exchange:
+    post:
+      tags: [auth]
+      summary: Exchange OAuth authorization code and state for a HireLoop AI session token
+      operationId: exchangeOAuth
+      parameters:
+        - $ref: '#/components/parameters/OAuthProviderParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OAuthExchangeRequest'
+      responses:
+        '200':
+          description: Authenticated session token and user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+        '503':
+          description: OAuth provider credentials are not configured (`provider_not_configured`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/auth/extension-link/start:
+    post:
+      tags: [extension-linking]
+      summary: Mint a short-lived one-time link code for pairing the Chrome Extension
+      operationId: startExtensionLink
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Short-lived one-time extension link code (120s TTL)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtensionLinkStartResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/auth/extension-link/exchange:
+    post:
+      tags: [extension-linking]
+      summary: Exchange a one-time link code from extension background.js for a scoped extension token
+      operationId: exchangeExtensionLink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExtensionLinkExchangeRequest'
+      responses:
+        '200':
+          description: Backend-verified extension token issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtensionLinkExchangeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/auth/extension-link/status:
+    get:
+      tags: [extension-linking]
+      summary: Query backend-verified extension link status for the authenticated web user
+      operationId: getExtensionLinkStatus
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current verified extension link status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtensionLinkStatusResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/auth/extension-link:
+    delete:
+      tags: [extension-linking]
+      summary: Revoke active Chrome Extension token for the authenticated user
+      operationId: revokeExtensionLink
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Extension link revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/profile/resume:
+    post:
+      tags: [profile]
+      summary: Upload and parse a synthetic PDF resume or cover letter (v1.0 preserved)
+      operationId: uploadProfileResume
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Valid PDF binary starting with `%PDF-`, maximum 5 MB (`5242880` bytes).
+                doc_type:
+                  type: string
+                  enum: [resume, cover_letter]
+                  default: resume
+      responses:
+        '200':
+          description: Parsed candidate profile and indexed chunk count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumeUploadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '413':
+          description: Uploaded file exceeds 5 MB limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/profile/me:
+    get:
+      tags: [profile]
+      summary: Fetch authenticated candidate profile, work history, and education records (v1.0 preserved)
+      operationId: getProfileMe
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Candidate profile bundle
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileMeResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    delete:
+      tags: [profile]
+      summary: Delete all candidate SQL rows, chunks, and learned vectors (v1.0 preserved)
+      operationId: deleteProfileMe
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Deletion confirmation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteProfileResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/documents:
+    get:
+      tags: [documents]
+      summary: List candidate documents in the per-user personal document vault
+      description: |
+        Returns all uploaded documents scoped strictly to the authenticated candidate.
+        Allowed file types: `.pdf`, `.docx`, `.txt` (max 5 MB / `5242880` bytes, max 15 pages / 50,000 extracted chars).
+        Used exclusively for per-user retrieval (never model training).
+      operationId: listDocuments
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Candidate document list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/documents/upload:
+    post:
+      tags: [documents]
+      summary: Upload a personal document (.pdf, .docx, .txt) and extract pending review facts
+      description: |
+        Accepts `.pdf`, `.docx`, or `.txt` files up to 5 MB (`5242880` bytes), max 15 pages /
+        `50,000` extracted characters. Extracted candidate facts always start in
+        `approval_status: "pending_review"` until explicitly reviewed and approved by the user.
+      operationId: uploadDocument
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, doc_category]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Allowed extensions `.pdf`, `.docx`, `.txt`; max 5 MB (`5242880` bytes); max 15 pages / 50,000 extracted chars.
+                doc_category:
+                  $ref: '#/components/schemas/DocumentCategory'
+      responses:
+        '200':
+          description: Document indexed and candidate facts queued for explicit user review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentUploadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '413':
+          description: Document exceeds 5 MB or 15-page / 50,000-character extraction cap
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: Unsupported file type (only .pdf, .docx, .txt are permitted)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/documents/{document_id}/facts:
+    get:
+      tags: [documents]
+      summary: List extracted facts for a specific uploaded document
+      operationId: getDocumentFacts
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentIdParam'
+      responses:
+        '200':
+          description: Extracted facts associated with the document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentFactsResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+    patch:
+      tags: [documents]
+      summary: Persist user review decisions (approve, edit, or reject extracted facts)
+      operationId: reviewDocumentFacts
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewDocumentFactsRequest'
+      responses:
+        '200':
+          description: Updated fact review state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewDocumentFactsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/documents/{document_id}:
+    delete:
+      tags: [documents]
+      summary: Delete an uploaded document and cascade its indexed chunks and facts
+      operationId: deleteDocument
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DocumentIdParam'
+      responses:
+        '200':
+          description: Document and cascaded chunks/facts deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteDocumentResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/facts:
+    get:
+      tags: [facts]
+      summary: List all user-approved personal facts for per-user autofill retrieval
+      description: |
+        Returns only `approval_status: "approved"` facts scoped strictly to the authenticated
+        candidate (including non-resume personal details such as `father_name`, `mother_name`,
+        or `permanent_address`). Used strictly for per-user retrieval, never model training.
+      operationId: listApprovedFacts
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Approved candidate personal facts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovedFactsResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /api/v1/facts/{fact_id}:
+    delete:
+      tags: [facts]
+      summary: Delete an individual saved personal fact
+      operationId: deleteFact
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: fact_id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      responses:
+        '200':
+          description: Fact deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteFactResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/v1/map-fields:
+    post:
+      tags: [mapping]
+      summary: Map distilled career-page DOM fields through the 5-node LangGraph waterfall
+      operationId: mapFields
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MapFieldsRequest'
+      responses:
+        '200':
+          description: Confidence-scored field resolutions with optional v1.1 source attribution and conflict metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MapFieldsResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '422':
+          $ref: '#/components/responses/BadRequestError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+  /api/v1/learn-edits:
+    post:
+      tags: [mapping]
+      summary: Persist explicitly user-confirmed edits into tenant-scoped self-learning memory
+      operationId: learnEdits
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LearnEditsRequest'
+      responses:
+        '200':
+          description: Confirmed edit ingestion summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearnEditsResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '422':
+          $ref: '#/components/responses/BadRequestError'
+        '429':
+          $ref: '#/components/responses/RateLimitError'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Server-validated Bearer token (`Authorization: Bearer <token>`).
+        `candidate_id` is ALWAYS derived server-side from verified token claims.
+
+  parameters:
+    OAuthProviderParam:
+      name: provider
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [google, github]
+    DocumentIdParam:
+      name: document_id
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+
+  responses:
+    BadRequestError:
+      description: Validation or malformed request error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    UnauthorizedError:
+      description: Missing, expired, or invalid Bearer token or credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFoundError:
+      description: Requested resource was not found for this candidate
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimitError:
+      description: Per-candidate or per-IP rate limit / OTP cooldown exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          examples: [rate_limit_exceeded, provider_not_configured, invalid_otp]
+        message:
+          type: string
+        details:
+          type: [object, 'null']
+          additionalProperties: true
+
+    HealthCapabilities:
+      type: object
+      properties:
+        smtp_otp:
+          type: boolean
+          default: false
+        google_oauth:
+          type: boolean
+          default: false
+        github_oauth:
+          type: boolean
+          default: false
+        document_vault:
+          type: boolean
+          default: false
+        extension_linking:
+          type: boolean
+          default: false
+
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          examples: [ok]
+        service:
+          type: string
+          examples: [hireloop-ai-backend]
+        version:
+          type: string
+          examples: [0.1.0]
+        postgres:
+          type: boolean
+        redis:
+          type: boolean
+        db_connected:
+          type: boolean
+        storage_mode:
+          type: string
+          examples: [postgres, sqlite-dev]
+        cache_mode:
+          type: string
+          examples: [redis, memory-dev]
+        llm_provider:
+          type: string
+          examples: [gemini, ollama]
+        llm_configured:
+          type: boolean
+        api_contract_version:
+          type: string
+          description: Optional additive v1.1 contract version string; absent on v1.0 servers.
+          examples: [1.1.0]
+        capabilities:
+          $ref: '#/components/schemas/HealthCapabilities'
+
+    AuthMeResponse:
+      type: object
+      required: [candidate_id, auth_mode]
+      properties:
+        candidate_id:
+          type: string
+        auth_mode:
+          type: string
+          enum: [jwt, development, extension_token]
+
+    AuthProvidersResponse:
+      type: object
+      required:
+        - smtp_otp
+        - smtp_dev_console_fallback
+        - google_oauth
+        - github_oauth
+      properties:
+        smtp_otp:
+          type: boolean
+        smtp_dev_console_fallback:
+          type: boolean
+        google_oauth:
+          type: boolean
+        github_oauth:
+          type: boolean
+
+    AuthUserSummary:
+      type: object
+      required: [candidate_id, email, full_name, email_verified]
+      properties:
+        candidate_id:
+          type: string
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+        email_verified:
+          type: boolean
+
+    RegisterRequest:
+      type: object
+      required: [email, password, full_name]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          writeOnly: true
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+
+    RegisterResponse:
+      type: object
+      required:
+        - verification_required
+        - email
+        - otp_expires_in_seconds
+        - resend_cooldown_seconds
+      properties:
+        verification_required:
+          type: boolean
+          const: true
+        email:
+          type: string
+          format: email
+        otp_expires_in_seconds:
+          type: integer
+          examples: [600]
+        resend_cooldown_seconds:
+          type: integer
+          examples: [60]
+
+    VerifyOtpRequest:
+      type: object
+      required: [email, otp_code]
+      properties:
+        email:
+          type: string
+          format: email
+        otp_code:
+          type: string
+          pattern: '^[0-9]{6}$'
+
+    ResendOtpRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    ResendOtpResponse:
+      type: object
+      required: [sent, email, otp_expires_in_seconds, resend_cooldown_seconds]
+      properties:
+        sent:
+          type: boolean
+        email:
+          type: string
+          format: email
+        otp_expires_in_seconds:
+          type: integer
+        resend_cooldown_seconds:
+          type: integer
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+
+    AuthSessionResponse:
+      type: object
+      required: [access_token, token_type, expires_in_seconds, user]
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          enum: [bearer]
+        expires_in_seconds:
+          type: integer
+        user:
+          $ref: '#/components/schemas/AuthUserSummary'
+
+    RevokeResponse:
+      type: object
+      required: [revoked]
+      properties:
+        revoked:
+          type: boolean
+
+    OAuthStartResponse:
+      type: object
+      required: [authorization_url, state]
+      properties:
+        authorization_url:
+          type: string
+          format: uri
+        state:
+          type: string
+
+    OAuthExchangeRequest:
+      type: object
+      required: [code, state]
+      properties:
+        code:
+          type: string
+          minLength: 1
+        state:
+          type: string
+          minLength: 1
+
+    ExtensionLinkStartResponse:
+      type: object
+      required: [link_code, expires_in_seconds]
+      properties:
+        link_code:
+          type: string
+          description: Short-lived one-time code prefixed with `hl_link_` (120s TTL).
+        expires_in_seconds:
+          type: integer
+          default: 120
+
+    ExtensionLinkExchangeRequest:
+      type: object
+      required: [link_code, extension_version]
+      properties:
+        link_code:
+          type: string
+          minLength: 8
+          maxLength: 128
+        extension_version:
+          type: string
+          examples: [0.1.0]
+
+    ExtensionLinkExchangeResponse:
+      type: object
+      required: [extension_token, candidate_id, linked_at]
+      properties:
+        extension_token:
+          type: string
+        candidate_id:
+          type: string
+        linked_at:
+          type: string
+          format: date-time
+
+    ExtensionLinkStatusResponse:
+      type: object
+      required: [linked]
+      properties:
+        linked:
+          type: boolean
+        linked_at:
+          type: [string, 'null']
+          format: date-time
+        extension_version:
+          type: [string, 'null']
+
+    CandidateLocalProfileSchema:
+      type: object
+      properties:
+        first_name:
+          type: string
+        middle_name:
+          type: [string, 'null']
+        last_name:
+          type: string
+        full_name:
+          type: string
+        email:
+          type: string
+        phone_code:
+          type: string
+        phone_number:
+          type: string
+        street_address:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        pincode:
+          type: string
+        country:
+          type: string
+        linkedin_url:
+          type: string
+        github_url:
+          type: string
+        portfolio_url:
+          type: string
+        current_company:
+          type: [string, 'null']
+        current_title:
+          type: [string, 'null']
+        total_experience_years:
+          type: number
+        attributes:
+          type: object
+          additionalProperties: true
+
+    WorkExperienceSchema:
+      type: object
+      required: [company_name, job_title]
+      properties:
+        company_name:
+          type: string
+        job_title:
+          type: string
+        employment_type:
+          type: [string, 'null']
+        location:
+          type: [string, 'null']
+        start_date:
+          type: string
+        end_date:
+          type: string
+        start_month:
+          type: [integer, 'null']
+        start_year:
+          type: [integer, 'null']
+        end_month:
+          type: [integer, 'null']
+        end_year:
+          type: [integer, 'null']
+        is_current_role:
+          type: boolean
+        summary_text:
+          type: string
+        key_skills_array:
+          type: array
+          items:
+            type: string
+
+    EducationSchema:
+      type: object
+      required: [institution_name, degree_level]
+      properties:
+        institution_name:
+          type: string
+        degree_level:
+          type: string
+        specialization:
+          type: [string, 'null']
+        gpa_or_percentage:
+          type: [string, 'null']
+        start_year:
+          type: [integer, 'null']
+        graduation_year:
+          type: [integer, 'null']
+
+    ResumeUploadResponse:
+      type: object
+      required: [candidate_id, doc_type, parser_engine, profile, chunks_indexed]
+      properties:
+        candidate_id:
+          type: string
+        doc_type:
+          type: string
+          enum: [resume, cover_letter]
+        parser_engine:
+          type: string
+          enum: [docling, pypdf]
+        profile:
+          $ref: '#/components/schemas/CandidateLocalProfileSchema'
+        work_experiences:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkExperienceSchema'
+        educations:
+          type: array
+          items:
+            $ref: '#/components/schemas/EducationSchema'
+        chunks_indexed:
+          type: integer
+
+    ProfileMeResponse:
+      type: object
+      required: [candidate_id, profile, chunks_count]
+      properties:
+        candidate_id:
+          type: string
+        profile:
+          $ref: '#/components/schemas/CandidateLocalProfileSchema'
+        work_experiences:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkExperienceSchema'
+        educations:
+          type: array
+          items:
+            $ref: '#/components/schemas/EducationSchema'
+        chunks_count:
+          type: integer
+
+    DeleteProfileResponse:
+      type: object
+      required: [deleted, candidate_id]
+      properties:
+        deleted:
+          type: boolean
+        candidate_id:
+          type: string
+
+    DocumentCategory:
+      type: string
+      enum: [resume, cover_letter, personal_record, academic, other]
+
+    DocumentSummary:
+      type: object
+      required:
+        - document_id
+        - filename
+        - mime_type
+        - doc_category
+        - size_bytes
+        - status
+        - uploaded_at
+        - pending_facts_count
+        - approved_facts_count
+      properties:
+        document_id:
+          type: string
+        filename:
+          type: string
+        mime_type:
+          type: string
+          examples:
+            - application/pdf
+            - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+            - text/plain
+        doc_category:
+          $ref: '#/components/schemas/DocumentCategory'
+        size_bytes:
+          type: integer
+          maximum: 5242880
+        status:
+          type: string
+          enum: [indexed, pending_review, failed]
+        uploaded_at:
+          type: string
+          format: date-time
+        pending_facts_count:
+          type: integer
+          minimum: 0
+        approved_facts_count:
+          type: integer
+          minimum: 0
+
+    FactApprovalStatus:
+      type: string
+      enum: [pending_review, approved, rejected]
+
+    PersonalFact:
+      type: object
+      required:
+        - fact_id
+        - fact_key
+        - fact_label
+        - fact_value
+        - source_document_id
+        - source_filename
+        - confidence
+        - approval_status
+      properties:
+        fact_id:
+          type: string
+        fact_key:
+          type: string
+          examples: [father_name, mother_name, permanent_address, expected_ctc]
+        fact_label:
+          type: string
+        fact_value:
+          type: string
+        source_document_id:
+          type: string
+        source_filename:
+          type: string
+        source_excerpt:
+          type: [string, 'null']
+        confidence:
+          type: number
+          minimum: 0.0
+          maximum: 1.0
+        approval_status:
+          $ref: '#/components/schemas/FactApprovalStatus'
+
+    DocumentListResponse:
+      type: object
+      required: [documents]
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentSummary'
+
+    DocumentUploadResponse:
+      type: object
+      required: [document, pending_facts]
+      properties:
+        document:
+          $ref: '#/components/schemas/DocumentSummary'
+        pending_facts:
+          type: array
+          description: 'Newly extracted facts initialized to `approval_status: "pending_review"`.'
+          items:
+            $ref: '#/components/schemas/PersonalFact'
+
+    DocumentFactsResponse:
+      type: object
+      required: [document_id, facts]
+      properties:
+        document_id:
+          type: string
+        facts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonalFact'
+
+    FactReviewUpdate:
+      type: object
+      required: [fact_id, approval_status]
+      properties:
+        fact_id:
+          type: string
+        approval_status:
+          $ref: '#/components/schemas/FactApprovalStatus'
+        fact_label:
+          type: [string, 'null']
+        fact_value:
+          type: [string, 'null']
+
+    ReviewDocumentFactsRequest:
+      type: object
+      required: [updates]
+      properties:
+        updates:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/FactReviewUpdate'
+
+    ReviewDocumentFactsResponse:
+      type: object
+      required: [document_id, updated_count, facts]
+      properties:
+        document_id:
+          type: string
+        updated_count:
+          type: integer
+        facts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonalFact'
+
+    DeleteDocumentResponse:
+      type: object
+      required: [deleted, document_id]
+      properties:
+        deleted:
+          type: boolean
+        document_id:
+          type: string
+
+    ApprovedFactsResponse:
+      type: object
+      required: [facts]
+      properties:
+        facts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonalFact'
+
+    DeleteFactResponse:
+      type: object
+      required: [deleted, fact_id]
+      properties:
+        deleted:
+          type: boolean
+        fact_id:
+          type: string
+
+    MapFieldInput:
+      type: object
+      required: [field_uid, label_text]
+      properties:
+        field_uid:
+          type: string
+          minLength: 1
+          maxLength: 128
+        label_text:
+          type: string
+          maxLength: 1000
+        section_header:
+          type: string
+          default: ''
+        field_type:
+          type: string
+          default: text
+        automation_id:
+          type: string
+          default: ''
+        options:
+          type: array
+          items:
+            type: string
+        required:
+          type: boolean
+          default: false
+
+    MapFieldsRequest:
+      type: object
+      required: [portal_domain, fields]
+      properties:
+        portal_domain:
+          type: string
+          minLength: 1
+          maxLength: 255
+        fields:
+          type: array
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/MapFieldInput'
+
+    MappedFieldSourceType:
+      type: string
+      enum: [profile, document_fact, learned_memory, resume_chunk, guardrail]
+
+    MappedFieldAlternative:
+      type: object
+      required: [value, source_label, confidence]
+      properties:
+        value:
+          type: string
+        source_label:
+          type: string
+        confidence:
+          type: number
+          minimum: 0.0
+          maximum: 1.0
+
+    MappedFieldOutput:
+      type: object
+      required: [field_uid, confidence_score, action, tier_used]
+      properties:
+        field_uid:
+          type: string
+        proposed_value:
+          type: [string, 'null']
+        confidence_score:
+          type: number
+          minimum: 0.0
+          maximum: 1.0
+        action:
+          type: string
+          enum: [AUTO_FILL, GHOST_TEXT, NEEDS_USER_INPUT]
+        tier_used:
+          type: string
+        supporting_evidence_id:
+          type: [string, 'null']
+        source_type:
+          oneOf:
+            - $ref: '#/components/schemas/MappedFieldSourceType'
+            - type: 'null'
+          description: Additive v1.1 origin category for user provenance display.
+        source_label:
+          type: [string, 'null']
+          description: Additive v1.1 human-readable origin label (e.g. `Personal_Details.txt — Father's Name`).
+        conflict_warning:
+          type: [string, 'null']
+          description: Additive v1.1 warning emitted when two candidate sources disagree.
+        alternatives:
+          type: array
+          description: Additive v1.1 alternative values surfaced in the review UI for conflicts/uncertain matches.
+          items:
+            $ref: '#/components/schemas/MappedFieldAlternative'
+
+    MapFieldsResponse:
+      type: object
+      required: [mapped_fields]
+      properties:
+        mapped_fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/MappedFieldOutput'
+
+    LearnedEditInput:
+      type: object
+      required: [label_text, final_user_value]
+      properties:
+        label_text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        field_type:
+          type: string
+          default: text
+        initial_ai_value:
+          type: [string, 'null']
+        final_user_value:
+          type: string
+          maxLength: 2000
+
+    LearnEditsRequest:
+      type: object
+      required: [portal_domain, edits]
+      properties:
+        portal_domain:
+          type: string
+          minLength: 1
+          maxLength: 255
+        edits:
+          type: array
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/LearnedEditInput'
+
+    LearnEditsResponse:
+      type: object
+      required: [saved_count, skipped_sensitive_count]
+      properties:
+        saved_count:
+          type: integer
+        skipped_sensitive_count:
+          type: integer
+        updated_profile_fields:
+          type: array
+          items:
+            type: string
