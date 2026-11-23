@@ -16,14 +16,17 @@ This document is the shared technical agreement between **Parth Lalit (32% — E
 
 ## 2. Directory Ownership
 
+> **Architecture Decision Note:** Frontend modules (`src/extension/` and `src/web/`) were standardized from TypeScript (in the initial synopsis) to plain JavaScript (ES2022 + React 18) for full-team maintainability and Viva readiness across all four members.
+
 | Owner | Workload Share | Owned Paths | Scope & Gatekeeping |
 | :--- | :---: | :--- | :--- |
-| **Parth Lalit** | **32%** | `src/extension/`, `test-data/mock-portals/`, GitHub Admin | Chrome extension (E1–E6), DOM distiller (`data-hl-uid`), autofill/ghost-text overlay, confirmation UX, live ATS read-only tests, Dec 3 security audit, releases, and **PR review gatekeeper for `src/backend/` & `src/web/`** |
+| **Parth Lalit** | **32%** | `src/extension/`, `test-data/mock-portals/`, GitHub Admin | Chrome extension (E1–E6, plain JavaScript ES2022 + React 18: `background.js`, `content.js`, `popup/App.jsx`, `utils/apiClient.js`), DOM distiller (`data-hl-uid`), autofill/ghost-text overlay, confirmation UX, live ATS read-only tests, Dec 3 security audit, releases, and **PR review gatekeeper for `src/backend/` & `src/web/`** |
 | **Shubh Yadav** | **32%** | `src/backend/` | FastAPI HTTP service (B1–B6), JWT auth & server-derived `candidate_id`, Docling/`pypdf` PDF parsing, 5-node LangGraph orchestration, `pgvector` indexing & retrieval, 5 guardrails, self-learning persistence, device verification & PR (`feat/backend-langgraph-rag`), AI accuracy/zero-hallucination evaluation, Dec 2 code freeze |
-| **Priyanshu Shrivas** | **18%** | `src/web/` (**Half A**) + `/docs` Web UI | Raycast landing page Half A (Vite/React/TS/Tailwind v4 scaffold, `GlassNavbar`, `HeroSection`, `InteractivePreview`, `FeatureGrid`) via `feat/web-landing-page` (**Parth reviews & merges**) + Tasks P1–P4 (`docs/USER_GUIDE.md`) |
-| **Deepak Goyal** | **18%** | `src/web/` (**Half B**) + `/docs` Web UI | Raycast landing page Half B (`GuardrailsAndBenchmarks`, `SupportedPortals`, `InstallSection`, `Footer`, build/responsive QA, `$0` static deploy) via `feat/web-landing-page` (**Parth reviews & merges**) + Tasks D1–D4 (`docs/REFERENCES_AND_OVERVIEW.md`) |
+| **Priyanshu Shrivas** | **18%** | `src/web/` (**Half A**) + `/docs` Web UI | Raycast landing page Half A (Vite + JavaScript ES2022 + React 18 + Tailwind v4 scaffold, `GlassNavbar.jsx`, `HeroSection.jsx`, `InteractivePreview.jsx`, `FeatureGrid.jsx`) via `feat/web-landing-page` (**Parth reviews & merges**) + Tasks P1–P4 (`docs/USER_GUIDE.md`) |
+| **Deepak Goyal** | **18%** | `src/web/` (**Half B**) + `/docs` Web UI | Raycast landing page Half B (`GuardrailsAndBenchmarks.jsx`, `SupportedPortals.jsx`, `InstallSection.jsx`, `Footer.jsx`, `npm run lint` / `npm run build` / responsive QA, `$0` static deploy) via `feat/web-landing-page` (**Parth reviews & merges**) + Tasks D1–D4 (`docs/REFERENCES_AND_OVERVIEW.md`) |
 
-**Boundary & Review Rules:**
+**Boundary & Runtime Module Rules:**
+- **API Client Isolation:** `src/extension/utils/apiClient.js` is imported **ONLY** by `src/extension/entrypoints/background.js`; `content.js` and `popup/App.jsx` communicate exclusively through `browser.runtime.sendMessage`.
 - Priyanshu and Deepak are permitted to contribute code **ONLY inside `src/web/`** (PR reviewed and merged by Parth) plus approved Markdown docs in `docs/` via the GitHub Web UI. They must **NOT** edit `src/extension/` or `src/backend/`.
 - Cross-folder PRs between `src/extension/` and `src/backend/` require approval from both Parth and Shubh. See [docs/WORK_ALLOCATION_AND_STATUS.md](WORK_ALLOCATION_AND_STATUS.md) for the complete provenance policy.
 
@@ -102,7 +105,7 @@ Uploads a candidate's PDF resume, extracts structured profile data (`CandidateLo
     "headline": "Backend & AI Systems Engineer",
     "summary": "Synthetic candidate profile for HireLoop AI testing.",
     "total_experience_years": 4.5,
-    "skills": ["Python", "FastAPI", "PostgreSQL", "pgvector", "TypeScript"],
+    "skills": ["Python", "FastAPI", "PostgreSQL", "pgvector", "JavaScript"],
     "work_experiences": [
       {
         "company": "Northstar Cloud Labs",
@@ -156,7 +159,7 @@ Fetches the authenticated candidate's persisted profile, work history, and educa
     "headline": "Backend & AI Systems Engineer",
     "summary": "Synthetic candidate profile for HireLoop AI testing.",
     "total_experience_years": 4.5,
-    "skills": ["Python", "FastAPI", "PostgreSQL", "pgvector", "TypeScript"]
+    "skills": ["Python", "FastAPI", "PostgreSQL", "pgvector", "JavaScript"]
   },
   "work_experiences": [
     {
