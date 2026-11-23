@@ -1,27 +1,4 @@
-import {
-  AlertTriangle,
-  Brain,
-  CheckCircle2,
-  Cloud,
-  CloudOff,
-  Cpu,
-  Eraser,
-  FileCheck2,
-  FileText,
-  FileUp,
-  Ghost,
-  Layers,
-  Loader2,
-  RefreshCw,
-  ScanSearch,
-  Settings2,
-  ShieldAlert,
-  Sparkles,
-  Trash2,
-  Upload,
-  UserCheck,
-  UserX,
-} from 'lucide-react';
+import { Eraser, Loader2, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import {
@@ -35,9 +12,72 @@ import {
   uint8ArrayToBase64,
 } from '@/utils/documentStore';
 
+import './App.css';
+import AdvancedModeView from './components/AdvancedModeView.jsx';
+import NormalModeView from './components/NormalModeView.jsx';
+
+const STORAGE_KEY_POPUP_MODE = 'popupMode';
 const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000';
+const DEFAULT_LANDING_PAGE_URL = 'http://127.0.0.1:5173';
+const FRIENDLY_OFFLINE_DOCS_MESSAGE =
+  'Backend offline — start local FastAPI or enable Contract Mock v1.1 in Advanced Config.';
 const UNSUPPORTED_PAGE_HINT =
   'Open a supported ATS page or local mock portal at http://127.0.0.1:4173';
+const RECONNECT_TAB_HINT =
+  'Refresh this career page tab to reconnect HireLoop AI, or open a supported ATS / mock portal.';
+
+function getProfileDisplayName(profile) {
+  if (!profile || typeof profile !== 'object') {
+    return '';
+  }
+  const fullName =
+    typeof profile.full_name === 'string' ? profile.full_name.trim() : '';
+  if (fullName) {
+    return fullName;
+  }
+  const combined = [profile.first_name, profile.middle_name, profile.last_name]
+    .filter((part) => typeof part === 'string' && part.trim().length > 0)
+    .map((part) => part.trim())
+    .join(' ');
+  if (combined) {
+    return combined;
+  }
+  const fallbackName =
+    typeof profile.name === 'string' ? profile.name.trim() : '';
+  if (fallbackName) {
+    return fallbackName;
+  }
+  return typeof profile.email === 'string' ? profile.email.trim() : '';
+}
+
+function normalizeLocalProfile(value) {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const displayName = getProfileDisplayName(value);
+  const email = typeof value.email === 'string' ? value.email.trim() : '';
+  if (!displayName && !email) {
+    return null;
+  }
+  return {
+    ...value,
+    full_name: displayName || DEFAULT_SYNTHETIC_PROFILE.full_name,
+  };
+}
+
+function sanitizeSyncedError(error) {
+  if (typeof error !== 'string' || !error.trim()) {
+    return null;
+  }
+  if (
+    /failed to fetch|networkerror|load failed|timed out|abort|econnrefused|err_connection/i.test(
+      error,
+    )
+  ) {
+    return FRIENDLY_OFFLINE_DOCS_MESSAGE;
+  }
+  return error.trim();
+}
 
 function isRestrictedTabUrl(url) {
   if (!url) {
@@ -49,15 +89,6 @@ function isRestrictedTabUrl(url) {
     url.startsWith('edge://') ||
     url.startsWith('about:') ||
     url.startsWith('devtools://')
-  );
-}
-
-function isCandidateLocalProfile(value) {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  return (
-    typeof value.full_name === 'string' && typeof value.email === 'string'
   );
 }
 
@@ -105,6 +136,8 @@ async function fetchApiConfig() {
   return {
     base_url: DEFAULT_API_BASE_URL,
     auth_token: 'dev-token-cand_01_aarav',
+    apiMode: 'live',
+    landingPageUrl: DEFAULT_LANDING_PAGE_URL,
   };
 }
 
@@ -113,6 +146,39 @@ async function fetchHealth() {
     type: 'HIRELOOP_CHECK_HEALTH',
   });
   return res?.health ?? { reachable: false, error: 'Background unavailable' };
+}
+
+async function fetchSyncedDocumentsFromBg() {
+  try {
+    const res = await browser.runtime.sendMessage({
+      type: 'HIRELOOP_FETCH_SYNCED_DOCUMENTS',
+    });
+    if (!res) {
+      return {
+        ok: false,
+        supported: false,
+        apiMode: 'live',
+        linked: false,
+        documents: [],
+        factsCount: 0,
+        error: FRIENDLY_OFFLINE_DOCS_MESSAGE,
+      };
+    }
+    return {
+      ...res,
+      error: sanitizeSyncedError(res.error),
+    };
+  } catch {
+    return {
+      ok: false,
+      supported: false,
+      apiMode: 'live',
+      linked: false,
+      documents: [],
+      factsCount: 0,
+      error: FRIENDLY_OFFLINE_DOCS_MESSAGE,
+    };
+  }
 }
 
 async function savePdfViaBackground(docType, fileName, bytes) {
@@ -130,58 +196,33 @@ async function savePdfViaBackground(docType, fileName, bytes) {
   );
 }
 
-function formatElapsedMs(ms) {
-  return ms < 1 ? '<1ms' : `${ms}ms`;
-}
-
-function formatBytes(bytes) {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function getDecisionBadge(decision) {
-  switch (decision) {
-    case 'TIER_1_MATCH':
-      return {
-        label: 'TIER 1',
-        className: 'border-hl-success/30 bg-hl-success/15 text-hl-success',
-      };
-    case 'GUARDRAIL_BLOCK':
-      return {
-        label: 'BLOCKED',
-        className: 'border-amber-400/35 bg-amber-500/15 text-amber-300',
-      };
-    case 'FILE_UPLOAD':
-      return {
-        label: 'FILE',
-        className: 'border-sky-400/35 bg-sky-500/15 text-sky-300',
-      };
-    case 'UNRESOLVED_BACKEND':
-    default:
-      return {
-        label: 'BACKEND',
-        className: 'border-white/15 bg-hl-badge text-hl-secondary',
-      };
-  }
-}
-
 export default function App() {
+  const [popupMode, setPopupMode] = useState('normal');
   const [profile, setProfile] = useState(null);
   const [workCount, setWorkCount] = useState(0);
   const [documents, setDocuments] = useState([]);
+  const [syncedState, setSyncedState] = useState({
+    ok: false,
+    supported: false,
+    apiMode: 'live',
+    linked: false,
+    documents: [],
+    factsCount: 0,
+    error: null,
+  });
+  const [isRefreshingDocs, setIsRefreshingDocs] = useState(false);
   const [queuedBatches, setQueuedBatches] = useState([]);
   const [apiConfig, setApiConfig] = useState({
     base_url: DEFAULT_API_BASE_URL,
     auth_token: 'dev-token-cand_01_aarav',
+    apiMode: 'live',
+    landingPageUrl: DEFAULT_LANDING_PAGE_URL,
   });
   const [configDraft, setConfigDraft] = useState({
     base_url: DEFAULT_API_BASE_URL,
     auth_token: 'dev-token-cand_01_aarav',
+    apiMode: 'live',
+    landingPageUrl: DEFAULT_LANDING_PAGE_URL,
   });
   const [showConfig, setShowConfig] = useState(false);
   const [health, setHealth] = useState(null);
@@ -196,6 +237,8 @@ export default function App() {
 
   const resumeInputRef = useRef(null);
   const coverLetterInputRef = useRef(null);
+  const normalTabRef = useRef(null);
+  const advancedTabRef = useRef(null);
 
   async function refreshHealthStatus() {
     setIsCheckingHealth(true);
@@ -207,6 +250,16 @@ export default function App() {
     }
   }
 
+  async function refreshSyncedDocuments() {
+    setIsRefreshingDocs(true);
+    try {
+      const synced = await fetchSyncedDocumentsFromBg();
+      setSyncedState(synced);
+    } finally {
+      setIsRefreshingDocs(false);
+    }
+  }
+
   useEffect(() => {
     let active = true;
 
@@ -214,28 +267,86 @@ export default function App() {
       browser.storage.local.get([
         STORAGE_KEY_PROFILE,
         STORAGE_KEY_WORK_EXPERIENCES,
+        STORAGE_KEY_POPUP_MODE,
       ]),
       fetchDocumentMetaList(),
       fetchQueuedEdits(),
       fetchApiConfig(),
       fetchHealth(),
-    ]).then(([stored, docs, batches, cfg, healthRes]) => {
+      fetchSyncedDocumentsFromBg(),
+    ]).then(([stored, docs, batches, cfg, healthRes, syncedRes]) => {
       if (!active) return;
       const rawProfile = stored[STORAGE_KEY_PROFILE];
       const rawWork = stored[STORAGE_KEY_WORK_EXPERIENCES];
-      setProfile(isCandidateLocalProfile(rawProfile) ? rawProfile : null);
-      setWorkCount(Array.isArray(rawWork) ? rawWork.length : 0);
+      const savedMode = stored[STORAGE_KEY_POPUP_MODE];
+      const normalizedProfile = normalizeLocalProfile(rawProfile);
+      setPopupMode(savedMode === 'advanced' ? 'advanced' : 'normal');
+      setProfile(normalizedProfile);
+      setWorkCount(
+        Array.isArray(rawWork)
+          ? rawWork.length
+          : Array.isArray(rawProfile?.work_experiences)
+            ? rawProfile.work_experiences.length
+            : 0,
+      );
       setDocuments(docs);
       setQueuedBatches(batches);
       setApiConfig(cfg);
       setConfigDraft(cfg);
       setHealth(healthRes);
+      setSyncedState(syncedRes);
     });
 
     return () => {
       active = false;
     };
   }, []);
+
+  function handleSelectPopupMode(nextMode) {
+    const normalized = nextMode === 'advanced' ? 'advanced' : 'normal';
+    setPopupMode(normalized);
+    browser.storage.local.set({ [STORAGE_KEY_POPUP_MODE]: normalized });
+  }
+
+  function handleModeKeyDown(event) {
+    if (
+      event.key === 'ArrowRight' ||
+      event.key === 'ArrowLeft' ||
+      event.key === 'Home' ||
+      event.key === 'End'
+    ) {
+      event.preventDefault();
+      let nextMode = popupMode === 'normal' ? 'advanced' : 'normal';
+      if (event.key === 'Home') {
+        nextMode = 'normal';
+      } else if (event.key === 'End') {
+        nextMode = 'advanced';
+      }
+      handleSelectPopupMode(nextMode);
+      const nextRef = nextMode === 'normal' ? normalTabRef : advancedTabRef;
+      nextRef.current?.focus();
+    }
+  }
+
+  async function handleOpenDocumentVault() {
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    try {
+      const res = await browser.runtime.sendMessage({
+        type: 'HIRELOOP_OPEN_DOCUMENT_VAULT',
+        landingPageUrl: apiConfig.landingPageUrl,
+      });
+      if (!res || !res.ok) {
+        setErrorMessage(res?.error || 'Could not open Document Vault tab');
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Could not open Document Vault tab',
+      );
+    }
+  }
 
   async function handleSaveApiConfig() {
     setBusyAction('save-config');
@@ -255,8 +366,12 @@ export default function App() {
       setApiConfig(res.config);
       setConfigDraft(res.config);
       setShowConfig(false);
-      setNoticeMessage('API settings saved');
-      await refreshHealthStatus();
+      setNoticeMessage(
+        res.config.apiMode === 'mock'
+          ? 'Switched to Contract Mock v1.1'
+          : 'API settings saved',
+      );
+      await Promise.all([refreshHealthStatus(), refreshSyncedDocuments()]);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Failed to save API settings',
@@ -280,9 +395,14 @@ export default function App() {
         return;
       }
 
-      setProfile(res.profile);
-      setWorkCount(res.work_experiences_count);
-      setNoticeMessage(`Synced ${res.profile.full_name} from backend`);
+      const syncedProfile = normalizeLocalProfile(res.profile);
+      setProfile(syncedProfile);
+      if (typeof res.work_experiences_count === 'number') {
+        setWorkCount(res.work_experiences_count);
+      }
+      setNoticeMessage(
+        `Synced ${getProfileDisplayName(syncedProfile) || 'candidate profile'} from backend`,
+      );
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Profile sync failed',
@@ -439,8 +559,9 @@ export default function App() {
             ]);
             const rawProfile = stored[STORAGE_KEY_PROFILE];
             const rawWork = stored[STORAGE_KEY_WORK_EXPERIENCES];
-            if (isCandidateLocalProfile(rawProfile)) {
-              setProfile(rawProfile);
+            const normalized = normalizeLocalProfile(rawProfile);
+            if (normalized) {
+              setProfile(normalized);
             }
             if (Array.isArray(rawWork)) {
               setWorkCount(rawWork.length);
@@ -539,7 +660,7 @@ export default function App() {
       if (!response.ok) {
         setAutoFillSummary(null);
         setPipelineResult(null);
-        setErrorMessage(response.error || UNSUPPORTED_PAGE_HINT);
+        setErrorMessage(response.error || RECONNECT_TAB_HINT);
         return;
       }
 
@@ -549,7 +670,7 @@ export default function App() {
     } catch {
       setAutoFillSummary(null);
       setPipelineResult(null);
-      setErrorMessage(UNSUPPORTED_PAGE_HINT);
+      setErrorMessage(RECONNECT_TAB_HINT);
     } finally {
       setBusyAction(null);
     }
@@ -576,7 +697,7 @@ export default function App() {
       if (!response.ok) {
         setPipelineResult(null);
         setAutoFillSummary(null);
-        setErrorMessage(response.error || UNSUPPORTED_PAGE_HINT);
+        setErrorMessage(response.error || RECONNECT_TAB_HINT);
         return;
       }
 
@@ -585,7 +706,7 @@ export default function App() {
     } catch {
       setPipelineResult(null);
       setAutoFillSummary(null);
-      setErrorMessage(UNSUPPORTED_PAGE_HINT);
+      setErrorMessage(RECONNECT_TAB_HINT);
     } finally {
       setBusyAction(null);
     }
@@ -607,395 +728,188 @@ export default function App() {
         type: 'HIRELOOP_CLEAR_HIGHLIGHTS',
       });
       setAutoFillSummary(null);
+      setNoticeMessage('Cleared page highlights');
     } catch {
-      setErrorMessage(UNSUPPORTED_PAGE_HINT);
+      setErrorMessage(RECONNECT_TAB_HINT);
     } finally {
       setBusyAction(null);
     }
   }
 
   const isBusy = busyAction !== null;
-  const resumeDoc = documents.find((d) => d.doc_type === 'resume') ?? null;
-  const coverLetterDoc =
-    documents.find((d) => d.doc_type === 'cover_letter') ?? null;
   const queuedEditsFlat = queuedBatches.flatMap((batch) =>
     batch.edits.map((edit) => ({
       portal_domain: batch.portal_domain,
       edit,
     })),
   );
-  const backendTokens =
-    autoFillSummary?.backend_estimated_tokens ??
-    pipelineResult?.backend_estimated_tokens ??
-    null;
-  const isBackendWithinBudget = backendTokens !== null && backendTokens <= 400;
+
+  const isMock = apiConfig.apiMode === 'mock';
+  const statusDotClass = isMock
+    ? 'bg-indigo-400'
+    : health?.reachable
+      ? 'bg-hl-success'
+      : 'bg-amber-400';
+  const statusLabel = isMock
+    ? 'Mock'
+    : health?.reachable
+      ? 'Online'
+      : 'Offline';
 
   return (
-    <main className="w-[340px] bg-hl-canvas p-3.5 text-white">
-      <section className="rounded-2xl border border-white/10 bg-hl-surface p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),inset_0_-1px_0_rgba(0,0,0,0.4)]">
-        <header className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
+    <div className="hl-popup-shell">
+      {/* Pinned Compact Header */}
+      <header className="shrink-0 border-b border-white/[0.08] bg-hl-surface px-3.5 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
             <span
               aria-hidden="true"
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-hl-recessed"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-white/10 bg-hl-recessed"
             >
               <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-hl-coral" />
             </span>
-            <div>
-              <h1 className="text-sm font-medium tracking-tight text-white">
-                HireLoop AI
-              </h1>
-              <p className="text-[11px] text-hl-muted">
-                Career Page Auto-Fill Assistant
-              </p>
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-[14px] font-medium tracking-tight text-white">
+                  HireLoop AI
+                </h1>
+                <span
+                  title={`Backend status: ${statusLabel}`}
+                  className="inline-flex items-center gap-1 rounded-[6px] bg-hl-badge px-1.5 py-0.5 font-mono text-[10px] text-hl-mist"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full ${statusDotClass}`}
+                  />
+                  <span>{statusLabel}</span>
+                </span>
+              </div>
             </div>
           </div>
 
-          <span className="rounded-md border border-white/10 bg-hl-badge px-2 py-0.5 font-mono text-[11px] text-hl-secondary">
-            v0.1.0
-          </span>
-        </header>
-
-        {/* Backend Status & API Config Card */}
-        <div className="mt-3 rounded-lg border border-hl-border/80 bg-hl-recessed p-2.5">
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="flex min-w-0 items-center gap-1.5">
-              {health?.reachable ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full bg-hl-success"
-                  />
-                  <span className="truncate text-[11px] font-medium text-hl-success">
-                    Backend Online
-                    {health.llm_provider ? ` · ${health.llm_provider}` : ''}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 shrink-0 rounded-full bg-amber-400/80"
-                  />
-                  <span className="truncate text-[11px] font-medium text-amber-300/90">
-                    Offline · Local Tier 1 Mode
-                  </span>
-                </>
-              )}
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  refreshHealthStatus();
-                }}
-                disabled={isCheckingHealth}
-                title="Refresh backend health"
-                aria-label="Refresh backend health"
-                className="cursor-pointer rounded border border-hl-border bg-hl-badge p-1 text-hl-secondary hover:border-white/25 hover:text-white disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`h-2.5 w-2.5 ${isCheckingHealth ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowConfig((prev) => !prev)}
-                className="flex cursor-pointer items-center gap-1 rounded border border-hl-border bg-hl-badge px-1.5 py-0.5 text-[10px] text-hl-secondary hover:border-white/25 hover:text-white"
-              >
-                <Settings2 className="h-2.5 w-2.5" aria-hidden="true" />
-                <span>Config</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-1.5 flex items-center justify-between gap-1.5">
-            <span
-              title={apiConfig.base_url}
-              className="truncate font-mono text-[10px] text-hl-muted"
-            >
-              {apiConfig.base_url}
-            </span>
+          {/* Accessible Normal / Advanced Segmented Toggle */}
+          <div
+            role="tablist"
+            aria-label="Popup view mode"
+            onKeyDown={handleModeKeyDown}
+            className="inline-flex shrink-0 rounded-[8px] border border-hl-border bg-hl-recessed p-0.5"
+          >
             <button
+              ref={normalTabRef}
+              id="hl-tab-normal"
               type="button"
-              onClick={handleSyncProfileFromBackend}
-              disabled={isBusy || !health?.reachable}
-              className="flex shrink-0 cursor-pointer items-center gap-1 rounded border border-hl-border bg-hl-badge px-1.5 py-0.5 text-[10px] text-hl-secondary hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              role="tab"
+              aria-selected={popupMode === 'normal'}
+              aria-controls="hl-popup-tabpanel"
+              tabIndex={popupMode === 'normal' ? 0 : -1}
+              onClick={() => handleSelectPopupMode('normal')}
+              className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-[11px] font-medium ${
+                popupMode === 'normal'
+                  ? 'bg-hl-mist text-hl-iron'
+                  : 'text-hl-secondary hover:text-white'
+              }`}
             >
-              {health?.reachable ? (
-                <Cloud
-                  className="h-2.5 w-2.5 text-hl-success"
-                  aria-hidden="true"
-                />
-              ) : (
-                <CloudOff className="h-2.5 w-2.5" aria-hidden="true" />
-              )}
-              <span>
-                {busyAction === 'sync-profile' ? 'Syncing...' : 'Sync Profile'}
-              </span>
+              Normal
+            </button>
+            <button
+              ref={advancedTabRef}
+              id="hl-tab-advanced"
+              type="button"
+              role="tab"
+              aria-selected={popupMode === 'advanced'}
+              aria-controls="hl-popup-tabpanel"
+              tabIndex={popupMode === 'advanced' ? 0 : -1}
+              onClick={() => handleSelectPopupMode('advanced')}
+              className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-[11px] font-medium ${
+                popupMode === 'advanced'
+                  ? 'bg-hl-mist text-hl-iron'
+                  : 'text-hl-secondary hover:text-white'
+              }`}
+            >
+              Advanced
             </button>
           </div>
-
-          {showConfig && (
-            <div className="mt-2 space-y-1.5 border-t border-white/10 pt-2">
-              <div>
-                <label
-                  htmlFor="hl-api-url"
-                  className="block text-[9.5px] tracking-wider text-hl-muted uppercase"
-                >
-                  API Base URL
-                </label>
-                <input
-                  id="hl-api-url"
-                  type="text"
-                  value={configDraft.base_url}
-                  onChange={(e) =>
-                    setConfigDraft((prev) => ({
-                      ...prev,
-                      base_url: e.target.value,
-                    }))
-                  }
-                  placeholder="http://127.0.0.1:8000"
-                  className="mt-0.5 w-full rounded border border-hl-border bg-hl-canvas px-2 py-1 font-mono text-[11px] text-white outline-none focus:border-white/40"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="hl-auth-token"
-                  className="block text-[9.5px] tracking-wider text-hl-muted uppercase"
-                >
-                  Dev Bearer Token
-                </label>
-                <input
-                  id="hl-auth-token"
-                  type="password"
-                  value={configDraft.auth_token}
-                  onChange={(e) =>
-                    setConfigDraft((prev) => ({
-                      ...prev,
-                      auth_token: e.target.value,
-                    }))
-                  }
-                  placeholder="dev-token-cand_01_aarav"
-                  className="mt-0.5 w-full rounded border border-hl-border bg-hl-canvas px-2 py-1 font-mono text-[11px] text-white outline-none focus:border-white/40"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleSaveApiConfig}
-                disabled={isBusy}
-                className="w-full cursor-pointer rounded bg-[#e6e6e6] px-2 py-1 text-[10.5px] font-medium text-[#1b1c1e] hover:bg-white disabled:opacity-50"
-              >
-                {busyAction === 'save-config' ? 'Saving...' : 'Save API Config'}
-              </button>
-            </div>
-          )}
         </div>
+      </header>
 
-        {/* Candidate Profile (Local) bar */}
-        <div className="mt-2 rounded-lg border border-hl-border/80 bg-hl-recessed p-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-medium tracking-wider text-hl-muted uppercase">
-              Candidate Profile (Local)
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={handleLoadSyntheticProfile}
-                disabled={isBusy}
-                className="cursor-pointer rounded-md border border-white/15 bg-hl-badge px-2 py-0.5 text-[10px] font-medium text-white transition hover:border-white/30 hover:bg-white/10 disabled:opacity-50"
-              >
-                {busyAction === 'synthetic' ? 'Loading...' : 'Load Synthetic'}
-              </button>
-              <button
-                type="button"
-                onClick={handleClearAllLocalData}
-                disabled={isBusy || (!profile && documents.length === 0)}
-                aria-label="Clear local profile and documents"
-                className="flex cursor-pointer items-center gap-1 rounded-md border border-hl-border px-1.5 py-0.5 text-[10px] font-medium text-hl-secondary transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Trash2 className="h-2.5 w-2.5" aria-hidden="true" />
-                <span>Clear</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-1.5 flex items-center justify-between gap-1.5 text-xs">
-            <div className="flex min-w-0 items-center gap-1.5">
-              {profile ? (
-                <>
-                  <UserCheck
-                    className="h-3.5 w-3.5 shrink-0 text-hl-success"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate font-medium text-white">
-                    {profile.full_name} (Synthetic)
-                  </span>
-                </>
-              ) : (
-                <>
-                  <UserX
-                    className="h-3.5 w-3.5 shrink-0 text-hl-muted"
-                    aria-hidden="true"
-                  />
-                  <span className="text-hl-muted">No profile loaded</span>
-                </>
-              )}
-            </div>
-            {workCount > 0 && (
-              <span className="shrink-0 rounded bg-white/5 px-1.5 py-0.5 font-mono text-[9.5px] text-hl-secondary">
-                {workCount} roles
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Documents (IndexedDB) row */}
-        <div className="mt-2 rounded-lg border border-hl-border/80 bg-hl-recessed p-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1 text-[10px] font-medium tracking-wider text-hl-muted uppercase">
-              <FileText
-                className="h-3 w-3 text-hl-secondary"
-                aria-hidden="true"
-              />
-              Documents (IndexedDB)
-            </span>
-          </div>
-
-          <input
-            ref={resumeInputRef}
-            type="file"
-            accept=".pdf,application/pdf"
-            className="hidden"
-            onChange={(e) => {
-              handleManualPdfUpload('resume', e);
-            }}
+      {/* Independently Scrollable Body */}
+      <main
+        id="hl-popup-tabpanel"
+        role="tabpanel"
+        aria-labelledby={
+          popupMode === 'normal' ? 'hl-tab-normal' : 'hl-tab-advanced'
+        }
+        className="hl-scroll min-h-0 flex-1 overflow-y-auto px-3.5 py-3"
+      >
+        {popupMode === 'normal' ? (
+          <NormalModeView
+            health={health}
+            syncedState={syncedState}
+            localPdfCount={documents.length}
+            isRefreshingDocs={isRefreshingDocs}
+            autoFillSummary={autoFillSummary}
+            noticeMessage={noticeMessage}
+            errorMessage={errorMessage}
+            onOpenVault={handleOpenDocumentVault}
+            onRefreshSyncedDocs={refreshSyncedDocuments}
           />
-          <input
-            ref={coverLetterInputRef}
-            type="file"
-            accept=".pdf,application/pdf"
-            className="hidden"
-            onChange={(e) => {
-              handleManualPdfUpload('cover_letter', e);
-            }}
+        ) : (
+          <AdvancedModeView
+            health={health}
+            isCheckingHealth={isCheckingHealth}
+            apiConfig={apiConfig}
+            configDraft={configDraft}
+            setConfigDraft={setConfigDraft}
+            showConfig={showConfig}
+            setShowConfig={setShowConfig}
+            profile={profile}
+            workCount={workCount}
+            documents={documents}
+            syncedState={syncedState}
+            isRefreshingDocs={isRefreshingDocs}
+            queuedEditsFlat={queuedEditsFlat}
+            simulateGhostOnLocalhost={simulateGhostOnLocalhost}
+            setSimulateGhostOnLocalhost={setSimulateGhostOnLocalhost}
+            busyAction={busyAction}
+            isBusy={isBusy}
+            autoFillSummary={autoFillSummary}
+            pipelineResult={pipelineResult}
+            noticeMessage={noticeMessage}
+            errorMessage={errorMessage}
+            resumeInputRef={resumeInputRef}
+            coverLetterInputRef={coverLetterInputRef}
+            onRefreshHealth={refreshHealthStatus}
+            onSaveApiConfig={handleSaveApiConfig}
+            onSyncProfile={handleSyncProfileFromBackend}
+            onLoadSynthetic={handleLoadSyntheticProfile}
+            onClearAllLocalData={handleClearAllLocalData}
+            onManualPdfUpload={handleManualPdfUpload}
+            onRefreshSyncedDocs={refreshSyncedDocuments}
+            onOpenVault={handleOpenDocumentVault}
+            onFlushQueue={handleFlushQueue}
+            onClearQueue={handleClearQueue}
+            onScanOnly={handleScanOnly}
           />
-
-          <div className="mt-1.5 space-y-1.5">
-            <div className="flex items-center justify-between gap-1.5 text-[11px]">
-              <div className="min-w-0 flex-1">
-                <span className="text-hl-muted">Resume: </span>
-                {resumeDoc ? (
-                  <span
-                    title={resumeDoc.file_name}
-                    className="font-mono text-[10.5px] text-hl-success"
-                  >
-                    {resumeDoc.file_name} ({formatBytes(resumeDoc.size_bytes)})
-                  </span>
-                ) : (
-                  <span className="text-hl-muted">None</span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => resumeInputRef.current?.click()}
-                disabled={isBusy}
-                className="flex shrink-0 cursor-pointer items-center gap-1 rounded border border-hl-border bg-hl-badge px-1.5 py-0.5 text-[10px] text-hl-secondary hover:border-white/25 hover:text-white disabled:opacity-40"
-              >
-                <Upload className="h-2.5 w-2.5" aria-hidden="true" />
-                <span>PDF</span>
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-1.5 text-[11px]">
-              <div className="min-w-0 flex-1">
-                <span className="text-hl-muted">Cover: </span>
-                {coverLetterDoc ? (
-                  <span
-                    title={coverLetterDoc.file_name}
-                    className="font-mono text-[10.5px] text-hl-success"
-                  >
-                    {coverLetterDoc.file_name} (
-                    {formatBytes(coverLetterDoc.size_bytes)})
-                  </span>
-                ) : (
-                  <span className="text-hl-muted">None</span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => coverLetterInputRef.current?.click()}
-                disabled={isBusy}
-                className="flex shrink-0 cursor-pointer items-center gap-1 rounded border border-hl-border bg-hl-badge px-1.5 py-0.5 text-[10px] text-hl-secondary hover:border-white/25 hover:text-white disabled:opacity-40"
-              >
-                <Upload className="h-2.5 w-2.5" aria-hidden="true" />
-                <span>PDF</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Self-Learning Queue Box (shown whenever queued edits exist) */}
-        {queuedEditsFlat.length > 0 && (
-          <div className="mt-2 rounded-lg border border-emerald-400/30 bg-emerald-500/10 p-2.5">
-            <div className="flex items-center justify-between gap-1.5">
-              <span className="flex items-center gap-1 text-[10px] font-medium tracking-wider text-emerald-300 uppercase">
-                <Brain className="h-3 w-3" aria-hidden="true" />
-                Self-Learning Queue ({queuedEditsFlat.length})
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={handleFlushQueue}
-                  disabled={isBusy}
-                  className="cursor-pointer rounded border border-emerald-400/40 bg-emerald-600/30 px-1.5 py-0.5 text-[10px] font-medium text-emerald-100 hover:bg-emerald-600/50 disabled:opacity-50"
-                >
-                  {busyAction === 'flush-queue' ? 'Syncing...' : 'Sync Queue'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearQueue}
-                  disabled={isBusy}
-                  className="cursor-pointer rounded border border-white/15 bg-hl-recessed px-1.5 py-0.5 text-[10px] text-hl-secondary hover:text-white disabled:opacity-50"
-                >
-                  Clear Queue
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-1.5 max-h-24 space-y-1 overflow-y-auto pr-0.5">
-              {queuedEditsFlat.map((entry, idx) => (
-                <div
-                  key={`${entry.portal_domain}-${entry.edit.label_text}-${idx}`}
-                  className="truncate rounded bg-hl-canvas/70 px-2 py-1 font-mono text-[10px] text-emerald-100/90"
-                  title={`${entry.edit.label_text} -> ${entry.edit.final_user_value}`}
-                >
-                  {entry.edit.label_text} -&gt; {entry.edit.final_user_value}
-                </div>
-              ))}
-            </div>
-          </div>
         )}
+      </main>
 
-        {/* Action buttons */}
-        <div className="mt-3 flex items-center gap-1.5">
+      {/* Pinned Footer Action Bar (Primary Autofill always reachable) */}
+      <footer className="shrink-0 border-t border-white/[0.08] bg-hl-surface px-3.5 py-3">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleAutoFillPage}
             disabled={isBusy}
-            className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#e6e6e6] px-3 py-2 text-xs font-medium text-[#1b1c1e] transition hover:bg-white disabled:cursor-wait disabled:opacity-70"
+            className="hl-btn-mist flex flex-1 cursor-pointer items-center justify-center gap-1.5 px-3 py-2 text-[13px] disabled:cursor-wait disabled:opacity-70"
           >
             {busyAction === 'autofill' ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : (
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
             )}
             <span>
-              {busyAction === 'autofill' ? 'Filling...' : 'Auto-Fill Page'}
+              {busyAction === 'autofill' ? 'Filling Page...' : 'Autofill Page'}
             </span>
           </button>
 
@@ -1003,273 +917,13 @@ export default function App() {
             type="button"
             onClick={handleClearHighlights}
             disabled={isBusy}
-            className="flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-hl-border bg-hl-recessed px-2.5 py-2 text-xs font-medium text-hl-secondary transition hover:border-white/25 hover:text-white disabled:opacity-50"
+            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-hl-border bg-hl-recessed px-3 py-2 text-[13px] font-medium text-hl-secondary hover:border-white/25 hover:text-white disabled:opacity-50"
           >
             <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Clear</span>
           </button>
         </div>
-
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <label className="flex cursor-pointer items-center gap-1.5 text-[10.5px] text-hl-secondary select-none">
-            <input
-              type="checkbox"
-              checked={simulateGhostOnLocalhost}
-              onChange={(event) =>
-                setSimulateGhostOnLocalhost(event.target.checked)
-              }
-              className="h-3 w-3 rounded border-hl-border bg-hl-recessed accent-indigo-500"
-            />
-            <span>Preview Ghost-Text (Localhost Mock Only)</span>
-          </label>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleScanOnly}
-          disabled={isBusy}
-          className="mt-2 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-hl-border/80 bg-hl-recessed px-2.5 py-1.5 text-[11px] font-medium text-hl-secondary transition hover:border-white/25 hover:text-white disabled:opacity-50"
-        >
-          {busyAction === 'scan' ? (
-            <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-          ) : (
-            <ScanSearch className="h-3 w-3" aria-hidden="true" />
-          )}
-          <span>{busyAction === 'scan' ? 'Scanning...' : 'Scan Only'}</span>
-        </button>
-
-        {noticeMessage && (
-          <div className="mt-2.5 rounded-lg border border-hl-success/30 bg-hl-success/10 px-2.5 py-1.5 text-[11px] text-hl-success">
-            {noticeMessage}
-          </div>
-        )}
-
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mt-2.5 flex items-start gap-2 rounded-lg border border-amber-400/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-amber-200"
-          >
-            <AlertTriangle
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
-              aria-hidden="true"
-            />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        {/* Auto-Fill summary */}
-        {autoFillSummary && (
-          <div className="mt-3 space-y-1.5">
-            <div className="grid grid-cols-2 gap-1.5">
-              <div className="rounded-lg border border-hl-success/30 bg-hl-success/10 px-2.5 py-1.5">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="flex items-center gap-1 text-[10px] font-medium text-hl-success uppercase">
-                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                    Green Filled
-                  </span>
-                  <span className="font-mono text-[10px] text-hl-success/90">
-                    {formatElapsedMs(autoFillSummary.tier1_elapsed_ms)}
-                  </span>
-                </div>
-                <span className="mt-0.5 block font-mono text-sm font-semibold text-hl-success">
-                  {autoFillSummary.auto_filled_count}
-                </span>
-              </div>
-
-              <div className="rounded-lg border border-indigo-400/35 bg-indigo-500/15 px-2.5 py-1.5">
-                <span className="flex items-center gap-1 text-[10px] font-medium text-indigo-300 uppercase">
-                  <Ghost className="h-3 w-3" aria-hidden="true" />
-                  Ghost Tab
-                </span>
-                <span className="mt-0.5 block font-mono text-sm font-semibold text-indigo-200">
-                  {autoFillSummary.ghost_text_count}
-                </span>
-              </div>
-
-              <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-1.5">
-                <span className="flex items-center gap-1 text-[10px] font-medium text-amber-300 uppercase">
-                  <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                  Amber Manual
-                </span>
-                <span className="mt-0.5 block font-mono text-sm font-semibold text-amber-300">
-                  {autoFillSummary.manual_amber_count}
-                </span>
-              </div>
-
-              <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-1.5">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="flex items-center gap-1 text-[10px] font-medium text-sky-300 uppercase">
-                    <FileCheck2 className="h-3 w-3" aria-hidden="true" />
-                    Files Attached
-                  </span>
-                  {autoFillSummary.file_pending_count > 0 && (
-                    <span className="font-mono text-[9.5px] text-amber-300">
-                      +{autoFillSummary.file_pending_count} pending
-                    </span>
-                  )}
-                </div>
-                <span className="mt-0.5 block font-mono text-sm font-semibold text-sky-200">
-                  {autoFillSummary.files_attached_count}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1.5">
-              <span className="flex items-center gap-1.5 text-[10px] font-medium text-emerald-300 uppercase">
-                <Layers className="h-3 w-3" aria-hidden="true" />
-                Repeaters: {autoFillSummary.repeaters_filled_count}
-              </span>
-              <span className="font-mono text-[10px] text-hl-secondary">
-                API: {autoFillSummary.backend_status}
-                {autoFillSummary.backend_mapped_count > 0
-                  ? ` (${autoFillSummary.backend_mapped_count})`
-                  : ''}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Scan-only summary */}
-        {!autoFillSummary && pipelineResult && (
-          <div className="mt-3 grid grid-cols-2 gap-1.5">
-            <div className="rounded-lg border border-hl-success/30 bg-hl-success/10 px-2.5 py-2">
-              <div className="flex items-center justify-between gap-1">
-                <span className="flex items-center gap-1 text-[10px] font-medium text-hl-success uppercase">
-                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                  Tier 1
-                </span>
-                <span className="font-mono text-[10px] text-hl-success/90">
-                  {formatElapsedMs(pipelineResult.tier1_elapsed_ms)}
-                </span>
-              </div>
-              <span className="mt-0.5 block font-mono text-sm font-semibold text-hl-success">
-                {pipelineResult.tier1_matched_count}
-                <span className="text-[11px] font-normal text-hl-success/75">
-                  /{pipelineResult.total_fields}
-                </span>
-              </span>
-            </div>
-
-            <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-2">
-              <span className="flex items-center gap-1 text-[10px] font-medium text-amber-300 uppercase">
-                <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                Blocked
-              </span>
-              <span className="mt-0.5 block font-mono text-sm font-semibold text-amber-300">
-                {pipelineResult.guardrail_blocked_count}
-              </span>
-            </div>
-
-            <div className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2.5 py-2">
-              <span className="flex items-center gap-1 text-[10px] font-medium text-sky-300 uppercase">
-                <FileUp className="h-3 w-3" aria-hidden="true" />
-                Files
-              </span>
-              <span className="mt-0.5 block font-mono text-sm font-semibold text-sky-300">
-                {pipelineResult.file_upload_count}
-              </span>
-            </div>
-
-            <div className="rounded-lg border border-hl-border/80 bg-hl-recessed px-2.5 py-2">
-              <div className="flex items-center justify-between gap-1">
-                <span className="flex items-center gap-1 text-[10px] font-medium text-hl-secondary uppercase">
-                  <Cpu className="h-3 w-3" aria-hidden="true" />
-                  Backend
-                </span>
-                <span
-                  className={`rounded px-1 py-0.5 font-mono text-[9px] font-medium ${
-                    isBackendWithinBudget
-                      ? 'bg-hl-success/15 text-hl-success'
-                      : 'bg-amber-500/15 text-amber-300'
-                  }`}
-                >
-                  ~{pipelineResult.backend_estimated_tokens} tok
-                </span>
-              </div>
-              <span className="mt-0.5 block font-mono text-sm font-semibold text-white">
-                {pipelineResult.unresolved_count}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {pipelineResult && (
-          <div className="mt-2.5 space-y-2">
-            <div className="flex items-center justify-between px-0.5 font-mono text-[10px] text-hl-muted">
-              <span>{pipelineResult.portal_domain}</span>
-              <span className="flex items-center gap-1.5">
-                {backendTokens !== null && (
-                  <span
-                    className={`rounded px-1 py-0.5 ${
-                      isBackendWithinBudget
-                        ? 'bg-hl-success/15 text-hl-success'
-                        : 'bg-amber-500/15 text-amber-300'
-                    }`}
-                  >
-                    ~{backendTokens} tok
-                  </span>
-                )}
-                <span>
-                  H:{pipelineResult.skipped_hidden_count} S:
-                  {pipelineResult.skipped_sensitive_count}
-                </span>
-              </span>
-            </div>
-
-            {pipelineResult.evaluated_fields.length === 0 ? (
-              <p className="rounded-lg border border-hl-border/70 bg-hl-recessed p-3 text-center text-xs text-hl-muted">
-                No visible form fields detected on this page.
-              </p>
-            ) : (
-              <div className="max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
-                {pipelineResult.evaluated_fields.map((item) => {
-                  const badge = getDecisionBadge(item.decision);
-                  return (
-                    <article
-                      key={item.field.field_uid}
-                      className="rounded-lg border border-hl-border/80 bg-hl-recessed p-2"
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-mono text-[10px] text-hl-muted">
-                          {item.field.field_uid} · {item.field.field_type}
-                        </span>
-                        <span
-                          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-medium ${badge.className}`}
-                        >
-                          {badge.label}
-                        </span>
-                      </div>
-
-                      <p
-                        title={item.field.label_text}
-                        className="mt-1 line-clamp-2 text-xs leading-snug text-white/95"
-                      >
-                        {item.field.label_text}
-                      </p>
-
-                      {item.decision === 'TIER_1_MATCH' &&
-                        item.proposed_value && (
-                          <p
-                            title={item.proposed_value}
-                            className="mt-1 truncate font-mono text-[11px] text-hl-success"
-                          >
-                            -&gt; {item.proposed_value}
-                          </p>
-                        )}
-
-                      {item.decision === 'GUARDRAIL_BLOCK' && item.reason && (
-                        <p className="mt-1 truncate text-[10px] text-amber-300/90">
-                          {item.reason}
-                        </p>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-    </main>
+      </footer>
+    </div>
   );
 }

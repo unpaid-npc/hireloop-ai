@@ -297,4 +297,40 @@ runCheck('src/extension/ hygiene: zero .ts/.tsx, zero innerHTML, zero legacy bra
   );
 });
 
-console.log('\nAll 5 contract & hygiene verification suites passed!');
+// 6. Popup Normal/Advanced Mode, Reduced Motion & Isolation Check
+runCheck('Popup implements Normal/Advanced mode toggle, prefers-reduced-motion, and zero apiClient imports in entrypoints/popup/', () => {
+  const popupDir = path.join(EXTENSION_ROOT, 'entrypoints', 'popup');
+  const popupFiles = walkFiles(popupDir);
+  const popupJsx = popupFiles
+    .filter((f) => f.endsWith('.jsx') || f.endsWith('.js'))
+    .map((f) => ({
+      rel: path.relative(EXTENSION_ROOT, f).replace(/\\/g, '/'),
+      content: fs.readFileSync(f, 'utf8'),
+    }));
+  const popupCss = popupFiles
+    .filter((f) => f.endsWith('.css'))
+    .map((f) => fs.readFileSync(f, 'utf8'))
+    .join('\n');
+
+  const combinedJsx = popupJsx.map((item) => item.content).join('\n');
+  assert.match(combinedJsx, /popupMode/, 'Popup must persist/track popupMode state');
+  assert.match(combinedJsx, /role="tablist"/, 'Popup must render accessible Normal/Advanced segmented toggle');
+  assert.match(combinedJsx, /HIRELOOP_FETCH_SYNCED_DOCUMENTS/, 'Popup must request synced documents via background.js');
+  assert.match(combinedJsx, /HIRELOOP_OPEN_DOCUMENT_VAULT/, 'Popup must open landing-page vault via background.js');
+
+  for (const item of popupJsx) {
+    assert.equal(
+      /apiClient/.test(item.content),
+      false,
+      `Popup file ${item.rel} must never import or reference apiClient directly`,
+    );
+  }
+
+  assert.match(
+    popupCss,
+    /@media\s*\(prefers-reduced-motion:\s*reduce\)/,
+    'Popup CSS must include @media (prefers-reduced-motion: reduce)',
+  );
+});
+
+console.log('\nAll 6 contract, popup & hygiene verification suites passed!');

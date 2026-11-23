@@ -4,9 +4,13 @@ import {
   callSyncProfile,
   callUploadResume,
   checkBackendHealth,
+  DEFAULT_LANDING_PAGE_URL,
+  fetchApprovedFacts,
+  fetchSyncedDocuments,
   getApiConfig,
   saveApiConfig,
   STORAGE_KEY_QUEUED_EDITS,
+  validateLandingPageUrl,
 } from '@/utils/apiClient';
 import {
   DEFAULT_SYNTHETIC_PROFILE,
@@ -21,6 +25,39 @@ import {
   saveDocument,
 } from '@/utils/documentStore';
 
+const STORAGE_KEY_POPUP_MODE = 'popupMode';
+const FRIENDLY_OFFLINE_DOCS_MESSAGE =
+  'Backend offline — start local FastAPI or enable Contract Mock v1.1 in Advanced Config.';
+
+function formatSyncedDocumentsError(error) {
+  const rawMessage =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : '';
+  const isNetworkError =
+    error instanceof TypeError ||
+    !rawMessage.trim() ||
+    /failed to fetch|networkerror|load failed|timed out|abort|econnrefused|err_connection/i.test(
+      rawMessage,
+    );
+
+  return isNetworkError ? FRIENDLY_OFFLINE_DOCS_MESSAGE : rawMessage.trim();
+}
+
+async function ensureDefaultPopupSettings() {
+  try {
+    const stored = await browser.storage.local.get(STORAGE_KEY_POPUP_MODE);
+    const mode = stored[STORAGE_KEY_POPUP_MODE];
+    if (mode !== 'normal' && mode !== 'advanced') {
+      await browser.storage.local.set({ [STORAGE_KEY_POPUP_MODE]: 'normal' });
+    }
+  } catch (error) {
+    console.warn('[HireLoop] Failed to ensure default popup settings:', error);
+  }
+}
+
 function isMessageWithType(message, type) {
   return (
     typeof message === 'object' &&
@@ -31,14 +68,33 @@ function isMessageWithType(message, type) {
 }
 
 function asString(value, fallback = '') {
-  return typeof value === 'string' ? value.trim() : fallback;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed.length > 0) {
+      return trimmed;
+    }
+  }
+  return fallback;
 }
 
 function normalizeBackendProfile(rawProfile, existing = null) {
-  const fullName = asString(
-    rawProfile.full_name,
-    existing?.full_name ?? DEFAULT_SYNTHETIC_PROFILE.full_name,
-  );
+  const explicitFirst = asString(rawProfile.first_name);
+  const explicitLast = asString(rawProfile.last_name);
+  const combinedFromParts = [explicitFirst, explicitLast]
+    .filter(Boolean)
+    .join(' ');
+  const existingCombined = [existing?.first_name, existing?.last_name]
+    .filter((p) => typeof p === 'string' && p.trim().length > 0)
+    .map((p) => p.trim())
+    .join(' ');
+
+  const fullName =
+    asString(rawProfile.full_name) ||
+    asString(rawProfile.name) ||
+    combinedFromParts ||
+    asString(existing?.full_name) ||
+    existingCombined ||
+    DEFAULT_SYNTHETIC_PROFILE.full_name;
   const nameParts = fullName.split(/\s+/).filter(Boolean);
   const derivedFirst = nameParts[0] ?? '';
   const derivedLast =
@@ -137,12 +193,18 @@ async function persistSyncedProfile(rawProfile, rawExperiences) {
     return { profile: null, workExperiencesCount: 0 };
   }
 
-  const stored = await browser.storage.local.get(STORAGE_KEY_PROFILE);
+  const stored = await browser.storage.local.get([
+    STORAGE_KEY_PROFILE,
+    STORAGE_KEY_WORK_EXPERIENCES,
+  ]);
   const existing =
     typeof stored[STORAGE_KEY_PROFILE] === 'object' &&
     stored[STORAGE_KEY_PROFILE] !== null
       ? stored[STORAGE_KEY_PROFILE]
       : null;
+  const existingWork = Array.isArray(stored[STORAGE_KEY_WORK_EXPERIENCES])
+    ? stored[STORAGE_KEY_WORK_EXPERIENCES]
+    : [];
 
   const normalizedProfile = normalizeBackendProfile(rawProfile, existing);
   const updates = {
@@ -153,7 +215,7 @@ async function persistSyncedProfile(rawProfile, rawExperiences) {
     ? rawProfile.work_experiences
     : undefined;
   const sourceExperiences = rawExperiences ?? nestedExperiences;
-  let workExperiencesCount = 0;
+  let workExperiencesCount = existingWork.length;
 
   if (Array.isArray(sourceExperiences)) {
     const normalizedExp = normalizeWorkExperiences(sourceExperiences);
@@ -222,6 +284,7 @@ async function enqueueOfflineEdits(portalDomain, newEdits) {
 
 export default defineBackground(() => {
   console.log('[HireLoop] Background service worker ready');
+  ensureDefaultPopupSettings();
 
   browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     // --- IndexedDB Document Handlers (Module E5) ---
@@ -335,8 +398,92 @@ export default defineBackground(() => {
 
     if (isMessageWithType(message, 'HIRELOOP_CHECK_HEALTH')) {
       (async () => {
-        const health = await checkBackendHealth();
-        sendResponse({ ok: true, health });
+        const config = await getApiConfig();
+        const health = await checkBackendHealth(config);
+        sendResponse({ ok: true, health, config });
+      })();
+      return true;
+    }
+
+    // --- v1.1 Synced Document Vault & Landing Page Helpers (Module 2) ---
+    if (isMessageWithType(message, 'HIRELOOP_FETCH_SYNCED_DOCUMENTS')) {
+      (async () => {
+        const config = await getApiConfig();
+        try {
+          const docsRes = await fetchSyncedDocuments(config);
+          if (!docsRes.supported) {
+            sendResponse({
+              ok: true,
+              supported: false,
+              apiMode: config.apiMode,
+              linked: false,
+              documents: [],
+              factsCount: 0,
+              error:
+                'Document vault requires backend v1.1 (enable Contract Mock v1.1 in Advanced Config to preview).',
+            });
+            return;
+          }
+
+          let factsCount = docsRes.documents.reduce(
+            (sum, doc) => sum + (doc.approved_facts_count || 0),
+            0,
+          );
+          try {
+            const factsRes = await fetchApprovedFacts(config);
+            if (factsRes.ok && factsRes.supported) {
+              factsCount = factsRes.facts.length;
+            }
+          } catch {
+            // Keep document-derived approved_facts_count fallback
+          }
+
+          sendResponse({
+            ok: true,
+            supported: true,
+            apiMode: config.apiMode,
+            linked: true,
+            documents: docsRes.documents,
+            factsCount,
+            error: null,
+          });
+        } catch (error) {
+          sendResponse({
+            ok: false,
+            supported: false,
+            apiMode: config.apiMode,
+            linked: false,
+            documents: [],
+            factsCount: 0,
+            error: formatSyncedDocumentsError(error),
+          });
+        }
+      })();
+      return true;
+    }
+
+    if (isMessageWithType(message, 'HIRELOOP_OPEN_DOCUMENT_VAULT')) {
+      (async () => {
+        try {
+          const config = await getApiConfig();
+          const rawUrl =
+            typeof message.landingPageUrl === 'string' &&
+            message.landingPageUrl.trim().length > 0
+              ? message.landingPageUrl
+              : config.landingPageUrl || DEFAULT_LANDING_PAGE_URL;
+          const validatedUrl = validateLandingPageUrl(rawUrl);
+          const targetUrl = `${validatedUrl}/#documents`;
+          await browser.tabs.create({ url: targetUrl });
+          sendResponse({ ok: true, url: targetUrl });
+        } catch (error) {
+          sendResponse({
+            ok: false,
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Failed to open Document Vault tab',
+          });
+        }
       })();
       return true;
     }

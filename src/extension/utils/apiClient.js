@@ -9,6 +9,7 @@ import { base64ToUint8Array, validatePdfBytes } from './documentStore';
 
 export const STORAGE_KEY_API_CONFIG = 'hireloop_api_config';
 export const STORAGE_KEY_QUEUED_EDITS = 'hireloop_queued_edits';
+export const DEFAULT_LANDING_PAGE_URL = 'http://127.0.0.1:5173';
 
 const DEFAULT_AUTH_TOKEN = 'dev-token-cand_01_aarav';
 const DEFAULT_API_MODE = 'live';
@@ -31,19 +32,20 @@ function normalizeApiMode(rawMode) {
  * Strictly allows only http://127.0.0.1*, http://localhost*, or https://*
  * to prevent javascript:, file:, or insecure remote URL injection.
  * @param {string} rawUrl
+ * @param {string} [label]
  * @returns {string}
  */
-export function validateApiBaseUrl(rawUrl) {
-  const trimmed = rawUrl.trim();
+export function validateApiBaseUrl(rawUrl, label = 'API Base URL') {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
   if (!trimmed) {
-    throw new Error('API Base URL cannot be empty.');
+    throw new Error(`${label} cannot be empty.`);
   }
 
   let parsed;
   try {
     parsed = new URL(trimmed);
   } catch {
-    throw new Error('Invalid API Base URL format.');
+    throw new Error(`Invalid ${label} format.`);
   }
 
   const isHttps = parsed.protocol === 'https:';
@@ -53,12 +55,16 @@ export function validateApiBaseUrl(rawUrl) {
 
   if (!isHttps && !isLocalHttp) {
     throw new Error(
-      'API Base URL must use https:// or http://127.0.0.1 / http://localhost.',
+      `${label} must use https:// or http://127.0.0.1 / http://localhost.`,
     );
   }
 
   const normalizedPath = parsed.pathname.replace(/\/+$/, '');
   return `${parsed.origin}${normalizedPath}`.replace(/\/+$/, '');
+}
+
+export function validateLandingPageUrl(rawUrl) {
+  return validateApiBaseUrl(rawUrl, 'Landing Page URL');
 }
 
 export async function getApiConfig() {
@@ -71,6 +77,7 @@ export async function getApiConfig() {
       base_url: defaultBaseUrl,
       auth_token: DEFAULT_AUTH_TOKEN,
       apiMode: DEFAULT_API_MODE,
+      landingPageUrl: DEFAULT_LANDING_PAGE_URL,
     };
   }
 
@@ -90,25 +97,48 @@ export async function getApiConfig() {
 
   const apiMode = normalizeApiMode(raw.apiMode ?? raw.api_mode);
 
+  let landingPageUrl = DEFAULT_LANDING_PAGE_URL;
+  const rawLanding = raw.landingPageUrl ?? raw.landing_page_url;
+  if (typeof rawLanding === 'string' && rawLanding.trim().length > 0) {
+    try {
+      landingPageUrl = validateLandingPageUrl(rawLanding);
+    } catch {
+      landingPageUrl = DEFAULT_LANDING_PAGE_URL;
+    }
+  }
+
   return {
     base_url: baseUrl,
     auth_token: authToken,
     apiMode,
+    landingPageUrl,
   };
 }
 
 export async function saveApiConfig(input) {
-  const validatedBaseUrl = validateApiBaseUrl(input.base_url);
+  const existing = await getApiConfig();
+  const validatedBaseUrl = validateApiBaseUrl(
+    input?.base_url ?? existing.base_url,
+  );
   const authToken =
-    typeof input.auth_token === 'string' && input.auth_token.trim().length > 0
+    typeof input?.auth_token === 'string' && input.auth_token.trim().length > 0
       ? input.auth_token.trim()
-      : DEFAULT_AUTH_TOKEN;
-  const apiMode = normalizeApiMode(input.apiMode ?? input.api_mode);
+      : existing.auth_token || DEFAULT_AUTH_TOKEN;
+  const apiMode = normalizeApiMode(
+    input?.apiMode ?? input?.api_mode ?? existing.apiMode,
+  );
+  const validatedLandingUrl = validateLandingPageUrl(
+    input?.landingPageUrl ??
+      input?.landing_page_url ??
+      existing.landingPageUrl ??
+      DEFAULT_LANDING_PAGE_URL,
+  );
 
   const config = {
     base_url: validatedBaseUrl,
     auth_token: authToken,
     apiMode,
+    landingPageUrl: validatedLandingUrl,
   };
 
   await browser.storage.local.set({ [STORAGE_KEY_API_CONFIG]: config });
@@ -121,6 +151,12 @@ async function resolveConfig(overrideConfig) {
     typeof overrideConfig === 'object' &&
     typeof overrideConfig.base_url === 'string'
   ) {
+    const rawLanding =
+      overrideConfig.landingPageUrl ?? overrideConfig.landing_page_url;
+    let landingPageUrl = DEFAULT_LANDING_PAGE_URL;
+    if (typeof rawLanding === 'string' && rawLanding.trim().length > 0) {
+      landingPageUrl = validateLandingPageUrl(rawLanding);
+    }
     return {
       base_url: validateApiBaseUrl(overrideConfig.base_url),
       auth_token:
@@ -131,6 +167,7 @@ async function resolveConfig(overrideConfig) {
       apiMode: normalizeApiMode(
         overrideConfig.apiMode ?? overrideConfig.api_mode,
       ),
+      landingPageUrl,
     };
   }
   return getApiConfig();
