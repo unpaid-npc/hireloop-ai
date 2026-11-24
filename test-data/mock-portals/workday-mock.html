@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Senior Backend Engineer — CloudScale (Mock Workday Portal)</title>
+    <style>
+      :root {
+        --bg: #f3f5f8;
+        --surface: #ffffff;
+        --border: #d5dce4;
+        --border-focus: #0875e1;
+        --brand: #005cb9;
+        --brand-dark: #00448a;
+        --text: #1c2430;
+        --muted: #5a6778;
+        --danger: #c92a2a;
+        --success-bg: #e7f6ee;
+        --success-text: #0b5d38;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto,
+          Helvetica, Arial, sans-serif;
+        background-color: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+
+      .wd-topbar {
+        background-color: var(--brand);
+        color: #ffffff;
+        padding: 12px 20px;
+      }
+
+      .wd-topbar-inner,
+      .wd-container {
+        max-width: 780px;
+        margin: 0 auto;
+      }
+
+      .wd-brand-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        background: rgba(255, 255, 255, 0.16);
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+
+      .wd-header {
+        background-color: var(--surface);
+        border-bottom: 1px solid var(--border);
+        padding: 24px 20px;
+      }
+
+      .wd-header h1 {
+        margin: 0 0 6px;
+        font-size: 24px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+
+      .wd-subtitle {
+        margin: 0;
+        font-size: 14px;
+        color: var(--muted);
+      }
+
+      .wd-container {
+        padding: 24px 20px 72px;
+      }
+
+      form {
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+      }
+
+      .event-monitor {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        background-color: #0d1117;
+        border: 1px solid #30363d;
+        color: #c9d1d9;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+      }
+
+      .wd-card {
+        background-color: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 22px;
+      }
+
+      .wd-card h2 {
+        margin: 0 0 16px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #e7ecf2;
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .field-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+
+      .field:last-child {
+        margin-bottom: 0;
+      }
+
+      .field-grid .field {
+        margin-bottom: 0;
+      }
+
+      .field-full {
+        grid-column: 1 / -1;
+      }
+
+      label {
+        font-size: 13.5px;
+        font-weight: 500;
+        color: var(--text);
+      }
+
+      .req {
+        color: var(--danger);
+        margin-left: 2px;
+      }
+
+      input[type='text'],
+      input[type='email'],
+      input[type='tel'],
+      textarea {
+        width: 100%;
+        padding: 9px 12px;
+        font-family: inherit;
+        font-size: 14px;
+        color: var(--text);
+        background-color: #ffffff;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      input:focus,
+      textarea:focus {
+        outline: none;
+        border-color: var(--border-focus);
+        box-shadow: 0 0 0 3px rgba(8, 117, 225, 0.16);
+      }
+
+      input[type='file'] {
+        padding: 10px;
+        font-size: 13px;
+        border: 1px dashed var(--border);
+        border-radius: 6px;
+        background-color: #f9fbfd;
+      }
+
+      .file-status {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .file-status.attached {
+        color: var(--success-text);
+        font-weight: 600;
+      }
+
+      .repeater-list {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .repeater-block {
+        border: 1px solid #dde4ec;
+        border-radius: 8px;
+        background-color: #fafcfe;
+        padding: 16px;
+      }
+
+      .repeater-block-title {
+        font-size: 12.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--brand);
+        margin: 0 0 12px;
+      }
+
+      .add-btn {
+        margin-top: 14px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 9px 14px;
+        border: 1px solid var(--brand);
+        border-radius: 6px;
+        background-color: #eef5fc;
+        color: var(--brand);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .add-btn:hover {
+        background-color: #ddebfa;
+      }
+
+      .combobox-wrapper {
+        position: relative;
+      }
+
+      .combobox-listbox {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        z-index: 20;
+        background: #ffffff;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+        padding: 4px;
+        display: none;
+      }
+
+      .combobox-listbox.open {
+        display: block;
+      }
+
+      .combobox-option {
+        padding: 8px 10px;
+        border-radius: 6px;
+        font-size: 13.5px;
+        cursor: pointer;
+      }
+
+      .combobox-option:hover {
+        background-color: #eef5fc;
+        color: var(--brand-dark);
+      }
+
+      .submit-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .submit-btn {
+        background-color: var(--brand);
+        color: #ffffff;
+        border: none;
+        border-radius: 6px;
+        padding: 11px 22px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .submit-btn:hover {
+        background-color: var(--brand-dark);
+      }
+
+      .status-banner {
+        display: none;
+        padding: 12px 16px;
+        border-radius: 8px;
+        background-color: var(--success-bg);
+        border: 1px solid #b2dfcb;
+        color: var(--success-text);
+        font-size: 14px;
+      }
+
+      @media (max-width: 600px) {
+        .field-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wd-topbar">
+      <div class="wd-topbar-inner">
+        <span class="wd-brand-pill">CloudScale Careers · Mock Workday Portal</span>
+      </div>
+    </div>
+
+    <header class="wd-header">
+      <div class="wd-topbar-inner">
+        <h1>Senior Backend Engineer — CloudScale (Mock Workday Portal)</h1>
+        <p class="wd-subtitle">
+          Bengaluru, India · Full-time · Requisition #REQ-2026-4173 · Offline HireLoop AI Module E5 Fixture
+        </p>
+      </div>
+    </header>
+
+    <main class="wd-container">
+      <form id="workday-application-form" novalidate>
+        <div
+          id="framework-event-monitor"
+          class="event-monitor"
+          role="status"
+          aria-live="polite"
+        >
+          Framework Event Monitor: 0 input events · 0 change events
+        </div>
+
+        <!-- Section 1: Personal Information -->
+        <section class="wd-card" aria-labelledby="wd-sec-personal">
+          <h2 id="wd-sec-personal">Personal Information</h2>
+          <div class="field-grid">
+            <div class="field">
+              <label for="wd_first_name">
+                First Name<span class="req" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="wd_first_name"
+                name="first_name"
+                data-automation-id="legalNameSection_firstName"
+                type="text"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="wd_last_name">
+                Last Name<span class="req" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="wd_last_name"
+                name="last_name"
+                data-automation-id="legalNameSection_lastName"
+                type="text"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="wd_email">
+                Email<span class="req" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="wd_email"
+                name="email"
+                data-automation-id="email"
+                type="email"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="wd_phone">
+                Phone<span class="req" aria-hidden="true">*</span>
+              </label>
+              <input
+                id="wd_phone"
+                name="phone"
+                data-automation-id="phone-number"
+                type="tel"
+                required
+              />
+            </div>
+
+            <div class="field field-full">
+              <label for="wd_city">City</label>
+              <input
+                id="wd_city"
+                name="city"
+                data-automation-id="addressSection_city"
+                type="text"
+                placeholder="e.g., Bengaluru"
+              />
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 2: Dynamic Work Experience Repeater -->
+        <section class="wd-card" aria-labelledby="wd-sec-work">
+          <h2 id="wd-sec-work">Work Experience</h2>
+
+          <div
+            id="work-experience-repeater"
+            class="repeater-list"
+            data-repeater-group="work_experience"
+          >
+            <div class="repeater-block" data-repeater-item="1">
+              <p class="repeater-block-title">Work Experience 1</p>
+              <div class="field-grid">
+                <div class="field">
+                  <label for="work_company_1">Company Name</label>
+                  <input
+                    id="work_company_1"
+                    name="work_experience[0].company_name"
+                    data-automation-id="company"
+                    type="text"
+                  />
+                </div>
+
+                <div class="field">
+                  <label for="work_title_1">Job Title</label>
+                  <input
+                    id="work_title_1"
+                    name="work_experience[0].job_title"
+                    data-automation-id="jobTitle"
+                    type="text"
+                  />
+                </div>
+
+                <div class="field">
+                  <label for="work_location_1">Location</label>
+                  <input
+                    id="work_location_1"
+                    name="work_experience[0].location"
+                    data-automation-id="location"
+                    type="text"
+                  />
+                </div>
+
+                <div class="field">
+                  <label for="work_start_1">Start Date</label>
+                  <input
+                    id="work_start_1"
+                    name="work_experience[0].start_date"
+                    data-automation-id="startDate"
+                    type="text"
+                    placeholder="MM/YYYY"
+                  />
+                </div>
+
+                <div class="field field-full">
+                  <label for="work_end_1">End Date</label>
+                  <input
+                    id="work_end_1"
+                    name="work_experience[0].end_date"
+                    data-automation-id="endDate"
+                    type="text"
+                    placeholder="MM/YYYY or Present"
+                  />
+                </div>
+
+                <div class="field field-full">
+                  <label for="work_summary_1">Role Summary</label>
+                  <textarea
+                    id="work_summary_1"
+                    name="work_experience[0].summary_text"
+                    data-automation-id="description"
+                    rows="3"
+                  ></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button
+            id="add-work-experience-btn"
+            type="button"
+            class="add-btn"
+            data-automation-id="Add Another Work Experience"
+          >
+            + Add Another Work Experience
+          </button>
+        </section>
+
+        <!-- Section 3: Async Combobox -->
+        <section class="wd-card" aria-labelledby="wd-sec-skills">
+          <h2 id="wd-sec-skills">Technical Skills</h2>
+          <div class="field combobox-wrapper">
+            <label for="primary_backend_stack">Primary Backend Stack</label>
+            <input
+              id="primary_backend_stack"
+              name="primary_backend_stack"
+              data-automation-id="primary-backend-stack"
+              type="text"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="backend-stack-listbox"
+              placeholder="Type to search (e.g., Python)..."
+              autocomplete="off"
+            />
+            <div
+              id="backend-stack-listbox"
+              class="combobox-listbox"
+              role="listbox"
+              aria-label="Primary Backend Stack Options"
+            ></div>
+          </div>
+        </section>
+
+        <!-- Section 4: Documents -->
+        <section class="wd-card" aria-labelledby="wd-sec-docs">
+          <h2 id="wd-sec-docs">Documents</h2>
+
+          <div class="field">
+            <label for="wd_resume">
+              Resume<span class="req" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="wd_resume"
+              name="resume"
+              data-automation-id="file-upload-resume"
+              type="file"
+              accept=".pdf"
+              required
+            />
+            <span id="wd_resume_status" class="file-status">
+              No file selected
+            </span>
+          </div>
+
+          <div class="field">
+            <label for="wd_cover_letter">Cover Letter</label>
+            <input
+              id="wd_cover_letter"
+              name="cover_letter"
+              data-automation-id="file-upload-cover-letter"
+              type="file"
+              accept=".pdf"
+            />
+            <span id="wd_cover_letter_status" class="file-status">
+              No file selected
+            </span>
+          </div>
+        </section>
+
+        <div id="wd-submit-status" class="status-banner" role="status">
+          Mock Workday application validated locally — no data was transmitted.
+        </div>
+
+        <div class="submit-row">
+          <span class="wd-subtitle">
+            Local mock Workday fixture for HireLoop AI Module E5
+          </span>
+          <button type="submit" class="submit-btn">Submit Application</button>
+        </div>
+      </form>
+    </main>
+
+    <script>
+      (function () {
+        var form = document.getElementById('workday-application-form');
+        var monitor = document.getElementById('framework-event-monitor');
+        var inputEvents = 0;
+        var changeEvents = 0;
+
+        function updateMonitor() {
+          if (monitor) {
+            monitor.textContent =
+              'Framework Event Monitor: ' +
+              inputEvents +
+              ' input events · ' +
+              changeEvents +
+              ' change events';
+          }
+        }
+
+        form?.addEventListener('input', function () {
+          inputEvents += 1;
+          updateMonitor();
+        });
+
+        form?.addEventListener('change', function () {
+          changeEvents += 1;
+          updateMonitor();
+        });
+
+        // Dynamic Work Experience repeater block generator
+        var repeaterList = document.getElementById('work-experience-repeater');
+        var addBtn = document.getElementById('add-work-experience-btn');
+        var blockCounter = 1;
+
+        function createField(id, name, autoId, labelText, tag, extra) {
+          var wrap = document.createElement('div');
+          wrap.className = extra && extra.full ? 'field field-full' : 'field';
+
+          var label = document.createElement('label');
+          label.setAttribute('for', id);
+          label.textContent = labelText;
+
+          var ctrl = document.createElement(tag);
+          ctrl.id = id;
+          ctrl.setAttribute('name', name);
+          ctrl.setAttribute('data-automation-id', autoId);
+          if (tag === 'input') {
+            ctrl.setAttribute('type', 'text');
+          }
+          if (extra && extra.placeholder) {
+            ctrl.setAttribute('placeholder', extra.placeholder);
+          }
+          if (extra && extra.rows) {
+            ctrl.setAttribute('rows', String(extra.rows));
+          }
+
+          wrap.appendChild(label);
+          wrap.appendChild(ctrl);
+          return wrap;
+        }
+
+        addBtn?.addEventListener('click', function () {
+          if (!repeaterList) return;
+          blockCounter += 1;
+          var idx = blockCounter - 1;
+
+          var block = document.createElement('div');
+          block.className = 'repeater-block';
+          block.setAttribute('data-repeater-item', String(blockCounter));
+
+          var title = document.createElement('p');
+          title.className = 'repeater-block-title';
+          title.textContent = 'Work Experience ' + blockCounter;
+
+          var grid = document.createElement('div');
+          grid.className = 'field-grid';
+
+          grid.appendChild(
+            createField(
+              'work_company_' + blockCounter,
+              'work_experience[' + idx + '].company_name',
+              'company',
+              'Company Name',
+              'input',
+            ),
+          );
+          grid.appendChild(
+            createField(
+              'work_title_' + blockCounter,
+              'work_experience[' + idx + '].job_title',
+              'jobTitle',
+              'Job Title',
+              'input',
+            ),
+          );
+          grid.appendChild(
+            createField(
+              'work_location_' + blockCounter,
+              'work_experience[' + idx + '].location',
+              'location',
+              'Location',
+              'input',
+            ),
+          );
+          grid.appendChild(
+            createField(
+              'work_start_' + blockCounter,
+              'work_experience[' + idx + '].start_date',
+              'startDate',
+              'Start Date',
+              'input',
+              { placeholder: 'MM/YYYY' },
+            ),
+          );
+          grid.appendChild(
+            createField(
+              'work_end_' + blockCounter,
+              'work_experience[' + idx + '].end_date',
+              'endDate',
+              'End Date',
+              'input',
+              { full: true, placeholder: 'MM/YYYY or Present' },
+            ),
+          );
+          grid.appendChild(
+            createField(
+              'work_summary_' + blockCounter,
+              'work_experience[' + idx + '].summary_text',
+              'description',
+              'Role Summary',
+              'textarea',
+              { full: true, rows: 3 },
+            ),
+          );
+
+          block.appendChild(title);
+          block.appendChild(grid);
+          repeaterList.appendChild(block);
+        });
+
+        // Async Combobox (120ms delayed listbox render)
+        var STACK_OPTIONS = [
+          'Python & FastAPI',
+          'Node.js & Express',
+          'Java & Spring Boot',
+          'Go & gRPC',
+        ];
+        var combobox = document.getElementById('primary_backend_stack');
+        var listbox = document.getElementById('backend-stack-listbox');
+        var asyncTimer = null;
+
+        function closeListbox() {
+          if (!listbox || !combobox) return;
+          listbox.classList.remove('open');
+          combobox.setAttribute('aria-expanded', 'false');
+        }
+
+        function renderListboxOptions(query) {
+          if (!listbox || !combobox) return;
+          while (listbox.firstChild) {
+            listbox.removeChild(listbox.firstChild);
+          }
+
+          var q = query.trim().toLowerCase();
+          var matches = STACK_OPTIONS.filter(function (opt) {
+            return q.length === 0 || opt.toLowerCase().indexOf(q) !== -1;
+          });
+
+          if (matches.length === 0) {
+            closeListbox();
+            return;
+          }
+
+          matches.forEach(function (optText) {
+            var opt = document.createElement('div');
+            opt.className = 'combobox-option';
+            opt.setAttribute('role', 'option');
+            opt.textContent = optText;
+            opt.addEventListener('click', function () {
+              combobox.value = optText;
+              closeListbox();
+              combobox.dispatchEvent(
+                new Event('input', { bubbles: true, cancelable: true }),
+              );
+              combobox.dispatchEvent(
+                new Event('change', { bubbles: true, cancelable: true }),
+              );
+            });
+            listbox.appendChild(opt);
+          });
+
+          listbox.classList.add('open');
+          combobox.setAttribute('aria-expanded', 'true');
+        }
+
+        combobox?.addEventListener('input', function () {
+          if (asyncTimer !== null) {
+            window.clearTimeout(asyncTimer);
+          }
+          var val = combobox.value || '';
+          if (STACK_OPTIONS.indexOf(val) !== -1) {
+            closeListbox();
+            return;
+          }
+          asyncTimer = window.setTimeout(function () {
+            renderListboxOptions(val);
+          }, 120);
+        });
+
+        document.addEventListener('click', function (event) {
+          if (
+            combobox &&
+            listbox &&
+            !combobox.contains(event.target) &&
+            !listbox.contains(event.target)
+          ) {
+            closeListbox();
+          }
+        });
+
+        // Live filename display when file inputs fire change
+        function bindFileStatus(inputId, statusId) {
+          var input = document.getElementById(inputId);
+          var status = document.getElementById(statusId);
+          input?.addEventListener('change', function () {
+            if (!status) return;
+            var file = input.files && input.files[0];
+            if (file) {
+              status.textContent =
+                'Attached: ' + file.name + ' (' + file.size + ' bytes)';
+              status.classList.add('attached');
+            } else {
+              status.textContent = 'No file selected';
+              status.classList.remove('attached');
+            }
+          });
+        }
+
+        bindFileStatus('wd_resume', 'wd_resume_status');
+        bindFileStatus('wd_cover_letter', 'wd_cover_letter_status');
+
+        form?.addEventListener('submit', function (event) {
+          event.preventDefault();
+          var banner = document.getElementById('wd-submit-status');
+          if (banner) {
+            banner.style.display = 'block';
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

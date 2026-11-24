@@ -25,3 +25,8 @@ Thumbs.db
 # Local machine IDE & agent files
 .vscode/settings.json
 .antigravity/
+
+*.db
+*.sqlite3
+.pytest_cache/
+.ruff_cache/

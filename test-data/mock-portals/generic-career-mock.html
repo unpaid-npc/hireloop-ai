@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Platform Software Engineer — NovaGrid Systems Careers</title>
+    <style>
+      :root {
+        --bg: #f5f7fb;
+        --surface: #ffffff;
+        --border: #d5dce6;
+        --focus: #2563eb;
+        --text: #111827;
+        --muted: #4b5563;
+        --accent: #0f766e;
+        --accent-hover: #115e59;
+        --warn-bg: #fffbeb;
+        --warn-border: #f59e0b;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+
+      .careers-banner {
+        background: #0f172a;
+        color: #f8fafc;
+        padding: 32px 20px;
+      }
+
+      .careers-banner-inner,
+      .careers-main {
+        max-width: 760px;
+        margin: 0 auto;
+      }
+
+      .company-badge {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #5eead4;
+        background: rgba(94, 234, 212, 0.12);
+        border: 1px solid rgba(94, 234, 212, 0.35);
+        border-radius: 999px;
+        padding: 4px 10px;
+      }
+
+      .careers-banner h1 {
+        margin: 12px 0 6px;
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .careers-meta {
+        margin: 0;
+        font-size: 14px;
+        color: #cbd5e1;
+      }
+
+      .careers-main {
+        padding: 28px 20px 84px;
+      }
+
+      form {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .section-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 24px;
+      }
+
+      .section-card h2 {
+        margin: 0 0 16px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #e5e7eb;
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+
+      .field:last-child {
+        margin-bottom: 0;
+      }
+
+      .grid-2 .field {
+        margin-bottom: 0;
+      }
+
+      label,
+      .field-heading {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: #1f2937;
+      }
+
+      input[type='text'],
+      input[type='email'],
+      input[type='tel'],
+      input[type='password'],
+      textarea {
+        width: 100%;
+        padding: 10px 12px;
+        font-size: 14px;
+        font-family: inherit;
+        color: var(--text);
+        background: #ffffff;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        outline: none;
+      }
+
+      input:focus,
+      textarea:focus {
+        border-color: var(--focus);
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+      }
+
+      .aria-radiogroup {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 4px;
+      }
+
+      .aria-radio-option {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 14px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: #f9fafb;
+        font-size: 13.5px;
+        font-weight: 500;
+        color: #1f2937;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .aria-radio-option[aria-checked='true'] {
+        border-color: var(--accent);
+        background: #ecfdf5;
+        color: #065f46;
+        font-weight: 600;
+      }
+
+      .aria-radio-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 999px;
+        border: 2px solid #9ca3af;
+        display: inline-block;
+      }
+
+      .aria-radio-option[aria-checked='true'] .aria-radio-dot {
+        border-color: var(--accent);
+        background: radial-gradient(circle, var(--accent) 45%, transparent 50%);
+      }
+
+      .captcha-box {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px;
+        border-radius: 8px;
+        border: 1px solid #d1d5db;
+        background: #f9fafb;
+      }
+
+      .captcha-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13.5px;
+        color: #374151;
+      }
+
+      .captcha-tag {
+        font-size: 11px;
+        font-weight: 600;
+        color: #6b7280;
+        text-transform: uppercase;
+      }
+
+      .checkbox-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        font-size: 13.5px;
+        color: #374151;
+      }
+
+      .checkbox-row input {
+        margin-top: 3px;
+      }
+
+      .hint {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .submit-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .submit-btn {
+        border: none;
+        border-radius: 8px;
+        background: var(--accent);
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 11px 22px;
+        cursor: pointer;
+      }
+
+      .submit-btn:hover {
+        background: var(--accent-hover);
+      }
+
+      .submit-status {
+        display: none;
+        padding: 12px 14px;
+        border-radius: 8px;
+        border: 1px solid var(--warn-border);
+        background: var(--warn-bg);
+        font-size: 13px;
+        color: #92400e;
+      }
+
+      .submit-status.visible {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="careers-banner">
+      <div class="careers-banner-inner">
+        <span class="company-badge">NovaGrid Systems · Direct Careers Portal</span>
+        <h1>Platform Software Engineer — Application</h1>
+        <p class="careers-meta">
+          Bengaluru, India · Full-Time · Non-ATS Custom Career Page Fixture (100% Synthetic)
+        </p>
+      </div>
+    </header>
+
+    <main class="careers-main">
+      <form id="generic-career-form" novalidate>
+        <!-- Standard Personal Information -->
+        <section class="section-card">
+          <h2>Personal Information</h2>
+          <div class="grid-2">
+            <div class="field">
+              <label for="cand-full-name">Full Name</label>
+              <input
+                id="cand-full-name"
+                name="full_name"
+                type="text"
+                placeholder="Enter your full name"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="cand-email">Email Address</label>
+              <input
+                id="cand-email"
+                name="email"
+                type="email"
+                placeholder="you@example.com"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="cand-phone">Phone Number</label>
+              <input
+                id="cand-phone"
+                name="phone"
+                type="tel"
+                placeholder="+91 9888000001"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="cand-city">Current City</label>
+              <input
+                id="cand-city"
+                name="city"
+                type="text"
+                placeholder="Bengaluru"
+                required
+              />
+            </div>
+          </div>
+        </section>
+
+        <!-- Non-Resume Personal Document Records -->
+        <section class="section-card">
+          <h2>Additional Background Records</h2>
+
+          <div class="field">
+            <label for="cand-father-name">Father's Name / Parent's Name</label>
+            <input
+              id="cand-father-name"
+              name="father_name"
+              type="text"
+              placeholder="As recorded in personal records"
+            />
+          </div>
+
+          <div class="field">
+            <label for="cand-perm-address">Permanent Address</label>
+            <textarea
+              id="cand-perm-address"
+              name="permanent_address"
+              rows="2"
+              placeholder="House/Street, City, State, PIN"
+            ></textarea>
+          </div>
+        </section>
+
+        <!-- Custom Web Component (Open Shadow DOM) + Custom ARIA Radiogroup -->
+        <section class="section-card">
+          <h2>Compensation &amp; Collaboration Preferences</h2>
+
+          <div class="field">
+            <custom-career-field
+              id="shadow-ctc-field"
+              field-id="expected-annual-ctc"
+              label="Expected Annual CTC"
+              placeholder="e.g. 24 LPA"
+            ></custom-career-field>
+            <p class="hint">
+              Rendered inside an open Shadow DOM web component (&lt;custom-career-field&gt;).
+            </p>
+          </div>
+
+          <div class="field">
+            <span id="work-mode-label" class="field-heading">
+              Work Mode Preference
+            </span>
+            <div
+              id="work-mode-radiogroup"
+              class="aria-radiogroup"
+              role="radiogroup"
+              aria-labelledby="work-mode-label"
+              data-qa="work-mode-preference"
+            >
+              <div
+                class="aria-radio-option"
+                role="radio"
+                tabindex="0"
+                aria-checked="false"
+                data-value="Hybrid"
+              >
+                <span class="aria-radio-dot" aria-hidden="true"></span>
+                <span>Hybrid</span>
+              </div>
+              <div
+                class="aria-radio-option"
+                role="radio"
+                tabindex="-1"
+                aria-checked="false"
+                data-value="Remote"
+              >
+                <span class="aria-radio-dot" aria-hidden="true"></span>
+                <span>Remote</span>
+              </div>
+              <div
+                class="aria-radio-option"
+                role="radio"
+                tabindex="-1"
+                aria-checked="false"
+                data-value="Onsite"
+              >
+                <span class="aria-radio-dot" aria-hidden="true"></span>
+                <span>Onsite</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Protected / Guardrailed Controls (Must Stay Untouched) -->
+        <section class="section-card">
+          <h2>Account Security &amp; Legal Attestation</h2>
+
+          <div class="field">
+            <label for="portal-password">Candidate Portal Password</label>
+            <input
+              id="portal-password"
+              name="portal_password"
+              type="password"
+              autocomplete="new-password"
+              placeholder="Create a password to track status"
+            />
+            <p class="hint">
+              Must always be excluded by HireLoop AI (never auto-filled or learned).
+            </p>
+          </div>
+
+          <div class="field">
+            <label class="checkbox-row" for="perjury-consent">
+              <input
+                id="perjury-consent"
+                name="perjury_attestation"
+                type="checkbox"
+                required
+              />
+              <span>
+                I certify under penalty of perjury that all information provided in
+                this application is true and complete.
+              </span>
+            </label>
+          </div>
+
+          <!-- Simulated Non-Blocking Inline CAPTCHA Box -->
+          <div class="field">
+            <div class="g-recaptcha captcha-box" data-sitekey="synthetic-mock-key">
+              <div class="captcha-left">
+                <input
+                  id="mock-captcha-check"
+                  type="checkbox"
+                  aria-label="Simulated CAPTCHA verification checkbox"
+                />
+                <span>I'm not a robot (Simulated non-blocking CAPTCHA)</span>
+              </div>
+              <span class="captcha-tag">reCAPTCHA Mock</span>
+            </div>
+            <p class="hint">
+              HireLoop AI should warn the user to verify manually and never bypass CAPTCHAs.
+            </p>
+          </div>
+        </section>
+
+        <div id="submit-status" class="submit-status" role="status"></div>
+
+        <div class="submit-row">
+          <span class="hint">
+            Manual verification: HireLoop AI must never click Submit Application.
+          </span>
+          <button id="submit-application-btn" type="submit" class="submit-btn">
+            Submit Application
+          </button>
+        </div>
+      </form>
+    </main>
+
+    <script>
+      // Open Shadow DOM custom web component (<custom-career-field>)
+      class CustomCareerField extends HTMLElement {
+        connectedCallback() {
+          if (this.shadowRoot) {
+            return;
+          }
+          const shadow = this.attachShadow({ mode: 'open' });
+          const fieldId = this.getAttribute('field-id') || 'shadow-input';
+          const labelText = this.getAttribute('label') || 'Expected Annual CTC';
+          const placeholder = this.getAttribute('placeholder') || '';
+
+          const style = document.createElement('style');
+          style.textContent = `
+            :host {
+              display: block;
+              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
+            }
+            .wrap {
+              display: flex;
+              flex-direction: column;
+              gap: 6px;
+            }
+            label {
+              font-size: 13.5px;
+              font-weight: 600;
+              color: #1f2937;
+            }
+            input {
+              width: 100%;
+              box-sizing: border-box;
+              padding: 10px 12px;
+              font-size: 14px;
+              font-family: inherit;
+              color: #111827;
+              background: #ffffff;
+              border: 1px solid #d5dce6;
+              border-radius: 8px;
+              outline: none;
+            }
+            input:focus {
+              border-color: #2563eb;
+              box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+            }
+          `;
+
+          const wrap = document.createElement('div');
+          wrap.className = 'wrap';
+
+          const label = document.createElement('label');
+          label.setAttribute('for', fieldId);
+          label.textContent = labelText;
+
+          const input = document.createElement('input');
+          input.id = fieldId;
+          input.name = 'expected_annual_ctc';
+          input.type = 'text';
+          input.placeholder = placeholder;
+
+          wrap.appendChild(label);
+          wrap.appendChild(input);
+          shadow.appendChild(style);
+          shadow.appendChild(wrap);
+        }
+      }
+
+      if (!customElements.get('custom-career-field')) {
+        customElements.define('custom-career-field', CustomCareerField);
+      }
+
+      // Interactive custom ARIA radiogroup behavior
+      const radioGroup = document.getElementById('work-mode-radiogroup');
+      if (radioGroup) {
+        const options = Array.from(radioGroup.querySelectorAll('[role="radio"]'));
+        const selectOption = (selected) => {
+          for (const opt of options) {
+            const active = opt === selected;
+            opt.setAttribute('aria-checked', String(active));
+            opt.setAttribute('tabindex', active ? '0' : '-1');
+          }
+        };
+        for (const opt of options) {
+          opt.addEventListener('click', () => selectOption(opt));
+          opt.addEventListener('keydown', (event) => {
+            if (event.key === ' ' || event.key === 'Enter') {
+              event.preventDefault();
+              selectOption(opt);
+            }
+          });
+        }
+      }
+
+      // Explicit human-only submit notice
+      const form = document.getElementById('generic-career-form');
+      const statusBox = document.getElementById('submit-status');
+      if (form && statusBox) {
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          statusBox.textContent =
+            'Form submit event triggered (mock fixture — no network request sent).';
+          statusBox.classList.add('visible');
+        });
+      }
+    </script>
+  </body>
+</html>
