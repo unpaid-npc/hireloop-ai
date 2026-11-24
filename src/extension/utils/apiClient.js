@@ -1,9 +1,18 @@
+import {
+  createContractMockResponses,
+  normalizeApprovedFacts,
+  normalizeDocumentList,
+  normalizeHealthResponse,
+  normalizeMappedField,
+} from './contractAdapter';
 import { base64ToUint8Array, validatePdfBytes } from './documentStore';
 
 export const STORAGE_KEY_API_CONFIG = 'hireloop_api_config';
 export const STORAGE_KEY_QUEUED_EDITS = 'hireloop_queued_edits';
+export const DEFAULT_LANDING_PAGE_URL = 'http://127.0.0.1:5173';
 
 const DEFAULT_AUTH_TOKEN = 'dev-token-cand_01_aarav';
+const DEFAULT_API_MODE = 'live';
 const DEFAULT_TIMEOUT_MS = 8000;
 
 function getEnvDefaultBaseUrl() {
@@ -15,23 +24,28 @@ function getEnvDefaultBaseUrl() {
   return raw.replace(/\/+$/, '');
 }
 
+function normalizeApiMode(rawMode) {
+  return rawMode === 'mock' ? 'mock' : DEFAULT_API_MODE;
+}
+
 /**
  * Strictly allows only http://127.0.0.1*, http://localhost*, or https://*
  * to prevent javascript:, file:, or insecure remote URL injection.
  * @param {string} rawUrl
+ * @param {string} [label]
  * @returns {string}
  */
-export function validateApiBaseUrl(rawUrl) {
-  const trimmed = rawUrl.trim();
+export function validateApiBaseUrl(rawUrl, label = 'API Base URL') {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
   if (!trimmed) {
-    throw new Error('API Base URL cannot be empty.');
+    throw new Error(`${label} cannot be empty.`);
   }
 
   let parsed;
   try {
     parsed = new URL(trimmed);
   } catch {
-    throw new Error('Invalid API Base URL format.');
+    throw new Error(`Invalid ${label} format.`);
   }
 
   const isHttps = parsed.protocol === 'https:';
@@ -41,12 +55,16 @@ export function validateApiBaseUrl(rawUrl) {
 
   if (!isHttps && !isLocalHttp) {
     throw new Error(
-      'API Base URL must use https:// or http://127.0.0.1 / http://localhost.',
+      `${label} must use https:// or http://127.0.0.1 / http://localhost.`,
     );
   }
 
   const normalizedPath = parsed.pathname.replace(/\/+$/, '');
   return `${parsed.origin}${normalizedPath}`.replace(/\/+$/, '');
+}
+
+export function validateLandingPageUrl(rawUrl) {
+  return validateApiBaseUrl(rawUrl, 'Landing Page URL');
 }
 
 export async function getApiConfig() {
@@ -58,6 +76,8 @@ export async function getApiConfig() {
     return {
       base_url: defaultBaseUrl,
       auth_token: DEFAULT_AUTH_TOKEN,
+      apiMode: DEFAULT_API_MODE,
+      landingPageUrl: DEFAULT_LANDING_PAGE_URL,
     };
   }
 
@@ -75,23 +95,82 @@ export async function getApiConfig() {
       ? raw.auth_token.trim()
       : DEFAULT_AUTH_TOKEN;
 
+  const apiMode = normalizeApiMode(raw.apiMode ?? raw.api_mode);
+
+  let landingPageUrl = DEFAULT_LANDING_PAGE_URL;
+  const rawLanding = raw.landingPageUrl ?? raw.landing_page_url;
+  if (typeof rawLanding === 'string' && rawLanding.trim().length > 0) {
+    try {
+      landingPageUrl = validateLandingPageUrl(rawLanding);
+    } catch {
+      landingPageUrl = DEFAULT_LANDING_PAGE_URL;
+    }
+  }
+
   return {
     base_url: baseUrl,
     auth_token: authToken,
+    apiMode,
+    landingPageUrl,
   };
 }
 
 export async function saveApiConfig(input) {
-  const validatedBaseUrl = validateApiBaseUrl(input.base_url);
-  const authToken = input.auth_token.trim() || DEFAULT_AUTH_TOKEN;
+  const existing = await getApiConfig();
+  const validatedBaseUrl = validateApiBaseUrl(
+    input?.base_url ?? existing.base_url,
+  );
+  const authToken =
+    typeof input?.auth_token === 'string' && input.auth_token.trim().length > 0
+      ? input.auth_token.trim()
+      : existing.auth_token || DEFAULT_AUTH_TOKEN;
+  const apiMode = normalizeApiMode(
+    input?.apiMode ?? input?.api_mode ?? existing.apiMode,
+  );
+  const validatedLandingUrl = validateLandingPageUrl(
+    input?.landingPageUrl ??
+      input?.landing_page_url ??
+      existing.landingPageUrl ??
+      DEFAULT_LANDING_PAGE_URL,
+  );
 
   const config = {
     base_url: validatedBaseUrl,
     auth_token: authToken,
+    apiMode,
+    landingPageUrl: validatedLandingUrl,
   };
 
   await browser.storage.local.set({ [STORAGE_KEY_API_CONFIG]: config });
   return config;
+}
+
+async function resolveConfig(overrideConfig) {
+  if (
+    overrideConfig &&
+    typeof overrideConfig === 'object' &&
+    typeof overrideConfig.base_url === 'string'
+  ) {
+    const rawLanding =
+      overrideConfig.landingPageUrl ?? overrideConfig.landing_page_url;
+    let landingPageUrl = DEFAULT_LANDING_PAGE_URL;
+    if (typeof rawLanding === 'string' && rawLanding.trim().length > 0) {
+      landingPageUrl = validateLandingPageUrl(rawLanding);
+    }
+    return {
+      base_url: validateApiBaseUrl(overrideConfig.base_url),
+      auth_token:
+        typeof overrideConfig.auth_token === 'string' &&
+        overrideConfig.auth_token.trim().length > 0
+          ? overrideConfig.auth_token.trim()
+          : DEFAULT_AUTH_TOKEN,
+      apiMode: normalizeApiMode(
+        overrideConfig.apiMode ?? overrideConfig.api_mode,
+      ),
+      landingPageUrl,
+    };
+  }
+  return getApiConfig();
 }
 
 export async function fetchWithTimeout(
@@ -122,6 +201,9 @@ export async function fetchWithTimeout(
 async function readErrorDetail(response) {
   try {
     const body = await response.json();
+    if (typeof body?.message === 'string' && body.message.trim().length > 0) {
+      return body.message.trim();
+    }
     if (typeof body?.detail === 'string' && body.detail.trim().length > 0) {
       return body.detail.trim();
     }
@@ -134,9 +216,17 @@ async function readErrorDetail(response) {
   return `HTTP ${response.status} ${response.statusText}`.trim();
 }
 
-export async function checkBackendHealth() {
+export async function checkBackendHealth(overrideConfig) {
   try {
-    const config = await getApiConfig();
+    const config = await resolveConfig(overrideConfig);
+    if (config.apiMode === 'mock') {
+      const mock = createContractMockResponses();
+      return {
+        ...normalizeHealthResponse(mock.health),
+        apiMode: 'mock',
+      };
+    }
+
     const response = await fetchWithTimeout(
       `${config.base_url}/health`,
       { method: 'GET' },
@@ -146,39 +236,42 @@ export async function checkBackendHealth() {
     if (!response.ok) {
       return {
         reachable: false,
+        api_contract_version: '1.0.0',
+        capabilities: normalizeHealthResponse(null).capabilities,
+        apiMode: 'live',
         error: await readErrorDetail(response),
       };
     }
 
     const body = await response.json();
     return {
-      reachable: true,
-      status: typeof body.status === 'string' ? body.status : 'ok',
-      postgres:
-        typeof body.postgres === 'boolean' ? body.postgres : undefined,
-      redis: typeof body.redis === 'boolean' ? body.redis : undefined,
-      llm_provider:
-        typeof body.llm_provider === 'string' ? body.llm_provider : undefined,
+      ...normalizeHealthResponse(body),
+      apiMode: 'live',
     };
   } catch (error) {
     return {
       reachable: false,
+      api_contract_version: '1.0.0',
+      capabilities: normalizeHealthResponse(null).capabilities,
+      apiMode: 'live',
       error:
         error instanceof Error ? error.message : 'Backend service unreachable',
     };
   }
 }
 
-function isValidAction(value) {
-  return (
-    value === 'AUTO_FILL' ||
-    value === 'GHOST_TEXT' ||
-    value === 'NEEDS_USER_INPUT'
-  );
-}
+export async function callMapFields(payload, overrideConfig) {
+  const config = await resolveConfig(overrideConfig);
+  if (config.apiMode === 'mock') {
+    const mock = createContractMockResponses();
+    const rawResult = mock.mapFields(payload);
+    return {
+      mapped_fields: rawResult.mapped_fields
+        .map(normalizeMappedField)
+        .filter(Boolean),
+    };
+  }
 
-export async function callMapFields(payload) {
-  const config = await getApiConfig();
   const response = await fetchWithTimeout(
     `${config.base_url}/api/v1/map-fields`,
     {
@@ -198,46 +291,18 @@ export async function callMapFields(payload) {
 
   const body = await response.json();
   const rawList = Array.isArray(body.mapped_fields) ? body.mapped_fields : [];
-
-  const mapped_fields = [];
-  for (const item of rawList) {
-    if (typeof item !== 'object' || item === null) {
-      continue;
-    }
-    if (typeof item.field_uid !== 'string') {
-      continue;
-    }
-
-    const action = isValidAction(item.action)
-      ? item.action
-      : 'NEEDS_USER_INPUT';
-    const confidence =
-      typeof item.confidence_score === 'number' &&
-      Number.isFinite(item.confidence_score)
-        ? item.confidence_score
-        : 0;
-
-    mapped_fields.push({
-      field_uid: item.field_uid,
-      proposed_value:
-        typeof item.proposed_value === 'string' ? item.proposed_value : null,
-      confidence_score: confidence,
-      action,
-      tier_used:
-        typeof item.tier_used === 'string' ? item.tier_used : undefined,
-      supporting_evidence_id:
-        typeof item.supporting_evidence_id === 'string' ||
-        item.supporting_evidence_id === null
-          ? item.supporting_evidence_id
-          : undefined,
-    });
-  }
+  const mapped_fields = rawList.map(normalizeMappedField).filter(Boolean);
 
   return { mapped_fields };
 }
 
-export async function callLearnEdits(payload) {
-  const config = await getApiConfig();
+export async function callLearnEdits(payload, overrideConfig) {
+  const config = await resolveConfig(overrideConfig);
+  if (config.apiMode === 'mock') {
+    const mock = createContractMockResponses();
+    return mock.learnEdits(payload);
+  }
+
   const response = await fetchWithTimeout(
     `${config.base_url}/api/v1/learn-edits`,
     {
@@ -272,11 +337,19 @@ export async function callLearnEdits(payload) {
   return {
     saved_count: savedCount,
     skipped_sensitive_count: skippedCount,
+    updated_profile_fields: Array.isArray(body.updated_profile_fields)
+      ? body.updated_profile_fields
+      : [],
   };
 }
 
-export async function callSyncProfile() {
-  const config = await getApiConfig();
+export async function callSyncProfile(overrideConfig) {
+  const config = await resolveConfig(overrideConfig);
+  if (config.apiMode === 'mock') {
+    const mock = createContractMockResponses();
+    return mock.syncProfile();
+  }
+
   const response = await fetchWithTimeout(
     `${config.base_url}/api/v1/profile/me`,
     {
@@ -295,10 +368,28 @@ export async function callSyncProfile() {
   return response.json();
 }
 
-export async function callUploadResume(docType, fileName, base64Data) {
-  const config = await getApiConfig();
+export async function callUploadResume(
+  docType,
+  fileName,
+  base64Data,
+  overrideConfig,
+) {
+  const config = await resolveConfig(overrideConfig);
   const bytes = base64ToUint8Array(base64Data);
   validatePdfBytes(bytes);
+
+  if (config.apiMode === 'mock') {
+    const mock = createContractMockResponses();
+    const synced = mock.syncProfile();
+    return {
+      candidate_id: synced.candidate_id,
+      doc_type: docType,
+      parser_engine: 'pypdf',
+      profile: synced.profile,
+      work_experiences: synced.work_experiences,
+      chunks_indexed: synced.chunks_count,
+    };
+  }
 
   const safeBytes = new Uint8Array(bytes.byteLength);
   safeBytes.set(bytes);
@@ -326,3 +417,178 @@ export async function callUploadResume(docType, fileName, base64Data) {
 
   return response.json();
 }
+
+// --- Additive v1.1 Client Functions (graceful 404/501 fallback on v1.0 servers) ---
+
+/**
+ * Exchanges a one-time web dashboard link code (`hl_link_...`) for a backend-verified
+ * scoped extension token via `POST /api/v1/auth/extension-link/exchange`.
+ */
+export async function exchangeExtensionLinkCode(
+  config,
+  linkCode,
+  extensionVersion = '0.1.0',
+) {
+  const resolved = await resolveConfig(config);
+
+  if (resolved.apiMode === 'mock') {
+    try {
+      const mock = createContractMockResponses();
+      const data = mock.exchangeExtensionLink(linkCode, extensionVersion);
+      return {
+        ok: true,
+        supported: true,
+        extension_token: data.extension_token,
+        candidate_id: data.candidate_id,
+        linked_at: data.linked_at,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        supported: true,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Invalid extension link code',
+      };
+    }
+  }
+
+  const response = await fetchWithTimeout(
+    `${resolved.base_url}/api/v1/auth/extension-link/exchange`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        link_code: linkCode,
+        extension_version: extensionVersion,
+      }),
+    },
+    DEFAULT_TIMEOUT_MS,
+  );
+
+  if (response.status === 404 || response.status === 501) {
+    return {
+      ok: false,
+      supported: false,
+      error: 'Extension linking is not supported on this v1.0 backend.',
+    };
+  }
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      supported: true,
+      error: await readErrorDetail(response),
+    };
+  }
+
+  const body = await response.json();
+  return {
+    ok: true,
+    supported: true,
+    extension_token: body.extension_token,
+    candidate_id: body.candidate_id,
+    linked_at: body.linked_at,
+  };
+}
+
+/**
+ * Fetches candidate documents synced via the v1.1 document vault (`GET /api/v1/documents`).
+ */
+export async function fetchSyncedDocuments(config) {
+  const resolved = await resolveConfig(config);
+
+  if (resolved.apiMode === 'mock') {
+    const mock = createContractMockResponses();
+    return {
+      ok: true,
+      supported: true,
+      documents: normalizeDocumentList(mock.documents),
+    };
+  }
+
+  const response = await fetchWithTimeout(
+    `${resolved.base_url}/api/v1/documents`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${resolved.auth_token}`,
+      },
+    },
+    DEFAULT_TIMEOUT_MS,
+  );
+
+  if (response.status === 404 || response.status === 501) {
+    return {
+      ok: false,
+      supported: false,
+      documents: [],
+    };
+  }
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response));
+  }
+
+  const body = await response.json();
+  return {
+    ok: true,
+    supported: true,
+    documents: normalizeDocumentList(body),
+  };
+}
+
+/**
+ * Fetches user-approved personal facts for per-user autofill retrieval (`GET /api/v1/facts`).
+ */
+export async function fetchApprovedFacts(config) {
+  const resolved = await resolveConfig(config);
+
+  if (resolved.apiMode === 'mock') {
+    const mock = createContractMockResponses();
+    return {
+      ok: true,
+      supported: true,
+      facts: normalizeApprovedFacts(mock.facts),
+    };
+  }
+
+  const response = await fetchWithTimeout(
+    `${resolved.base_url}/api/v1/facts`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${resolved.auth_token}`,
+      },
+    },
+    DEFAULT_TIMEOUT_MS,
+  );
+
+  if (response.status === 404 || response.status === 501) {
+    return {
+      ok: false,
+      supported: false,
+      facts: [],
+    };
+  }
+
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response));
+  }
+
+  const body = await response.json();
+  return {
+    ok: true,
+    supported: true,
+    facts: normalizeApprovedFacts(body),
+  };
+}
+
+// Descriptive aliases for ergonomic imports while preserving exact v1.0 names
+export const syncProfileFromBackend = callSyncProfile;
+export const uploadResumeToBackend = callUploadResume;
+export const mapFieldsViaBackend = callMapFields;
+export const learnEditsViaBackend = callLearnEdits;

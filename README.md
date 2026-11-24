@@ -27,14 +27,24 @@ hireloop-ai/
 
 ---
 
+## Tech Stack
+
+- **Chrome Extension (`src/extension/`):** WXT Manifest V3, **JavaScript (ES2022) + React 18**, Tailwind CSS v4, Shadow DOM overlays, IndexedDB PDF store, `DataTransfer` & `MutationObserver`
+- **Landing Page (`src/web/`):** Vite, **JavaScript (ES2022) + React 18**, Tailwind CSS v4 (Raycast dark design tokens in `docs/DESIGN.md`)
+- **Backend & AI (`src/backend/`):** Python 3.11+, FastAPI, SQLAlchemy 2.0 + Alembic, PostgreSQL 16 + `pgvector` (portable SQLite dev dialect), Redis/memory cache, 5-Node LangGraph + 5 Deterministic Production Guardrails, Gemini Flash / Ollama
+
+> **Architecture Decision Note:** Frontend modules (`src/extension/` and `src/web/`) were standardized from TypeScript (in the initial synopsis) to plain JavaScript (ES2022 + React 18) for full-team maintainability and Viva readiness across all four members.
+
+---
+
 ## Team Ownership & Workload (100% Total)
 
 | Member | Share | Owned Paths & Responsibilities |
 | :--- | :---: | :--- |
 | **Parth Lalit** | **32%** | `src/extension/` (Chrome extension E1–E6, DOM distillation, mock portals), GitHub repository administration, PR review gatekeeper for `src/backend/` & `src/web/`, live ATS read-only tests, Dec 3 security audit, Nov 28 Milestone 1 & final release merge to `main`, 2-min backup demo video |
 | **Shubh Yadav** | **32%** | `src/backend/` (FastAPI, 5-node LangGraph, `pgvector` RAG B1–B6), local device verification & GitHub push on `feat/backend-langgraph-rag`, PR into `dev`, optional `$0` Neon Postgres+`pgvector` / Upstash Redis check, AI accuracy & zero-hallucination evaluation on P1/D1 data, Dec 2 code freeze, backend Viva defense |
-| **Priyanshu Shrivas** | **18%** | `src/web/` **Half A** (Vite + React + TypeScript + Tailwind v4 scaffold with `docs/DESIGN.md` Raycast tokens, `GlassNavbar`, `HeroSection`, `InteractivePreview`, `FeatureGrid` — via `feat/web-landing-page`, PR reviewed & merged by Parth) + Tasks P1–P4 (ATS inventory, competitor matrix, unpacked extension QA, `docs/USER_GUIDE.md` via GitHub Web UI) |
-| **Deepak Goyal** | **18%** | `src/web/` **Half B** (`GuardrailsAndBenchmarks`, `SupportedPortals`, `InstallSection`, `Footer`, `tsc`/build/responsive QA, `$0` static deploy on GitHub Pages or Cloudflare Pages — via `feat/web-landing-page`, PR reviewed & merged by Parth) + Tasks D1–D4 (synthetic resumes, report/`docs/REFERENCES_AND_OVERVIEW.md` via GitHub Web UI, E2E QA, Viva deck & tracker) |
+| **Priyanshu Shrivas** | **18%** | `src/web/` **Half A** (Vite + JavaScript ES2022 + React 18 + Tailwind v4 scaffold with `docs/DESIGN.md` Raycast tokens, `GlassNavbar`, `HeroSection`, `InteractivePreview`, `FeatureGrid` — via `feat/web-landing-page`, PR reviewed & merged by Parth) + Tasks P1–P4 (ATS inventory, competitor matrix, unpacked extension QA, `docs/USER_GUIDE.md` via GitHub Web UI) |
+| **Deepak Goyal** | **18%** | `src/web/` **Half B** (`GuardrailsAndBenchmarks`, `SupportedPortals`, `InstallSection`, `Footer`, `npm run lint` / `npm run build` / responsive QA, `$0` static deploy on GitHub Pages or Cloudflare Pages — via `feat/web-landing-page`, PR reviewed & merged by Parth) + Tasks D1–D4 (synthetic resumes, report/`docs/REFERENCES_AND_OVERVIEW.md` via GitHub Web UI, E2E QA, Viva deck & tracker) |
 
 - See [docs/WORK_ALLOCATION_AND_STATUS.md](docs/WORK_ALLOCATION_AND_STATUS.md) for the approved `32% / 32% / 18% / 18%` redistribution, evidence-based completion snapshot, and master provenance ledger.
 - See [docs/TEAM_TASK.md](docs/TEAM_TASK.md) for individual task checklists, repository boundaries, and attribution policy.

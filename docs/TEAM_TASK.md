@@ -2,21 +2,23 @@
 
 This document defines role boundaries, individual deliverable checklists, milestone deadlines, attribution standards, and the Git/handoff protocol for **HireLoop AI** (Human-in-the-Loop Career Page Auto-Fill Assistant & Self-Learning Chrome Extension). It aligns with [README.md](../README.md), [docs/CONTRACT_PARTH_SHUBH.md](CONTRACT_PARTH_SHUBH.md), [docs/WORK_ALLOCATION_AND_STATUS.md](WORK_ALLOCATION_AND_STATUS.md), and [docs/SECURITY.md](SECURITY.md).
 
+> **Architecture Decision Note:** Frontend modules (`src/extension/` and `src/web/`) were standardized from TypeScript (in the initial synopsis) to plain JavaScript (ES2022 + React 18) for full-team maintainability and Viva readiness across all four members.
+
 ---
 
 ## 1. Team Split, Boundaries & Attribution Policy
 
 ### Approved Workload Redistribution (32% / 32% / 18% / 18% — Total 100%)
 
-> **Change Log (Nov 22, 2026):** Supersedes the original `80 / 20` (`40% Parth / 40% Shubh / 10% Priyanshu / 10% Deepak`) baseline. Step 3 (`src/web/` Raycast-inspired landing page) has been redistributed evenly into **Half A (Priyanshu)** and **Half B (Deepak)** under Parth's PR review gate so all four team members carry balanced technical, QA, and delivery ownership. See [docs/WORK_ALLOCATION_AND_STATUS.md](WORK_ALLOCATION_AND_STATUS.md) for the live provenance ledger and completion metrics.
+> **Change Log (Nov 22–23, 2026):** Supersedes the original `80 / 20` (`40% Parth / 40% Shubh / 10% Priyanshu / 10% Deepak`) baseline. Step 3 (`src/web/` Raycast-inspired landing page in plain JavaScript ES2022 + React 18) has been redistributed evenly into **Half A (Priyanshu)** and **Half B (Deepak)** under Parth's PR review gate so all four team members carry balanced technical, QA, and delivery ownership. See [docs/WORK_ALLOCATION_AND_STATUS.md](WORK_ALLOCATION_AND_STATUS.md) for the live provenance ledger and completion metrics.
 
 - **Core Extension & Backend Engineering (64% — Parth 32% + Shubh 32%)**:
-  - **Parth Lalit (32%)** owns the Chrome Extension (`src/extension/` E1–E6, mock portals), GitHub repository administration, PR review gatekeeping for `src/backend/` & `src/web/`, live ATS read-only tests, Dec 3 security audit, Nov 28 Milestone 1 & final release merges to `main`, and the 2-minute backup demo video.
+  - **Parth Lalit (32%)** owns the Chrome Extension (`src/extension/` E1–E6 in JavaScript ES2022 + React 18, mock portals), GitHub repository administration, PR review gatekeeping for `src/backend/` & `src/web/`, live ATS read-only tests, Dec 3 security audit, Nov 28 Milestone 1 & final release merges to `main`, and the 2-minute backup demo video.
   - **Shubh Yadav (32%)** owns the FastAPI + LangGraph + `pgvector` backend (`src/backend/` B1–B6), local device verification & GitHub push on `feat/backend-langgraph-rag`, PR into `dev`, optional `$0` Neon Postgres+`pgvector` / Upstash Redis cloud check, AI accuracy & zero-hallucination evaluation on P1/D1 data, Dec 2 code freeze, and backend Viva defense.
   - Both adhere strictly to the locked branding (`HireLoop AI`, `data-hl-uid`, `[HireLoop]`) and v1 API contract in [docs/CONTRACT_PARTH_SHUBH.md](CONTRACT_PARTH_SHUBH.md).
 - **Landing Page (`src/web/`), Datasets, QA & Documentation (36% — Priyanshu 18% + Deepak 18%)**:
-  - **Priyanshu Shrivas (18%)** owns Step 3 Landing Page `src/web/` **Half A** (Vite + React + TypeScript + Tailwind v4 scaffold with `docs/DESIGN.md` Raycast tokens, `GlassNavbar`, `HeroSection`, `InteractivePreview`, `FeatureGrid`) plus Tasks **P1–P4** (ATS form dataset, competitor matrix, unpacked extension QA, `docs/USER_GUIDE.md`).
-  - **Deepak Goyal (18%)** owns Step 3 Landing Page `src/web/` **Half B** (`GuardrailsAndBenchmarks`, `SupportedPortals`, `InstallSection`, `Footer`, `tsc`/build/responsive QA, `$0` static deploy on GitHub Pages or Cloudflare Pages) plus Tasks **D1–D4** (synthetic candidate PDFs & ground truth, synopsis/report & `docs/REFERENCES_AND_OVERVIEW.md`, 10-step E2E QA, 15-slide Viva deck & Sunday tracker).
+  - **Priyanshu Shrivas (18%)** owns Step 3 Landing Page `src/web/` **Half A** (Vite + JavaScript ES2022 + React 18 + Tailwind v4 scaffold with `docs/DESIGN.md` Raycast tokens, `GlassNavbar`, `HeroSection`, `InteractivePreview`, `FeatureGrid`) plus Tasks **P1–P4** (ATS form dataset, competitor matrix, unpacked extension QA, `docs/USER_GUIDE.md`).
+  - **Deepak Goyal (18%)** owns Step 3 Landing Page `src/web/` **Half B** (`GuardrailsAndBenchmarks`, `SupportedPortals`, `InstallSection`, `Footer`, `npm run lint` / `npm run build` / responsive QA, `$0` static deploy on GitHub Pages or Cloudflare Pages) plus Tasks **D1–D4** (synthetic candidate PDFs & ground truth, synopsis/report & `docs/REFERENCES_AND_OVERVIEW.md`, 10-step E2E QA, 15-slide Viva deck & Sunday tracker).
 
 ### Updated Repository Boundary Rule
 
@@ -55,10 +57,10 @@ To maintain academic honesty and clear auditability across GitHub, Google Drive,
 
 | Member | Share | Role | Owned Scope | Key Deliverables |
 | :--- | :---: | :--- | :--- | :--- |
-| **Parth Lalit** | **32%** | Extension Lead, GitHub Admin & PR Gatekeeper | `src/extension/`, mock portals, GitHub admin, PR gatekeeper (`src/backend/`, `src/web/`) | WXT MV3 extension (E1–E6), DOM distillation (`<400` tokens), Tier 1 heuristics, Shadow DOM UI, repeaters, IndexedDB/`DataTransfer` PDF upload, self-learning diff listener, live ATS read-only tests, Dec 3 security audit, M1 & final `main` release, 2-min backup demo video |
+| **Parth Lalit** | **32%** | Extension Lead, GitHub Admin & PR Gatekeeper | `src/extension/`, mock portals, GitHub admin, PR gatekeeper (`src/backend/`, `src/web/`) | WXT MV3 extension (E1–E6, JavaScript ES2022 + React 18), DOM distillation (`<400` tokens), Tier 1 heuristics, Shadow DOM UI, repeaters, IndexedDB/`DataTransfer` PDF upload, self-learning diff listener, live ATS read-only tests, Dec 3 security audit, M1 & final `main` release, 2-min backup demo video |
 | **Shubh Yadav** | **32%** | Backend & AI Systems Lead | `src/backend/` | FastAPI v1 API (B1–B6), Docling/`pypdf` parser, 6-table Alembic/`pgvector` + Redis schema, 1024-dim embeddings, 5-node LangGraph pipeline, 5 guardrails, Node 5 learning, device verification & GitHub PR (`feat/backend-langgraph-rag`), optional `$0` Neon/Upstash check, AI accuracy/zero-hallucination eval on P1/D1 data, Dec 2 code freeze, backend Viva defense |
-| **Priyanshu Shrivas** | **18%** | Landing Page (Half A), ATS Analysis & QA | `src/web/` Half A (PR reviewed by Parth) + QA & `/docs` | **W1** (`src/web/` Half A: Vite/React/TS/Tailwind v4 Raycast tokens, `GlassNavbar`, `HeroSection`, `InteractivePreview`, `FeatureGrid`), **P1** (10 ATS portals / 120–150 fields), **P2** (3-competitor matrix), **P3** (5-page extension QA & 10 screenshots), **P4** (`docs/USER_GUIDE.md` via GitHub Web UI) |
-| **Deepak Goyal** | **18%** | Landing Page (Half B), Docs, QA & Viva | `src/web/` Half B (PR reviewed by Parth) + Datasets, QA & `/docs` | **W2** (`src/web/` Half B: `GuardrailsAndBenchmarks`, `SupportedPortals`, `InstallSection`, `Footer`, `tsc`/build/responsive QA, `$0` static deploy), **D1** (3 synthetic PDF sets + Ground Truth), **D2** (Synopsis, report, `docs/REFERENCES_AND_OVERVIEW.md` via GitHub Web UI), **D3** (10-step E2E QA), **D4** (15-slide Viva deck & Sunday 8 PM tracker) |
+| **Priyanshu Shrivas** | **18%** | Landing Page (Half A), ATS Analysis & QA | `src/web/` Half A (PR reviewed by Parth) + QA & `/docs` | **W1** (`src/web/` Half A: Vite + JavaScript ES2022 + React 18 + Tailwind v4 Raycast tokens, `GlassNavbar`, `HeroSection`, `InteractivePreview`, `FeatureGrid`), **P1** (10 ATS portals / 120–150 fields), **P2** (3-competitor matrix), **P3** (5-page extension QA & 10 screenshots), **P4** (`docs/USER_GUIDE.md` via GitHub Web UI) |
+| **Deepak Goyal** | **18%** | Landing Page (Half B), Docs, QA & Viva | `src/web/` Half B (PR reviewed by Parth) + Datasets, QA & `/docs` | **W2** (`src/web/` Half B: `GuardrailsAndBenchmarks`, `SupportedPortals`, `InstallSection`, `Footer`, `npm run lint` / `npm run build` / responsive QA, `$0` static deploy), **D1** (3 synthetic PDF sets + Ground Truth), **D2** (Synopsis, report, `docs/REFERENCES_AND_OVERVIEW.md` via GitHub Web UI), **D3** (10-step E2E QA), **D4** (15-slide Viva deck & Sunday 8 PM tracker) |
 
 ---
 
@@ -66,7 +68,7 @@ To maintain academic honesty and clear auditability across GitHub, Google Drive,
 
 **Owned Paths:** `src/extension/`, `test-data/mock-portals/`, GitHub Repository Administration, PR Gatekeeper for `src/backend/` & `src/web/`
 
-- [x] **WXT Manifest V3 Chrome Extension (E1–E6)**: Built and pushed to `origin/dev` (`1ffd7ed`) — DOM Distillation (`data-hl-uid`, `<400` tokens), Tier 1 local heuristics, React/Angular prototype setter + synthetic events, Shadow DOM 3-state confidence UI, `MutationObserver` repeaters & async comboboxes, IndexedDB + `DataTransfer` PDF attachment, background-only FastAPI client, confirmation-gated self-learning diff listener, and client-side Guardrails #4 & #5.
+- [x] **WXT Manifest V3 Chrome Extension (E1–E6, Pure JavaScript ES2022 + React 18)**: Built, converted to plain JS/JSX, verified on Greenhouse & Workday mocks, and merged to `origin/dev` (`8a0b177`) — DOM Distillation (`data-hl-uid`, `<400` tokens), Tier 1 local heuristics, React/Angular prototype setter + synthetic events, Shadow DOM 3-state confidence UI, `MutationObserver` repeaters & async comboboxes, IndexedDB + `DataTransfer` PDF attachment, background-only FastAPI client (`background.js` -> `apiClient.js`), confirmation-gated self-learning diff listener, and client-side Guardrails #4 & #5.
 - [ ] **GitHub Administration**: Add collaborators, configure `main` branch protection, and enforce `.gitignore` / secret hygiene.
 - [ ] **PR Review Gatekeeper**: Review and merge Shubh's `feat/backend-langgraph-rag` PR and Priyanshu/Deepak's `feat/web-landing-page` PRs into `dev`.
 - [ ] **Live ATS Read-Only Tests**: Validate unpacked extension behavior safely on live public Greenhouse, Lever, and Ashby career pages (zero form submissions).
@@ -91,9 +93,8 @@ To maintain academic honesty and clear auditability across GitHub, Google Drive,
 **Repository Boundary:** Code PRs **ONLY inside `src/web/`** via `feat/web-landing-page` (Parth reviews & merges) + approved `docs/USER_GUIDE.md` via GitHub Web UI. **Never edit `src/extension/` or `src/backend/`.**
 
 - [ ] **W1 — Step 3 Raycast Landing Page `src/web/` Half A (Reviewer: Parth — Due before Dec 2 Code Freeze)**
-  - Scaffold Vite + React + TypeScript + Tailwind CSS v4 inside `src/web/` implementing the dark Raycast-inspired tokens from [docs/DESIGN.md](DESIGN.md).
-  - Implement core landing-page top half components: `GlassNavbar`, `HeroSection`, `InteractivePreview`, and `FeatureGrid`.
-  - Push to `feat/web-landing-page` from Priyanshu's GitHub account and open a PR into `dev` for Parth's review (coordinating cleanly with Deepak for Half B).
+  - Unpack/verify the plain JavaScript (ES2022 + React 18) + Vite + Tailwind CSS v4 Half-A starter (`priyanshu-web-half-a.zip`) inside `src/web/` implementing the dark Raycast-inspired tokens from [docs/DESIGN.md](DESIGN.md) and components `GlassNavbar.jsx`, `HeroSection.jsx`, `InteractivePreview.jsx`, and `FeatureGrid.jsx`.
+  - Run `npm install`, `npm run lint`, and `npm run build`, verify locally at `http://127.0.0.1:5173`, push to `feat/web-landing-page` from Priyanshu's GitHub account, and coordinate cleanly with Deepak for Half B.
 - [ ] **P1 — Public ATS Portal Field Dataset (Reviewer: Parth — Nov 26–28)**
   - Verify **10 real public ATS portals** (4 Greenhouse, 3 Lever, 3 Ashby; 120–150 fields) against the pre-populated template and capture **10 blank page screenshots** (`Portal_01_Blank.png`–`Portal_10_Blank.png`).
 - [ ] **P2 — Competitor Limitations Matrix (Reviewer: Shubh — Nov 26–28)**
@@ -110,9 +111,9 @@ To maintain academic honesty and clear auditability across GitHub, Google Drive,
 **Repository Boundary:** Code PRs **ONLY inside `src/web/`** via `feat/web-landing-page` (Parth reviews & merges) + approved `docs/REFERENCES_AND_OVERVIEW.md` via GitHub Web UI. **Never edit `src/extension/` or `src/backend/`.**
 
 - [ ] **W2 — Step 3 Raycast Landing Page `src/web/` Half B & `$0` Deploy (Reviewer: Parth — Due before Dec 2 Code Freeze)**
-  - Pull Priyanshu's Half A scaffold on `feat/web-landing-page` and implement landing-page bottom half components: `GuardrailsAndBenchmarks`, `SupportedPortals`, `InstallSection`, and `Footer`.
-  - Run `tsc --noEmit`, production `npm run build`, and desktop/mobile responsive QA; open PR into `dev` for Parth's review & merge.
-  - Deploy the verified static build on a **`$0` static host** (GitHub Pages or Cloudflare Pages) and verify live URL.
+  - Pull Priyanshu's Half-A commits on `feat/web-landing-page` and apply/verify the plain JavaScript (ES2022 + React 18) Half-B components (`GuardrailsAndBenchmarks.jsx`, `SupportedPortals.jsx`, `InstallSection.jsx`, `Footer.jsx`, updated `App.jsx`, and `DEPLOY_STATIC.md` from `deepak-web-half-b.zip`).
+  - Run `npm run lint`, production `npm run build`, and desktop/mobile responsive QA in Chrome; push to `feat/web-landing-page` and open the PR into `dev` for Parth's review & merge.
+  - Deploy the verified static `src/web/dist/` build on a **`$0` static host** (Cloudflare Pages or GitHub Pages) following `src/web/DEPLOY_STATIC.md` and verify live URL.
 - [ ] **D1 — Synthetic Candidate Dataset & Ground Truth (Reviewer: Shubh — Nov 26–28)**
   - Review and upload all **6 pre-validated synthetic PDFs** (`Aarav Sharma`, `Meera Patel`, `Rohan Verma` — 100% fake PII) to Google Drive and import the Ground-Truth CSV into Google Sheets.
 - [ ] **D2 — Academic & Technical Documentation (Reviewer: Shubh — Dec 4)**
@@ -120,7 +121,7 @@ To maintain academic honesty and clear auditability across GitHub, Google Drive,
 - [ ] **D3 — 10-Step E2E Self-Learning QA Checklist (Reviewers: Shubh & Parth — Dec 3)**
   - Execute live 10-step E2E QA (upload synthetic resume -> autofill -> edit & confirm `24 LPA` -> verify Tier 2 persistence on Portal #2) and upload timestamped screenshots.
 - [ ] **D4 — 15-Slide Viva Presentation & Weekly Tracker (Reviewers: Shubh & Parth — Deck: Dec 5 | Tracker: Sun 8 PM)**
-  - Build the **15-slide Viva deck** in Canva/PowerPoint (embedding real P3/D3 screenshots), coordinate team rehearsal, and update the **Sunday 8:00 PM Deliverable Tracker** with honest provenance columns.
+  - Build the **15-slide Viva deck** in Canva/PowerPoint (embedding real P3/D3/W2 screenshots), coordinate team rehearsal, and update the **Sunday 8:00 PM Deliverable Tracker** with honest provenance columns.
 
 ---
 
@@ -140,8 +141,8 @@ To maintain academic honesty and clear auditability across GitHub, Google Drive,
 ### Handoff & Verification Rule
 
 1. **Verify before every commit or handoff**:
-   - **Parth & Shubh**: Run local builds/linters/tests (`tsc --noEmit`, `wxt build`, `ruff check`, `pytest -v`), inspect `git status` and `git diff`, and confirm no untracked `.env` or `*.db` files are staged before pushing.
-   - **Priyanshu & Deepak (`src/web/` PRs)**: Verify `git status` touches ONLY `src/web/`, run `tsc --noEmit` and `npm run build` cleanly, and open a PR into `dev` for Parth to review & merge.
+   - **Parth & Shubh**: Run local builds/linters/tests (`npm run check`, `npm run build` / `wxt build`, `ruff check`, `pytest -v`), inspect `git status` and `git diff`, and confirm no untracked `.env` or `*.db` files are staged before pushing.
+   - **Priyanshu & Deepak (`src/web/` PRs)**: Verify `git status` touches ONLY `src/web/`, run `npm run lint` and `npm run build` cleanly, verify in Chrome, and open a PR into `dev` for Parth to review & merge.
    - **Priyanshu & Deepak (`/docs` Web UI commits)**: Verify Markdown rendering in the **GitHub Web UI Preview tab** and confirm reviewer sign-off before committing.
 2. **Zero Secrets & Zero Real PII (Non-Negotiable)**:
    - **Never commit `.env` files, API keys, JWT secrets, or database credentials** (see [docs/SECURITY.md](SECURITY.md) for secret hygiene and immediate key rotation steps).

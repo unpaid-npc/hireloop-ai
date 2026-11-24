@@ -1,3 +1,4 @@
+import { queryDeepAllByFieldUid, queryDeepByFieldUid } from './domDistiller';
 import { LEGAL_AND_SENSITIVE_REGEX } from './tier1Heuristics';
 
 const MAX_EDIT_VALUE_LENGTH = 500;
@@ -116,8 +117,19 @@ export function readControlValue(el, fieldType) {
   }
 
   if (fieldType === 'radio') {
-    const checked = el.querySelector('input[type="radio"]:checked');
-    return checked ? getRadioLabelText(checked) : '';
+    const checkedNative = el.querySelector?.('input[type="radio"]:checked');
+    if (checkedNative) {
+      return getRadioLabelText(checkedNative);
+    }
+    const checkedAria = el.querySelector?.('[role="radio"][aria-checked="true"]');
+    if (checkedAria) {
+      return (
+        checkedAria.getAttribute('aria-label') ||
+        checkedAria.textContent ||
+        ''
+      ).trim();
+    }
+    return '';
   }
 
   return '';
@@ -127,9 +139,7 @@ export function captureFieldSnapshot(distilledFields) {
   const snapshot = new Map();
 
   for (const field of distilledFields) {
-    const el = document.querySelector(
-      `[data-hl-uid="${escapeCssValue(field.field_uid)}"]`,
-    );
+    const el = queryDeepByFieldUid(field.field_uid);
     if (isExcludedFromLearning(field, el) || !el) {
       continue;
     }
@@ -161,9 +171,7 @@ export class SelfLearningTracker {
     this.onPendingChange = onPendingChange;
 
     for (const field of distilledFields) {
-      const el = document.querySelector(
-        `[data-hl-uid="${escapeCssValue(field.field_uid)}"]`,
-      );
+      const el = queryDeepByFieldUid(field.field_uid);
       if (isExcludedFromLearning(field, el) || !el) {
         continue;
       }
@@ -176,9 +184,7 @@ export class SelfLearningTracker {
 
       const targets = [el];
       if (field.field_type === 'radio') {
-        const radios = document.querySelectorAll(
-          `input[type="radio"][data-hl-uid="${escapeCssValue(field.field_uid)}"]`,
-        );
+        const radios = queryDeepAllByFieldUid(field.field_uid);
         radios.forEach((radio) => {
           if (!targets.includes(radio)) {
             targets.push(radio);
