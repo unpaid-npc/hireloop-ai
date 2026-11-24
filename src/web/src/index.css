@@ -162,6 +162,14 @@
     font-family: var(--font-geistmono);
     font-feature-settings: 'calt', 'kern', 'liga', 'ss03', 'ss09';
   }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid #e6e6e6;
+    outline-offset: 2px;
+  }
 }
 
 /* Raycast signature 'keyboard key' inset highlight & 1px outer ring */
@@ -192,7 +200,41 @@
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-.hl-btn-mist:hover {
+.hl-btn-mist:hover:not(:disabled) {
   background: #ffffff;
   color: #1b1c1e;
+}
+
+.hl-btn-mist:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Recessed input well per DESIGN.md */
+.hl-input-well {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid #2f3031;
+  border-radius: 8px;
+  color: #ffffff;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.hl-input-well::placeholder {
+  color: #6a6b6c;
+}
+
+.hl-input-well:focus {
+  border-color: #9c9c9d;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
