@@ -1,6 +1,7 @@
-import { CheckCircle2, FolderLock, X } from 'lucide-react';
+import { ArrowDownRight, CheckCircle2, FolderLock, X } from 'lucide-react';
 
 import AuthModal from './components/AuthModal.jsx';
+import DocumentVaultSection from './components/DocumentVaultSection.jsx';
 import FeatureGrid from './components/FeatureGrid.jsx';
 import Footer from './components/Footer.jsx';
 import GlassNavbar from './components/GlassNavbar.jsx';
@@ -47,23 +48,33 @@ function SignedInWelcomeBanner() {
                 aria-hidden="true"
               />
               <span>
-                Extension Detection &amp; Personal Document Vault connect in
-                Module 5.
+                Verify your HireLoop AI Chrome Extension below to upload
+                documents and review extracted personal facts.
               </span>
             </p>
           </div>
         </div>
 
-        {returnNotice && (
-          <button
-            type="button"
-            onClick={dismissReturnNotice}
-            aria-label="Dismiss signed-in notice"
-            className="inline-flex shrink-0 cursor-pointer items-center justify-center self-end rounded-[8px] border border-[#2f3031] bg-[#111214] p-1.5 text-[#9c9c9d] transition hover:border-[#454647] hover:text-white sm:self-center"
+        <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+          <a
+            href="#documents"
+            className="hl-btn-mist inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px]"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        )}
+            <span>Open Personal Document Vault</span>
+            <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+
+          {returnNotice && (
+            <button
+              type="button"
+              onClick={dismissReturnNotice}
+              aria-label="Dismiss signed-in notice"
+              className="inline-flex cursor-pointer items-center justify-center rounded-[8px] border border-[#2f3031] bg-[#111214] p-1.5 text-[#9c9c9d] transition hover:border-[#454647] hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -77,6 +88,7 @@ export default function App() {
         <main>
           <SignedInWelcomeBanner />
           <HeroSection />
+          <DocumentVaultSection />
           <InteractivePreview />
           <FeatureGrid />
           <GuardrailsAndBenchmarks />

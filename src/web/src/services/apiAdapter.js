@@ -4,6 +4,81 @@ export const DEFAULT_API_MODE = 'mock';
 const STORAGE_KEY_API_MODE = 'hireloop_web_api_mode';
 const STORAGE_KEY_API_BASE_URL = 'hireloop_web_api_base_url';
 const SESSION_KEY_AUTH = 'hireloop_web_auth_session';
+const SESSION_KEY_MOCK_VAULT = 'hireloop_web_mock_vault_v1';
+
+export const ALLOWED_DOCUMENT_EXTENSIONS = Object.freeze([
+  '.pdf',
+  '.docx',
+  '.txt',
+]);
+
+export const ALLOWED_DOCUMENT_MIME_TYPES = Object.freeze([
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain',
+]);
+
+export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+export const MAX_EXTRACTED_CHARS = 50000;
+
+const VALID_DOC_CATEGORIES = new Set([
+  'resume',
+  'cover_letter',
+  'personal_record',
+  'academic',
+  'other',
+]);
+
+const SENSITIVE_FACT_LINE_REGEX =
+  /\b(?:password|passcode|otp|one-time|ssn|social\s+security|aadhaar|aadhar|pan\s+number|passport\s+number|bank\s+account|routing\s+number|cvv|secret\s+key)\b/i;
+
+const KNOWN_FACT_EXTRACTORS = [
+  {
+    key: 'father_name',
+    label: "Father's Name",
+    pattern: /^(?:father(?:'?s)?(?:\s*\/\s*parent(?:'?s)?)?\s*name|parent(?:'?s)?\s*name|guardian(?:'?s)?\s*name)$/i,
+  },
+  {
+    key: 'mother_name',
+    label: "Mother's Name",
+    pattern: /^mother(?:'?s)?\s*name$/i,
+  },
+  {
+    key: 'permanent_address',
+    label: 'Permanent Address',
+    pattern: /^(?:permanent\s+(?:residential\s+)?address|registered\s+address)$/i,
+  },
+  {
+    key: 'expected_ctc',
+    label: 'Expected Annual CTC',
+    pattern: /^(?:expected\s+(?:annual\s+)?(?:ctc|salary|compensation)|desired\s+salary)$/i,
+  },
+  {
+    key: 'notice_period_days',
+    label: 'Notice Period (Days)',
+    pattern: /^notice\s+period(?:\s*\(?days\)?)?$/i,
+  },
+  {
+    key: 'date_of_birth',
+    label: 'Date of Birth',
+    pattern: /^(?:date\s+of\s+birth|birth\s*date|dob)$/i,
+  },
+  {
+    key: 'work_mode_preference',
+    label: 'Work Mode Preference',
+    pattern: /^(?:work\s+mode(?:\s+preference)?|preferred\s+work\s+mode|work\s+arrangement)$/i,
+  },
+  {
+    key: 'linkedin_url',
+    label: 'LinkedIn URL',
+    pattern: /^linkedin(?:\s+url|\s+profile)?$/i,
+  },
+  {
+    key: 'github_url',
+    label: 'GitHub URL',
+    pattern: /^github(?:\s+url|\s+profile)?$/i,
+  },
+];
 
 const OTP_EXPIRY_SECONDS = 600;
 const RESEND_COOLDOWN_SECONDS = 30;
@@ -155,6 +230,63 @@ export function writeStoredSession(sessionPayload) {
 export function clearStoredSession() {
   const session = getSafeStorage('session');
   session?.removeItem(SESSION_KEY_AUTH);
+}
+
+/**
+ * Validates an uploaded document against OpenAPI v1.1 allowlist constraints:
+ * `.pdf`, `.docx`, `.txt`, non-empty, and `<= 5 MB` (5,242,880 bytes).
+ *
+ * @param {{ name?: string, size?: number, type?: string } | null | undefined} file
+ * @returns {{ ok: boolean, extension?: string, sizeBytes?: number, error: string | null }}
+ */
+export function validateDocumentFile(file) {
+  if (!file || typeof file !== 'object') {
+    return { ok: false, error: 'Please select a file to upload.' };
+  }
+
+  const name = typeof file.name === 'string' ? file.name.trim() : '';
+  if (!name) {
+    return { ok: false, error: 'Selected file must have a valid filename.' };
+  }
+
+  const lastDot = name.lastIndexOf('.');
+  const extension = lastDot >= 0 ? name.slice(lastDot).toLowerCase() : '';
+  if (!ALLOWED_DOCUMENT_EXTENSIONS.includes(extension)) {
+    return {
+      ok: false,
+      error: `Unsupported file type (${extension || 'unknown'}). Allowed formats: .pdf, .docx, .txt.`,
+    };
+  }
+
+  const size = typeof file.size === 'number' ? file.size : NaN;
+  if (!Number.isFinite(size) || size <= 0) {
+    return {
+      ok: false,
+      error: 'Selected file is empty (0 bytes). Choose a non-empty document.',
+    };
+  }
+
+  if (size > MAX_DOCUMENT_BYTES) {
+    const mb = (size / (1024 * 1024)).toFixed(2);
+    return {
+      ok: false,
+      error: `File size (${mb} MB) exceeds the 5 MB limit.`,
+    };
+  }
+
+  const mime = typeof file.type === 'string' ? file.type.trim().toLowerCase() : '';
+  if (
+    mime &&
+    mime !== 'application/octet-stream' &&
+    !ALLOWED_DOCUMENT_MIME_TYPES.includes(mime)
+  ) {
+    return {
+      ok: false,
+      error: `Disallowed MIME type (${mime}). Allowed formats: PDF, DOCX, and plain text.`,
+    };
+  }
+
+  return { ok: true, extension, sizeBytes: size, error: null };
 }
 
 /**
@@ -743,4 +875,758 @@ export async function exchangeOAuthCode(provider, { code, state }, options = {})
     }
     throw error;
   }
+}
+
+// --- OpenAPI v1.1 Extension Linking & Personal Document Vault (Module 5B) ---
+
+function createSeededMockVaultState() {
+  return {
+    documents: [
+      {
+        document_id: 'doc_synth_resume_01',
+        filename: 'Candidate_1_Resume.pdf',
+        mime_type: 'application/pdf',
+        doc_category: 'resume',
+        size_bytes: 4133,
+        status: 'indexed',
+        uploaded_at: '2026-11-23T10:00:00Z',
+        pending_facts_count: 0,
+        approved_facts_count: 3,
+      },
+      {
+        document_id: 'doc_synth_cover_01',
+        filename: 'Candidate_1_CoverLetter.pdf',
+        mime_type: 'application/pdf',
+        doc_category: 'cover_letter',
+        size_bytes: 2179,
+        status: 'indexed',
+        uploaded_at: '2026-11-23T10:02:00Z',
+        pending_facts_count: 0,
+        approved_facts_count: 1,
+      },
+      {
+        document_id: 'doc_synth_personal_01',
+        filename: 'Personal_Details_Synthetic.txt',
+        mime_type: 'text/plain',
+        doc_category: 'personal_record',
+        size_bytes: 612,
+        status: 'indexed',
+        uploaded_at: '2026-11-23T10:05:00Z',
+        pending_facts_count: 0,
+        approved_facts_count: 3,
+      },
+    ],
+    facts: [
+      {
+        fact_id: 'fact_synth_father_01',
+        fact_key: 'father_name',
+        fact_label: "Father's Name",
+        fact_value: 'Rajesh Sharma (Synthetic)',
+        source_document_id: 'doc_synth_personal_01',
+        source_filename: 'Personal_Details_Synthetic.txt',
+        source_excerpt: "Father's Name: Rajesh Sharma (Synthetic)",
+        confidence: 0.97,
+        approval_status: 'approved',
+      },
+      {
+        fact_id: 'fact_synth_mother_01',
+        fact_key: 'mother_name',
+        fact_label: "Mother's Name",
+        fact_value: 'Sunita Sharma (Synthetic)',
+        source_document_id: 'doc_synth_personal_01',
+        source_filename: 'Personal_Details_Synthetic.txt',
+        source_excerpt: "Mother's Name: Sunita Sharma (Synthetic)",
+        confidence: 0.97,
+        approval_status: 'approved',
+      },
+      {
+        fact_id: 'fact_synth_perm_addr_01',
+        fact_key: 'permanent_address',
+        fact_label: 'Permanent Address',
+        fact_value: '42 Synthetic Tech Park Road, Bengaluru, Karnataka 560001',
+        source_document_id: 'doc_synth_personal_01',
+        source_filename: 'Personal_Details_Synthetic.txt',
+        source_excerpt:
+          'Permanent Address: 42 Synthetic Tech Park Road, Bengaluru, Karnataka 560001',
+        confidence: 0.95,
+        approval_status: 'approved',
+      },
+      {
+        fact_id: 'fact_synth_ctc_01',
+        fact_key: 'expected_ctc',
+        fact_label: 'Expected Annual CTC',
+        fact_value: '24 LPA',
+        source_document_id: 'doc_synth_resume_01',
+        source_filename: 'Candidate_1_Resume.pdf',
+        source_excerpt: 'Expected CTC: 24 LPA | Notice Period: 30 Days',
+        confidence: 0.92,
+        approval_status: 'approved',
+      },
+      {
+        fact_id: 'fact_synth_notice_01',
+        fact_key: 'notice_period_days',
+        fact_label: 'Notice Period (Days)',
+        fact_value: '30',
+        source_document_id: 'doc_synth_resume_01',
+        source_filename: 'Candidate_1_Resume.pdf',
+        source_excerpt: 'Notice Period: 30 Days',
+        confidence: 0.94,
+        approval_status: 'approved',
+      },
+      {
+        fact_id: 'fact_synth_exp_years_01',
+        fact_key: 'total_experience_years',
+        fact_label: 'Total Years of Experience',
+        fact_value: '6 years',
+        source_document_id: 'doc_synth_resume_01',
+        source_filename: 'Candidate_1_Resume.pdf',
+        source_excerpt:
+          'Senior Backend Engineer with 6 years of experience in Python and FastAPI',
+        confidence: 0.93,
+        approval_status: 'approved',
+      },
+      {
+        fact_id: 'fact_synth_work_mode_01',
+        fact_key: 'work_mode_preference',
+        fact_label: 'Work Mode Preference',
+        fact_value: 'Hybrid',
+        source_document_id: 'doc_synth_cover_01',
+        source_filename: 'Candidate_1_CoverLetter.pdf',
+        source_excerpt: 'Preferred collaboration model: Hybrid in Bengaluru',
+        confidence: 0.91,
+        approval_status: 'approved',
+      },
+    ],
+    linkStatus: {
+      linked: false,
+      linked_at: null,
+      extension_version: null,
+    },
+    pendingLinkCodes: {},
+    counter: 10,
+  };
+}
+
+let mockVaultCache = null;
+
+function loadMockVaultState() {
+  const session = getSafeStorage('session');
+  if (session) {
+    try {
+      const raw = session.getItem(SESSION_KEY_MOCK_VAULT);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          parsed &&
+          Array.isArray(parsed.documents) &&
+          Array.isArray(parsed.facts) &&
+          parsed.linkStatus
+        ) {
+          mockVaultCache = parsed;
+          return mockVaultCache;
+        }
+      }
+    } catch {
+      // Fall back to fresh seeded mock vault state
+    }
+  }
+
+  if (!mockVaultCache) {
+    mockVaultCache = createSeededMockVaultState();
+    saveMockVaultState(mockVaultCache);
+  }
+  return mockVaultCache;
+}
+
+function saveMockVaultState(state) {
+  mockVaultCache = state;
+  const session = getSafeStorage('session');
+  if (session) {
+    try {
+      session.setItem(SESSION_KEY_MOCK_VAULT, JSON.stringify(state));
+    } catch {
+      // Ignore storage quota errors in mock session
+    }
+  }
+}
+
+export function resetMockVaultState() {
+  const fresh = createSeededMockVaultState();
+  saveMockVaultState(fresh);
+  return fresh;
+}
+
+function recalculateDocumentCounts(state) {
+  for (const doc of state.documents) {
+    const docFacts = state.facts.filter(
+      (f) => f.source_document_id === doc.document_id,
+    );
+    const pendingCount = docFacts.filter(
+      (f) => f.approval_status === 'pending_review',
+    ).length;
+    const approvedCount = docFacts.filter(
+      (f) => f.approval_status === 'approved',
+    ).length;
+    doc.pending_facts_count = pendingCount;
+    doc.approved_facts_count = approvedCount;
+    doc.status = pendingCount > 0 ? 'pending_review' : 'indexed';
+  }
+}
+
+function normalizeFactKeyFromLabel(rawLabel) {
+  return String(rawLabel || '')
+    .toLowerCase()
+    .replace(/['’]s\b/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64);
+}
+
+function extractPendingFactsFromPlainText(rawText, documentId, filename, state) {
+  const capped = String(rawText || '').slice(0, MAX_EXTRACTED_CHARS);
+  const lines = capped.split(/\r?\n/);
+  const extracted = [];
+  const seenKeys = new Set();
+
+  for (const rawLine of lines) {
+    if (extracted.length >= 25) {
+      break;
+    }
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#') || !line.includes(':')) {
+      continue;
+    }
+
+    const colonIdx = line.indexOf(':');
+    const rawLabel = line.slice(0, colonIdx).trim();
+    const rawValue = line.slice(colonIdx + 1).trim();
+
+    if (
+      rawLabel.length < 2 ||
+      rawLabel.length > 80 ||
+      rawValue.length < 1 ||
+      rawValue.length > 400
+    ) {
+      continue;
+    }
+
+    if (SENSITIVE_FACT_LINE_REGEX.test(rawLabel)) {
+      continue;
+    }
+
+    let factKey = null;
+    let factLabel = rawLabel;
+    for (const rule of KNOWN_FACT_EXTRACTORS) {
+      if (rule.pattern.test(rawLabel)) {
+        factKey = rule.key;
+        factLabel = rule.label;
+        break;
+      }
+    }
+    if (!factKey) {
+      factKey = normalizeFactKeyFromLabel(rawLabel);
+    }
+    if (!factKey || seenKeys.has(factKey)) {
+      continue;
+    }
+    seenKeys.add(factKey);
+
+    state.counter += 1;
+    extracted.push({
+      fact_id: `fact_mock_${state.counter}`,
+      fact_key: factKey,
+      fact_label: factLabel,
+      fact_value: rawValue,
+      source_document_id: documentId,
+      source_filename: filename,
+      source_excerpt: line.slice(0, 220),
+      confidence: 0.92,
+      approval_status: 'pending_review',
+    });
+  }
+
+  return extracted;
+}
+
+function buildSimulatedBinaryFacts(documentId, filename, docCategory, state) {
+  const parserNote =
+    'Simulated offline preview — full server-side pypdf/python-docx extraction runs with Live Backend v1.1 (scanned image-only PDFs require manual entry).';
+  const templates =
+    docCategory === 'personal_record'
+      ? [
+          {
+            fact_key: 'father_name',
+            fact_label: "Father's Name",
+            fact_value: 'Rajesh Sharma (Synthetic — Review & Edit)',
+          },
+          {
+            fact_key: 'permanent_address',
+            fact_label: 'Permanent Address',
+            fact_value: '42 Synthetic Tech Park Road, Bengaluru 560001',
+          },
+        ]
+      : [
+          {
+            fact_key: 'expected_ctc',
+            fact_label: 'Expected Annual CTC',
+            fact_value: '24 LPA (Simulated Preview — Edit before approving)',
+          },
+          {
+            fact_key: 'notice_period_days',
+            fact_label: 'Notice Period (Days)',
+            fact_value: '30',
+          },
+        ];
+
+  return templates.map((tpl) => {
+    state.counter += 1;
+    return {
+      fact_id: `fact_mock_${state.counter}`,
+      fact_key: tpl.fact_key,
+      fact_label: tpl.fact_label,
+      fact_value: tpl.fact_value,
+      source_document_id: documentId,
+      source_filename: filename,
+      source_excerpt: parserNote,
+      confidence: 0.82,
+      approval_status: 'pending_review',
+    };
+  });
+}
+
+async function readTextFromFileLike(file) {
+  if (typeof file?.text === 'function') {
+    return file.text();
+  }
+  if (typeof file?.content === 'string') {
+    return file.content;
+  }
+  if (typeof file?.arrayBuffer === 'function') {
+    const buf = await file.arrayBuffer();
+    return new TextDecoder('utf-8').decode(buf);
+  }
+  return '';
+}
+
+function requireAuthToken(token) {
+  if (typeof token !== 'string' || token.trim().length === 0) {
+    throw new ApiError(401, 'unauthorized', 'Authentication required.');
+  }
+  return token.trim();
+}
+
+/**
+ * POST /api/v1/auth/extension-link/start
+ */
+export async function startExtensionLink(token, options = {}) {
+  const authToken = requireAuthToken(token);
+  const { apiMode, apiBaseUrl, nowMs } = resolveRuntimeOptions(options);
+
+  if (apiMode === 'mock') {
+    const state = loadMockVaultState();
+    state.counter += 1;
+    const linkCode = `hl_link_mock_${state.counter}_${(nowMs % 100000).toString(36)}`;
+    state.pendingLinkCodes[linkCode] = nowMs + 120_000;
+    saveMockVaultState(state);
+    return {
+      link_code: linkCode,
+      expires_in_seconds: 120,
+    };
+  }
+
+  return requestLiveJson(apiBaseUrl, '/api/v1/auth/extension-link/start', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${authToken}` },
+  });
+}
+
+/**
+ * Confirms a mock-mode link code exchange after the Chrome extension completes its
+ * live bridge handshake (`EXCHANGE_LINK_CODE` -> `LINK_RESULT`).
+ */
+export function confirmMockExtensionLink(
+  token,
+  { linkCode = null, extensionVersion = '0.1.0', linkedAt = null } = {},
+  options = {},
+) {
+  requireAuthToken(token);
+  const { nowMs } = resolveRuntimeOptions(options);
+  const state = loadMockVaultState();
+
+  if (linkCode) {
+    const expiresAt = state.pendingLinkCodes[linkCode];
+    if (expiresAt && nowMs > expiresAt) {
+      delete state.pendingLinkCodes[linkCode];
+      saveMockVaultState(state);
+      throw new ApiError(
+        400,
+        'link_code_expired',
+        'Extension link code expired. Generate a fresh 2-minute code.',
+      );
+    }
+    delete state.pendingLinkCodes[linkCode];
+  }
+
+  state.linkStatus = {
+    linked: true,
+    linked_at: linkedAt || new Date(nowMs).toISOString(),
+    extension_version: extensionVersion || '0.1.0',
+  };
+  saveMockVaultState(state);
+  return { ...state.linkStatus };
+}
+
+/**
+ * GET /api/v1/auth/extension-link/status
+ */
+export async function getExtensionLinkStatus(token, options = {}) {
+  const authToken = requireAuthToken(token);
+  const { apiMode, apiBaseUrl } = resolveRuntimeOptions(options);
+
+  if (apiMode === 'mock') {
+    const state = loadMockVaultState();
+    return {
+      linked: Boolean(state.linkStatus?.linked),
+      linked_at: state.linkStatus?.linked_at ?? null,
+      extension_version: state.linkStatus?.extension_version ?? null,
+    };
+  }
+
+  return requestLiveJson(apiBaseUrl, '/api/v1/auth/extension-link/status', {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${authToken}` },
+  });
+}
+
+/**
+ * DELETE /api/v1/auth/extension-link
+ */
+export async function revokeExtensionLink(token, options = {}) {
+  const authToken = requireAuthToken(token);
+  const { apiMode, apiBaseUrl } = resolveRuntimeOptions(options);
+
+  if (apiMode === 'mock') {
+    const state = loadMockVaultState();
+    state.linkStatus = {
+      linked: false,
+      linked_at: null,
+      extension_version: null,
+    };
+    state.pendingLinkCodes = {};
+    saveMockVaultState(state);
+    return { revoked: true, linked: false };
+  }
+
+  const res = await requestLiveJson(apiBaseUrl, '/api/v1/auth/extension-link', {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${authToken}` },
+  });
+  return { revoked: Boolean(res?.revoked ?? true), linked: false };
+}
+
+/**
+ * GET /api/v1/documents
+ */
+export async function listDocuments(token, options = {}) {
+  const authToken = requireAuthToken(token);
+  const { apiMode, apiBaseUrl } = resolveRuntimeOptions(options);
+
+  if (apiMode === 'mock') {
+    const state = loadMockVaultState();
+    recalculateDocumentCounts(state);
+    saveMockVaultState(state);
+    return {
+      documents: state.documents.map((doc) => ({ ...doc })),
+    };
+  }
+
+  return requestLiveJson(apiBaseUrl, '/api/v1/documents', {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${authToken}` },
+  });
+}
+
+/**
+ * POST /api/v1/documents/upload
+ */
+export async function uploadDocument(
+  token,
+  file,
+  docCategory = 'personal_record',
+  options = {},
+) {
+  const authToken = requireAuthToken(token);
+  const validation = validateDocumentFile(file);
+  if (!validation.ok) {
+    throw new ApiError(400, 'invalid_document', validation.error);
+  }
+
+  const category = VALID_DOC_CATEGORIES.has(docCategory)
+    ? docCategory
+    : 'other';
+  const { apiMode, apiBaseUrl, nowMs } = resolveRuntimeOptions(options);
+
+  if (apiMode === 'mock') {
+    const state = loadMockVaultState();
+    state.counter += 1;
+    const documentId = `doc_mock_${state.counter}`;
+    const filename = file.name.trim();
+    const mimeType =
+      validation.extension === '.pdf'
+        ? 'application/pdf'
+        : validation.extension === '.docx'
+          ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          : 'text/plain';
+
+    let pendingFacts = [];
+    if (validation.extension === '.txt') {
+      const text = await readTextFromFileLike(file);
+      pendingFacts = extractPendingFactsFromPlainText(
+        text,
+        documentId,
+        filename,
+        state,
+      );
+    } else {
+      pendingFacts = buildSimulatedBinaryFacts(
+        documentId,
+        filename,
+        category,
+        state,
+      );
+    }
+
+    const docRecord = {
+      document_id: documentId,
+      filename,
+      mime_type: mimeType,
+      doc_category: category,
+      size_bytes: validation.sizeBytes,
+      status: pendingFacts.length > 0 ? 'pending_review' : 'indexed',
+      uploaded_at: new Date(nowMs).toISOString(),
+      pending_facts_count: pendingFacts.length,
+      approved_facts_count: 0,
+    };
+
+    state.documents.unshift(docRecord);
+    state.facts.push(...pendingFacts);
+    recalculateDocumentCounts(state);
+    saveMockVaultState(state);
+
+    return {
+      document: { ...docRecord },
+      pending_facts: pendingFacts.map((f) => ({ ...f })),
+    };
+  }
+
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+  formData.append('doc_category', category);
+
+  return requestLiveJson(apiBaseUrl, '/api/v1/documents/upload', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${authToken}` },
+    body: formData,
+  });
+}
+
+/**
+ * GET /api/v1/documents/{document_id}/facts
+ */
+export async function getDocumentFacts(token, documentId, options = {}) {
+  const authToken = requireAuthToken(token);
+  const { apiMode, apiBaseUrl } = resolveRuntimeOptions(options);
+
+  if (apiMode === 'mock') {
+    const state = loadMockVaultState();
+    const exists = state.documents.some((d) => d.document_id === documentId);
+    if (!exists) {
+      throw new ApiError(404, 'not_found', 'Document not found.');
+    }
+    return {
+      document_id: documentId,
+      facts: state.facts
+        .filter((f) => f.source_document_id === documentId)
+        .map((f) => ({ ...f })),
+    };
+  }
+
+  return requestLiveJson(
+    apiBaseUrl,
+    `/api/v1/documents/${encodeURIComponent(documentId)}/facts`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${authToken}` },
+    },
+  );
+}
+
+/**
+ * PATCH /api/v1/documents/{document_id}/facts
+ */
+export async function reviewDocumentFacts(
+  token,
+  documentId,
+  updates,
+  options = {},
+) {
+  const authToken = requireAuthToken(token);
+  if (!Array.isArray(updates) || updates.length === 0) {
+    throw new ApiError(
+      400,
+      'invalid_request',
+      'At least one fact review update is required.',
+    );
+  }
+
+  const { apiMode, apiBaseUrl } = resolveRuntimeOptions(options);
+
+  if (apiMode === 'mock') {
+    const state = loadMockVaultState();
+    const docExists = state.documents.some((d) => d.document_id === documentId);
+    if (!docExists) {
+      throw new ApiError(404, 'not_found', 'Document not found.');
+    }
+
+    const validStatuses = new Set(['pending_review', 'approved', 'rejected']);
+    let updatedCount = 0;
+
+    for (const upd of updates) {
+      if (!upd || typeof upd.fact_id !== 'string') {
+        continue;
+      }
+      const target = state.facts.find(
+        (f) =>
+          f.fact_id === upd.fact_id && f.source_document_id === documentId,
+      );
+      if (!target) {
+        continue;
+      }
+      if (validStatuses.has(upd.approval_status)) {
+        target.approval_status = upd.approval_status;
+      }
+      if (
+        typeof upd.fact_value === 'string' &&
+        upd.fact_value.trim().length > 0
+      ) {
+        target.fact_value = upd.fact_value.trim().slice(0, 500);
+      }
+      if (
+        typeof upd.fact_label === 'string' &&
+        upd.fact_label.trim().length > 0
+      ) {
+        target.fact_label = upd.fact_label.trim().slice(0, 160);
+      }
+      updatedCount += 1;
+    }
+
+    recalculateDocumentCounts(state);
+    saveMockVaultState(state);
+
+    return {
+      document_id: documentId,
+      updated_count: updatedCount,
+      facts: state.facts
+        .filter((f) => f.source_document_id === documentId)
+        .map((f) => ({ ...f })),
+    };
+  }
+
+  return requestLiveJson(
+    apiBaseUrl,
+    `/api/v1/documents/${encodeURIComponent(documentId)}/facts`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({ updates }),
+    },
+  );
+}
+
+/**
+ * DELETE /api/v1/documents/{document_id}
+ */
+export async function deleteDocument(token, documentId, options = {}) {
+  const authToken = requireAuthToken(token);
+  const { apiMode, apiBaseUrl } = resolveRuntimeOptions(options);
+
+  if (apiMode === 'mock') {
+    const state = loadMockVaultState();
+    const prevLen = state.documents.length;
+    state.documents = state.documents.filter(
+      (d) => d.document_id !== documentId,
+    );
+    if (state.documents.length === prevLen) {
+      throw new ApiError(404, 'not_found', 'Document not found.');
+    }
+    // Cascade delete all extracted facts linked to this document
+    state.facts = state.facts.filter(
+      (f) => f.source_document_id !== documentId,
+    );
+    saveMockVaultState(state);
+    return { deleted: true, document_id: documentId };
+  }
+
+  return requestLiveJson(
+    apiBaseUrl,
+    `/api/v1/documents/${encodeURIComponent(documentId)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${authToken}` },
+    },
+  );
+}
+
+/**
+ * GET /api/v1/facts (strictly approved facts only)
+ */
+export async function listApprovedFacts(token, options = {}) {
+  const authToken = requireAuthToken(token);
+  const { apiMode, apiBaseUrl } = resolveRuntimeOptions(options);
+
+  if (apiMode === 'mock') {
+    const state = loadMockVaultState();
+    return {
+      facts: state.facts
+        .filter((f) => f.approval_status === 'approved')
+        .map((f) => ({ ...f })),
+    };
+  }
+
+  return requestLiveJson(apiBaseUrl, '/api/v1/facts', {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${authToken}` },
+  });
+}
+
+/**
+ * DELETE /api/v1/facts/{fact_id}
+ */
+export async function deleteFact(token, factId, options = {}) {
+  const authToken = requireAuthToken(token);
+  const { apiMode, apiBaseUrl } = resolveRuntimeOptions(options);
+
+  if (apiMode === 'mock') {
+    const state = loadMockVaultState();
+    const prevLen = state.facts.length;
+    state.facts = state.facts.filter((f) => f.fact_id !== factId);
+    if (state.facts.length === prevLen) {
+      throw new ApiError(404, 'not_found', 'Fact not found.');
+    }
+    recalculateDocumentCounts(state);
+    saveMockVaultState(state);
+    return { deleted: true, fact_id: factId };
+  }
+
+  return requestLiveJson(
+    apiBaseUrl,
+    `/api/v1/facts/${encodeURIComponent(factId)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${authToken}` },
+    },
+  );
 }

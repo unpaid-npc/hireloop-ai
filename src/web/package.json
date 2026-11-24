@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "test:auth": "node scripts/verifyAuthAdapter.mjs",
+    "test:vault": "node scripts/verifyDocumentVault.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -31,7 +31,9 @@ function scrollAfterAuthReturn() {
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const behavior = prefersReduced ? 'auto' : 'smooth';
 
-  const vaultTarget = document.getElementById('vault-gate');
+  const vaultTarget =
+    document.getElementById('documents') ||
+    document.getElementById('vault-gate');
   if (vaultTarget) {
     vaultTarget.scrollIntoView({ behavior, block: 'start' });
     return;

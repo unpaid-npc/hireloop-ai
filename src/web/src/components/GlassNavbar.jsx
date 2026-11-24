@@ -63,7 +63,7 @@ export default function GlassNavbar() {
             {isAuthenticated ? (
               <div className="hidden items-center gap-2 sm:flex">
                 <a
-                  href="#vault-gate"
+                  href="#documents"
                   className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#2f3031] bg-[#111214] px-2.5 py-1.5 text-[12.5px] font-medium text-[#e6e6e6] transition hover:border-[#454647] hover:text-white"
                 >
                   <FolderLock className="h-3.5 w-3.5 text-[#9c9c9d]" aria-hidden="true" />
@@ -156,7 +156,7 @@ export default function GlassNavbar() {
                 </div>
 
                 <a
-                  href="#vault-gate"
+                  href="#documents"
                   onClick={() => setMobileOpen(false)}
                   className="inline-flex w-full items-center justify-center gap-1.5 rounded-[8px] border border-[#2f3031] bg-[#111214] px-3 py-2 text-[13px] font-medium text-[#e6e6e6] hover:border-[#454647] hover:text-white"
                 >
