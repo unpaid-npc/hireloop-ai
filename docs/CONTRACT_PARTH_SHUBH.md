@@ -2,33 +2,35 @@
 
 This document is the shared technical agreement between **Parth Lalit (32% — Extension Lead, GitHub Admin & PR Gatekeeper)** and **Shubh Yadav (32% — Backend & AI Lead)**. Any breaking change to branding identifiers, folder ownership, or locked v1 API schemas requires mutual approval before merging to `dev`. For the full four-member `32% / 32% / 18% / 18%` allocation and live provenance ledger, see [docs/WORK_ALLOCATION_AND_STATUS.md](WORK_ALLOCATION_AND_STATUS.md).
 
-> **Canonical Machine-Readable Contract:** [docs/openapi.yaml](openapi.yaml) (`OpenAPI 3.1.0`, `version: 1.1.0`) is the authoritative schema contract shared across `src/extension/`, `src/web/`, and `src/backend/`.
+> **Canonical Machine-Readable Contract:** [docs/openapi.yaml](openapi.yaml) (`OpenAPI 3.1.0`, `version: 1.1.0`) is the authoritative schema contract shared across `src/extension/`, `src/web/`, and `src/backend/`.  
+> **Shubh v1.1 Handoff Pack:** Packaged externally as `shubh-backend-v2-handoff.zip` (containing `openapi.yaml`, `.env.example.v1.1`, `MIGRATION_V1_TO_V1_1.md`, `HANDOFF_SHUBH_V2.md`, `ANTIGRAVITY_PROMPT_FOR_SHUBH_V2.txt`, and stdlib-only live compatibility checker `verify_v1_1_contract.py`).
 
 ---
 
 ## Versioning & Backward Compatibility Policy (v1.0 -> v1.1)
 
 - **Strictly Additive under `/api/v1/`:** Every v1.1 capability (SMTP OTP auth, OAuth discovery, backend-verified extension linking, multi-document `.pdf`/`.docx`/`.txt` personal vault, user-reviewed personal facts, and source/conflict attribution on `/api/v1/map-fields`) is purely additive and never alters or removes existing v1.0 request/response keys.
-- **Capability Discovery & Graceful v1.0 Degradation:** Both `src/extension/` (via `utils/contractAdapter.js` + `utils/apiClient.js`) and `src/web/` MUST inspect `GET /health` (`api_contract_version` and `capabilities`) before invoking v1.1 features and MUST handle HTTP `404` / `501` responses on unimplemented v1.1 routes gracefully (returning `{ supported: false }` without breaking Tier 1 / Tier 2 / Tier 3 autofill on Shubh's v1.0 backend).
+- **Capability Discovery & Graceful v1.0 Degradation:** Both `src/extension/` (via `utils/contractAdapter.js` + `utils/apiClient.js`, `VERIFIED_ON_DEV`) and `src/web/` (via `src/services/apiAdapter.js`, `VERIFIED_LOCALLY_MOCK` on `local/web-handoff`) MUST inspect `GET /health` (`api_contract_version` and `capabilities`) before invoking v1.1 features and MUST handle HTTP `404` / `501` responses on unimplemented v1.1 routes gracefully (returning `{ supported: false }` without breaking Tier 1 / Tier 2 / Tier 3 autofill on Shubh's v1.0 backend).
+- **Live Contract Verification:** Once Shubh implements v1.1 on `src/backend/`, run `python verify_v1_1_contract.py --base-url http://127.0.0.1:8000` from `shubh-backend-v2-handoff.zip` to verify `/health`, `/api/v1/auth/providers`, unconfigured OAuth `503` handling, `401` protection on `/api/v1/documents` & `/api/v1/facts`, and invalid `hl_link_` rejection on `/api/v1/auth/extension-link/exchange`.
 - **Per-User Retrieval Only (Zero Model Training):** Personal documents and user-approved facts are tenant-isolated by server-derived `candidate_id` and used strictly for per-user retrieval — never shared across candidates and never used for model training.
 
-### Endpoint Implementation Status
+### Endpoint & Verification Status
 
-| Route | Contract Version | Status | Notes |
-| :--- | :---: | :--- | :--- |
-| `GET /health` | v1.0 (+ v1.1 additive fields) | `VERIFIED_LOCALLY (Shubh v1.0)` | v1.1 adds optional `api_contract_version` & `capabilities` |
-| `GET /api/v1/auth/me` | v1.0 | `VERIFIED_LOCALLY (Shubh v1.0)` | Returns server-derived `candidate_id` & `auth_mode` |
-| `POST /api/v1/profile/resume` | v1.0 | `VERIFIED_LOCALLY (Shubh v1.0)` | 5 MB + `%PDF-` validation, Docling/`pypdf` parser |
-| `GET /api/v1/profile/me` | v1.0 | `VERIFIED_LOCALLY (Shubh v1.0)` | Persisted profile, work history, education, `chunks_count` |
-| `DELETE /api/v1/profile/me` | v1.0 | `VERIFIED_LOCALLY (Shubh v1.0)` | Cascading deletion of all candidate rows & vectors |
-| `POST /api/v1/map-fields` | v1.0 (+ v1.1 additive fields) | `VERIFIED_LOCALLY (Shubh v1.0)` | v1.1 adds optional `source_type`, `source_label`, `conflict_warning`, `alternatives` |
-| `POST /api/v1/learn-edits` | v1.0 | `VERIFIED_LOCALLY (Shubh v1.0)` | Confirmation-gated Node 5 ingestion (`saved_count`, `skipped_sensitive_count`) |
-| `GET /api/v1/auth/providers` | v1.1 | `CONTRACT_SPECIFIED (Pending Shubh v2 Handoff)` | Provider availability flags (`smtp_otp`, `google_oauth`, `github_oauth`) |
-| `POST /api/v1/auth/register`, `verify-otp`, `resend-otp`, `login`, `logout` | v1.1 | `CONTRACT_SPECIFIED (Pending Shubh v2 Handoff)` | 6-digit SMTP OTP + rate limiting (429) |
-| `GET /api/v1/auth/oauth/{provider}/start`, `POST .../exchange` | v1.1 | `CONTRACT_SPECIFIED (Pending Shubh v2 Handoff)` | Google & GitHub OAuth (503 `provider_not_configured` if unset) |
-| `POST /api/v1/auth/extension-link/start`, `exchange`, `GET .../status`, `DELETE .../extension-link` | v1.1 | `CONTRACT_SPECIFIED (Pending Shubh v2 Handoff)` | Backend-verified 120s one-time link code -> scoped extension token |
-| `GET /api/v1/documents`, `POST /api/v1/documents/upload`, `DELETE /api/v1/documents/{document_id}` | v1.1 | `CONTRACT_SPECIFIED (Pending Shubh v2 Handoff)` | Multi-doc vault (`.pdf`, `.docx`, `.txt`; 5 MB; 15 pages / 50k chars) |
-| `GET/PATCH /api/v1/documents/{document_id}/facts`, `GET /api/v1/facts`, `DELETE /api/v1/facts/{fact_id}` | v1.1 | `CONTRACT_SPECIFIED (Pending Shubh v2 Handoff)` | Explicit `pending_review -> approved/rejected` user review workflow |
+| Route | Contract Version | Backend Status | Client Status (Extension / Web) | Notes |
+| :--- | :---: | :--- | :--- | :--- |
+| `GET /health` | v1.0 (+ v1.1 additive fields) | `VERIFIED_LOCALLY (Shubh v1.0)` | Ext `VERIFIED_ON_DEV` · Web `VERIFIED_LOCALLY_MOCK` | v1.1 adds optional `api_contract_version` & `capabilities` |
+| `GET /api/v1/auth/me` | v1.0 | `VERIFIED_LOCALLY (Shubh v1.0)` | Ext `VERIFIED_ON_DEV` | Returns server-derived `candidate_id` & `auth_mode` |
+| `POST /api/v1/profile/resume` | v1.0 | `VERIFIED_LOCALLY (Shubh v1.0)` | Ext `VERIFIED_ON_DEV` | 5 MB + `%PDF-` validation, Docling/`pypdf` parser |
+| `GET /api/v1/profile/me` | v1.0 | `VERIFIED_LOCALLY (Shubh v1.0)` | Ext `VERIFIED_ON_DEV` | Persisted profile, work history, education, `chunks_count` |
+| `DELETE /api/v1/profile/me` | v1.0 | `VERIFIED_LOCALLY (Shubh v1.0)` | Ext `VERIFIED_ON_DEV` | Cascading deletion of all candidate rows & vectors |
+| `POST /api/v1/map-fields` | v1.0 (+ v1.1 additive fields) | `VERIFIED_LOCALLY (Shubh v1.0)` | Ext `VERIFIED_ON_DEV` (incl. v1.1 attribution/conflicts) | v1.1 adds optional `source_type`, `source_label`, `conflict_warning`, `alternatives` |
+| `POST /api/v1/learn-edits` | v1.0 | `VERIFIED_LOCALLY (Shubh v1.0)` | Ext `VERIFIED_ON_DEV` | Confirmation-gated Node 5 ingestion (`saved_count`, `skipped_sensitive_count`) |
+| `GET /api/v1/auth/providers` | v1.1 | `CONTRACT_SPECIFIED_PENDING_SHUBH_V1_1` | Web `VERIFIED_LOCALLY_MOCK` | Provider availability flags (`smtp_otp`, `smtp_dev_console_fallback`, `google_oauth`, `github_oauth`) |
+| `POST /api/v1/auth/register`, `verify-otp`, `resend-otp`, `login`, `logout` | v1.1 | `CONTRACT_SPECIFIED_PENDING_SHUBH_V1_1` | Web `VERIFIED_LOCALLY_MOCK` (`test:auth` 5/5) | 6-digit hashed SMTP OTP, 5-attempt `429` lockout, 30s cooldown |
+| `GET /api/v1/auth/oauth/{provider}/start`, `POST .../exchange` | v1.1 | `CONTRACT_SPECIFIED_PENDING_SHUBH_V1_1` | Web `VERIFIED_LOCALLY_MOCK` | Google & GitHub OAuth (HTTP `503 provider_not_configured` if unset) |
+| `POST /api/v1/auth/extension-link/start`, `exchange`, `GET .../status`, `DELETE .../extension-link` | v1.1 | `CONTRACT_SPECIFIED_PENDING_SHUBH_V1_1` | Ext `VERIFIED_ON_DEV` (`test:bridge` 4/4) · Web `VERIFIED_LOCALLY_MOCK` (`test:vault` 5/5) | Single-use 120s `hl_link_` code exchanged privately by `background.js` |
+| `GET /api/v1/documents`, `POST /api/v1/documents/upload`, `DELETE /api/v1/documents/{document_id}` | v1.1 | `CONTRACT_SPECIFIED_PENDING_SHUBH_V1_1` | Ext `VERIFIED_ON_DEV` · Web `VERIFIED_LOCALLY_MOCK` | Multi-doc vault (`.pdf`, `.docx`, `.txt`; 5 MB; 15 pages / 50k chars; cascade delete) |
+| `GET/PATCH /api/v1/documents/{document_id}/facts`, `GET /api/v1/facts`, `DELETE /api/v1/facts/{fact_id}` | v1.1 | `CONTRACT_SPECIFIED_PENDING_SHUBH_V1_1` | Ext `VERIFIED_ON_DEV` (`test:engine` 4/4) · Web `VERIFIED_LOCALLY_MOCK` (`test:vault` 5/5) | Explicit `pending_review -> approved/rejected` user review workflow |
 
 ---
 
