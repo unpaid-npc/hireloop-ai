@@ -1,15 +1,24 @@
+import { detectPortalAdapter } from '@/utils/atsAdapters';
 import {
   applyFieldResolution,
   clearConfidenceUi,
   markElementAmber,
+  markElementAutoFilled,
   markFileAttached,
+  renderReviewDrawerContent,
+  REVIEW_DRAWER_STYLES,
 } from '@/utils/confidenceUi';
 import {
   STORAGE_KEY_PROFILE,
   STORAGE_KEY_WORK_EXPERIENCES,
 } from '@/utils/defaultSyntheticProfile';
-import { distillCareerPageDOM } from '@/utils/domDistiller';
+import {
+  distillCareerPageDOM,
+  queryDeepByFieldUid,
+} from '@/utils/domDistiller';
 import { attachPdfToFileInput, classifyFileInput } from '@/utils/fileUploader';
+import { inspectPageRestrictions } from '@/utils/pageGuard';
+import { setReactSafeInputValue } from '@/utils/reactSafeFiller';
 import {
   fillAsyncCombobox,
   fillWorkExperienceRepeaters,
@@ -31,6 +40,12 @@ const WIDGET_STYLES = `
     all: initial;
   }
 
+  .hl-widget-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
   .hl-widget {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
     background: #07080a;
@@ -44,8 +59,8 @@ const WIDGET_STYLES = `
     display: flex;
     flex-direction: column;
     gap: 8px;
-    min-width: 256px;
-    max-width: 310px;
+    min-width: 292px;
+    max-width: 352px;
   }
 
   .hl-widget-row {
@@ -63,6 +78,7 @@ const WIDGET_STYLES = `
     font-weight: 600;
     letter-spacing: -0.01em;
     color: #ffffff;
+    white-space: nowrap;
   }
 
   .hl-diamond {
@@ -85,9 +101,12 @@ const WIDGET_STYLES = `
     border-radius: 7px;
     font-size: 11px;
     font-weight: 600;
-    padding: 5px 10px;
+    padding: 5px 9px;
     cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   }
 
   .hl-btn-primary {
@@ -109,6 +128,28 @@ const WIDGET_STYLES = `
   .hl-btn-secondary:hover {
     border-color: #454647;
     color: #ffffff;
+  }
+
+  .hl-btn-review-active {
+    border-color: rgba(230, 230, 230, 0.45);
+    background: #1b1c1e;
+    color: #ffffff;
+  }
+
+  .hl-review-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    background: #f59e0b;
+    color: #1b1c1e;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1;
   }
 
   .hl-btn-save {
@@ -169,14 +210,20 @@ const WIDGET_STYLES = `
     padding-top: 4px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
   }
-`;
 
-function escapeCssValue(value) {
-  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
-    return CSS.escape(value);
+  ${REVIEW_DRAWER_STYLES}
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
-  return value.replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
-}
+`;
 
 function isMessageWithType(message, type) {
   return (
@@ -192,8 +239,8 @@ function isCandidateLocalProfile(value) {
     return false;
   }
   return (
-    typeof value.first_name === 'string' &&
-    typeof value.last_name === 'string' &&
+    typeof value.full_name === 'string' ||
+    typeof value.first_name === 'string' ||
     typeof value.email === 'string'
   );
 }
@@ -221,6 +268,20 @@ async function loadStoredWorkExperiences() {
   const stored = await browser.storage.local.get(STORAGE_KEY_WORK_EXPERIENCES);
   const raw = stored[STORAGE_KEY_WORK_EXPERIENCES];
   return isWorkExperienceList(raw) ? raw : [];
+}
+
+async function fetchApprovedFactsFromBackground() {
+  try {
+    const res = await browser.runtime.sendMessage({
+      type: 'HIRELOOP_GET_APPROVED_FACTS',
+    });
+    if (res && res.ok && Array.isArray(res.facts)) {
+      return res.facts;
+    }
+    return [];
+  } catch {
+    return [];
+  }
 }
 
 async function fetchStoredDocument(docType) {
@@ -300,16 +361,72 @@ function buildBackendBadgeNote(mapped) {
     : `Backend ${pct}%`;
 }
 
+function buildManualFallbackFacts(profile, approvedFacts) {
+  const entries = [];
+  const seenKeys = new Set();
+
+  const addEntry = (label, value) => {
+    const cleanVal = typeof value === 'string' ? value.trim() : '';
+    const cleanLabel = typeof label === 'string' ? label.trim() : '';
+    if (!cleanLabel || !cleanVal) {
+      return;
+    }
+    const dedupeKey = `${cleanLabel.toLowerCase()}::${cleanVal.toLowerCase()}`;
+    if (seenKeys.has(dedupeKey)) {
+      return;
+    }
+    seenKeys.add(dedupeKey);
+    entries.push({ label: cleanLabel, value: cleanVal });
+  };
+
+  if (profile) {
+    const fullName =
+      profile.full_name ||
+      [profile.first_name, profile.last_name].filter(Boolean).join(' ');
+    addEntry('Full Name', fullName);
+    addEntry('Email', profile.email);
+    addEntry(
+      'Phone',
+      profile.phone_number
+        ? `${profile.phone_code ? `${profile.phone_code} ` : ''}${profile.phone_number}`
+        : '',
+    );
+    addEntry('City', profile.city);
+    addEntry('LinkedIn', profile.linkedin_url);
+    addEntry('GitHub', profile.github_url);
+    addEntry('Current Company', profile.current_company);
+    addEntry('Current Title', profile.current_title);
+  }
+
+  if (Array.isArray(approvedFacts)) {
+    for (const fact of approvedFacts) {
+      if (fact?.approval_status && fact.approval_status !== 'approved') {
+        continue;
+      }
+      addEntry(fact?.fact_label || fact?.fact_key || 'Document Fact', fact?.fact_value);
+    }
+  }
+
+  return entries;
+}
+
 export default defineContentScript({
   matches: [
     '*://*.myworkdayjobs.com/*',
     '*://*.greenhouse.io/*',
     '*://*.lever.co/*',
     '*://*.ashbyhq.com/*',
+    '*://*.smartrecruiters.com/*',
+    '*://*.workable.com/*',
+    '*://*.bamboohr.com/*',
     'http://127.0.0.1:4173/*',
     'http://localhost:4173/*',
   ],
   main() {
+    if (window.__hireloopContentInitialized) {
+      return;
+    }
+    window.__hireloopContentInitialized = true;
     console.log('[HireLoop] Content script attached');
 
     const tracker = new SelfLearningTracker();
@@ -317,6 +434,10 @@ export default defineContentScript({
     let learnBarEl = null;
     let learnTextEl = null;
     let saveMemoryBtnEl = null;
+    let reviewBtnEl = null;
+    let reviewBadgeEl = null;
+    let drawerEl = null;
+    let isDrawerOpen = false;
     let pendingEdits = [];
 
     let liveCounts = {
@@ -325,6 +446,21 @@ export default defineContentScript({
       amber: 0,
       files: 0,
       repeaters: 0,
+    };
+
+    let reviewState = {
+      adapter: detectPortalAdapter(window.location.href, document),
+      pageGuard: {
+        status: 'ok',
+        reason: null,
+        limitationMessage: null,
+        warnings: [],
+        manualFallbackRecommended: false,
+        crossOriginIframeCount: 0,
+        hasInlineCaptcha: false,
+      },
+      reviewItems: [],
+      manualFacts: [],
     };
 
     function setWidgetStatus(text) {
@@ -346,6 +482,88 @@ export default defineContentScript({
         parts.push(`${liveCounts.repeaters} rep`);
       }
       setWidgetStatus(parts.join(' · '));
+    }
+
+    function computeAttentionBadgeCount() {
+      const conflicts = reviewState.reviewItems.filter(
+        (item) => item.status === 'Conflict',
+      ).length;
+      const warnings = Array.isArray(reviewState.pageGuard?.warnings)
+        ? reviewState.pageGuard.warnings.length
+        : 0;
+      const blocked = reviewState.pageGuard?.status === 'blocked' ? 1 : 0;
+      return conflicts + Math.max(warnings, blocked);
+    }
+
+    function syncReviewDrawerUi() {
+      if (reviewBadgeEl) {
+        const badgeCount = computeAttentionBadgeCount();
+        if (badgeCount > 0) {
+          reviewBadgeEl.textContent = String(badgeCount);
+          reviewBadgeEl.style.display = 'inline-flex';
+        } else {
+          reviewBadgeEl.textContent = '';
+          reviewBadgeEl.style.display = 'none';
+        }
+      }
+
+      if (reviewBtnEl) {
+        reviewBtnEl.classList.toggle('hl-btn-review-active', isDrawerOpen);
+        reviewBtnEl.setAttribute('aria-expanded', String(isDrawerOpen));
+      }
+
+      if (drawerEl) {
+        drawerEl.classList.toggle('open', isDrawerOpen);
+        renderReviewDrawerContent(drawerEl, reviewState, {
+          onClose: () => {
+            isDrawerOpen = false;
+            syncReviewDrawerUi();
+          },
+          onResolveConflict: (fieldUid, chosenAlt) => {
+            const targetEl = queryDeepByFieldUid(fieldUid);
+            if (!targetEl || !chosenAlt?.value) {
+              return;
+            }
+            const filled = setReactSafeInputValue(targetEl, chosenAlt.value);
+            if (!filled) {
+              return;
+            }
+            markElementAutoFilled(targetEl);
+
+            let resolvedFromConflict = false;
+            reviewState = {
+              ...reviewState,
+              reviewItems: reviewState.reviewItems.map((item) => {
+                if (item.field_uid !== fieldUid) {
+                  return item;
+                }
+                if (item.status === 'Conflict' || item.status === 'Review / Ghost') {
+                  resolvedFromConflict = true;
+                }
+                return {
+                  ...item,
+                  status: 'Filled',
+                  proposed_value: chosenAlt.value,
+                  source_label: chosenAlt.source_label || item.source_label,
+                  conflict_warning: null,
+                  alternatives: [],
+                };
+              }),
+            };
+
+            if (resolvedFromConflict) {
+              liveCounts = {
+                ...liveCounts,
+                green: liveCounts.green + 1,
+                ghost: Math.max(0, liveCounts.ghost - 1),
+              };
+              renderLiveCountStatus();
+            }
+
+            syncReviewDrawerUi();
+          },
+        });
+      }
     }
 
     function updateLearnConfirmationBar(edits) {
@@ -420,21 +638,79 @@ export default defineContentScript({
         files: 0,
         repeaters: 0,
       };
+      reviewState = {
+        ...reviewState,
+        reviewItems: [],
+      };
+      isDrawerOpen = false;
+      syncReviewDrawerUi();
       setWidgetStatus(statusText);
     }
 
-    async function executeAutoFill(simulateGhostOnLocalhost = false) {
+    async function executeAutoFill(
+      simulateGhostOnLocalhost = false,
+      providedApprovedFacts = null,
+    ) {
       tracker.stopTracking();
       updateLearnConfirmationBar([]);
       clearConfidenceUi();
 
-      const [profile, workExperiences] = await Promise.all([
+      const [profile, workExperiences, approvedFacts] = await Promise.all([
         loadStoredProfile(),
         loadStoredWorkExperiences(),
+        Array.isArray(providedApprovedFacts)
+          ? Promise.resolve(providedApprovedFacts)
+          : fetchApprovedFactsFromBackground(),
       ]);
 
+      const adapter = detectPortalAdapter(window.location.href, document);
       const distillResult = distillCareerPageDOM();
-      const pipeline = runTier1Matching(distillResult, profile);
+      const pageGuard = inspectPageRestrictions(document, distillResult);
+      const manualFacts = buildManualFallbackFacts(profile, approvedFacts);
+
+      // Pause cleanly without bypassing when anti-bot interstitial or login wall blocks the page
+      if (pageGuard.status === 'blocked') {
+        const emptyPipeline = runTier1Matching(
+          { ...distillResult, fields: [] },
+          profile,
+          approvedFacts,
+        );
+        reviewState = {
+          adapter,
+          pageGuard,
+          reviewItems: [],
+          manualFacts,
+        };
+        isDrawerOpen = true;
+        syncReviewDrawerUi();
+        setWidgetStatus(
+          pageGuard.reason === 'login_wall'
+            ? 'Paused · Sign-in gate detected'
+            : 'Paused · Verification required',
+        );
+
+        return {
+          summary: {
+            auto_filled_count: 0,
+            ghost_text_count: 0,
+            manual_amber_count: 0,
+            file_pending_count: 0,
+            files_attached_count: 0,
+            repeaters_filled_count: 0,
+            backend_status: 'PAUSED_GUARD',
+            backend_mapped_count: 0,
+            tier1_elapsed_ms: emptyPipeline.tier1_elapsed_ms,
+            backend_estimated_tokens: 0,
+            total_fields: distillResult.fields.length,
+            adapter_label: adapter.label,
+            page_guard: pageGuard,
+            restriction_notice: pageGuard.limitationMessage,
+          },
+          pipeline: emptyPipeline,
+        };
+      }
+
+      const pipeline = runTier1Matching(distillResult, profile, approvedFacts);
 
       let auto_filled_count = 0;
       let ghost_text_count = 0;
@@ -442,7 +718,20 @@ export default defineContentScript({
       let file_pending_count = 0;
       let files_attached_count = 0;
       let backend_mapped_count = 0;
+      let conflict_count = 0;
       let backend_status = 'SKIPPED';
+
+      const reviewItems = [];
+      const upsertReviewItem = (entry) => {
+        const existingIdx = reviewItems.findIndex(
+          (item) => item.field_uid === entry.field_uid,
+        );
+        if (existingIdx >= 0) {
+          reviewItems[existingIdx] = entry;
+        } else {
+          reviewItems.push(entry);
+        }
+      };
 
       const isLocalhost =
         window.location.hostname === '127.0.0.1' ||
@@ -450,13 +739,31 @@ export default defineContentScript({
       const useLocalGhostPreview =
         Boolean(simulateGhostOnLocalhost) && isLocalhost;
 
-      const handleGhostAccepted = () => {
+      const handleGhostAccepted = (fieldUid, acceptedValue) => {
         liveCounts = {
           ...liveCounts,
           green: liveCounts.green + 1,
           ghost: Math.max(0, liveCounts.ghost - 1),
         };
         renderLiveCountStatus();
+
+        if (fieldUid) {
+          reviewState = {
+            ...reviewState,
+            reviewItems: reviewState.reviewItems.map((item) =>
+              item.field_uid === fieldUid
+                ? {
+                    ...item,
+                    status: 'Filled',
+                    proposed_value: acceptedValue || item.proposed_value,
+                    conflict_warning: null,
+                    alternatives: [],
+                  }
+                : item,
+            ),
+          };
+          syncReviewDrawerUi();
+        }
       };
 
       const pendingFileFields = [];
@@ -464,9 +771,7 @@ export default defineContentScript({
 
       for (const evaluated of pipeline.evaluated_fields) {
         const { field, decision } = evaluated;
-        const targetEl = document.querySelector(
-          `[data-hl-uid="${escapeCssValue(field.field_uid)}"]`,
-        );
+        const targetEl = queryDeepByFieldUid(field.field_uid);
 
         // Defer work-experience repeater controls to fillWorkExperienceRepeaters
         if (
@@ -481,12 +786,60 @@ export default defineContentScript({
           const outcome = applyFieldResolution({
             field_uid: field.field_uid,
             proposed_value: evaluated.proposed_value ?? null,
-            confidence_score: 0.98,
+            confidence_score: evaluated.confidence_score ?? 0.98,
             action: 'AUTO_FILL',
           });
           if (outcome === 'AUTO_FILL') {
             auto_filled_count += 1;
+            upsertReviewItem({
+              field_uid: field.field_uid,
+              label_text: field.label_text,
+              proposed_value: evaluated.proposed_value,
+              source_label: evaluated.source_label || 'Local Profile',
+              status: 'Filled',
+              conflict_warning: null,
+              alternatives: [],
+            });
+          } else {
+            markElementAmber(targetEl, 'Review Value');
+            manual_amber_count += 1;
+            upsertReviewItem({
+              field_uid: field.field_uid,
+              label_text: field.label_text,
+              proposed_value: evaluated.proposed_value,
+              source_label: evaluated.source_label || 'Local Profile',
+              status: 'Missing',
+              conflict_warning: null,
+              alternatives: [],
+            });
           }
+          continue;
+        }
+
+        if (decision === 'TIER_1_CONFLICT') {
+          conflict_count += 1;
+          const outcome = applyFieldResolution(
+            {
+              field_uid: field.field_uid,
+              proposed_value: evaluated.proposed_value ?? null,
+              confidence_score: evaluated.confidence_score ?? 0.65,
+              action: 'GHOST_TEXT',
+              conflict_warning: evaluated.conflict_warning,
+            },
+            { onGhostAccepted: handleGhostAccepted },
+          );
+          if (outcome === 'GHOST_TEXT') {
+            ghost_text_count += 1;
+          }
+          upsertReviewItem({
+            field_uid: field.field_uid,
+            label_text: field.label_text,
+            proposed_value: evaluated.proposed_value,
+            source_label: evaluated.source_label || 'Multiple Sources',
+            status: 'Conflict',
+            conflict_warning: evaluated.conflict_warning,
+            alternatives: evaluated.alternatives || [],
+          });
           continue;
         }
 
@@ -501,6 +854,15 @@ export default defineContentScript({
           if (outcome === 'NEEDS_USER_INPUT') {
             manual_amber_count += 1;
           }
+          upsertReviewItem({
+            field_uid: field.field_uid,
+            label_text: field.label_text,
+            proposed_value: null,
+            source_label: 'Guardrail #4 — Blocked',
+            status: 'Blocked',
+            conflict_warning: null,
+            alternatives: [],
+          });
           continue;
         }
 
@@ -524,6 +886,15 @@ export default defineContentScript({
             );
             if (comboboxFilled) {
               auto_filled_count += 1;
+              upsertReviewItem({
+                field_uid: field.field_uid,
+                label_text: field.label_text,
+                proposed_value: comboboxTarget,
+                source_label: 'Local Profile / Work History',
+                status: 'Filled',
+                conflict_warning: null,
+                alternatives: [],
+              });
               continue;
             }
           }
@@ -547,7 +918,7 @@ export default defineContentScript({
           }
 
           for (const field of unresolvedForBackend) {
-            // Guardrail #4 defense-in-depth: never auto-fill a blocked field even if backend returns it
+            // Guardrail #4 defense-in-depth
             if (LEGAL_AND_SENSITIVE_REGEX.test(field.label_text)) {
               const outcome = applyFieldResolution({
                 field_uid: field.field_uid,
@@ -559,6 +930,15 @@ export default defineContentScript({
               if (outcome === 'NEEDS_USER_INPUT') {
                 manual_amber_count += 1;
               }
+              upsertReviewItem({
+                field_uid: field.field_uid,
+                label_text: field.label_text,
+                proposed_value: null,
+                source_label: 'Guardrail #4 — Blocked',
+                status: 'Blocked',
+                conflict_warning: null,
+                alternatives: [],
+              });
               continue;
             }
 
@@ -574,28 +954,86 @@ export default defineContentScript({
               if (outcome === 'NEEDS_USER_INPUT') {
                 manual_amber_count += 1;
               }
+              upsertReviewItem({
+                field_uid: field.field_uid,
+                label_text: field.label_text,
+                proposed_value: null,
+                source_label: null,
+                status: 'Missing',
+                conflict_warning: null,
+                alternatives: [],
+              });
               continue;
             }
+
+            const hasBackendConflict =
+              Boolean(mapped.conflict_warning) &&
+              Array.isArray(mapped.alternatives) &&
+              mapped.alternatives.length > 0;
+            const effectiveAction = hasBackendConflict
+              ? 'GHOST_TEXT'
+              : mapped.action;
+            const effectiveConfidence = hasBackendConflict
+              ? Math.min(0.75, Math.max(0.55, mapped.confidence_score || 0.65))
+              : mapped.confidence_score;
 
             const outcome = applyFieldResolution(
               {
                 field_uid: mapped.field_uid,
                 proposed_value: mapped.proposed_value,
-                confidence_score: mapped.confidence_score,
-                action: mapped.action,
+                confidence_score: effectiveConfidence,
+                action: effectiveAction,
                 badge_note: buildBackendBadgeNote(mapped),
+                conflict_warning: mapped.conflict_warning,
               },
               { onGhostAccepted: handleGhostAccepted },
             );
 
+            const sourceLabel =
+              mapped.source_label || buildBackendBadgeNote(mapped);
+
             if (outcome === 'AUTO_FILL') {
               auto_filled_count += 1;
               backend_mapped_count += 1;
+              upsertReviewItem({
+                field_uid: field.field_uid,
+                label_text: field.label_text,
+                proposed_value: mapped.proposed_value,
+                source_label: sourceLabel,
+                status: 'Filled',
+                conflict_warning: null,
+                alternatives: [],
+              });
             } else if (outcome === 'GHOST_TEXT') {
               ghost_text_count += 1;
               backend_mapped_count += 1;
+              if (hasBackendConflict) {
+                conflict_count += 1;
+              }
+              upsertReviewItem({
+                field_uid: field.field_uid,
+                label_text: field.label_text,
+                proposed_value: mapped.proposed_value,
+                source_label: sourceLabel,
+                status: hasBackendConflict ? 'Conflict' : 'Review / Ghost',
+                conflict_warning: mapped.conflict_warning || null,
+                alternatives: mapped.alternatives || [],
+              });
             } else if (outcome === 'NEEDS_USER_INPUT') {
               manual_amber_count += 1;
+              upsertReviewItem({
+                field_uid: field.field_uid,
+                label_text: field.label_text,
+                proposed_value: null,
+                source_label:
+                  mapped.source_type === 'guardrail'
+                    ? sourceLabel
+                    : null,
+                status:
+                  mapped.source_type === 'guardrail' ? 'Blocked' : 'Missing',
+                conflict_warning: null,
+                alternatives: [],
+              });
             }
           }
         } else {
@@ -612,6 +1050,15 @@ export default defineContentScript({
             if (outcome === 'NEEDS_USER_INPUT') {
               manual_amber_count += 1;
             }
+            upsertReviewItem({
+              field_uid: field.field_uid,
+              label_text: field.label_text,
+              proposed_value: null,
+              source_label: null,
+              status: 'Missing',
+              conflict_warning: null,
+              alternatives: [],
+            });
           }
         }
       } else if (unresolvedForBackend.length > 0 && useLocalGhostPreview) {
@@ -631,6 +1078,15 @@ export default defineContentScript({
             if (outcome === 'GHOST_TEXT') {
               ghost_text_count += 1;
             }
+            upsertReviewItem({
+              field_uid: field.field_uid,
+              label_text: field.label_text,
+              proposed_value: '30',
+              source_label: 'Local Demo Ghost Preview',
+              status: 'Review / Ghost',
+              conflict_warning: null,
+              alternatives: [],
+            });
             continue;
           }
 
@@ -648,6 +1104,15 @@ export default defineContentScript({
             if (outcome === 'GHOST_TEXT') {
               ghost_text_count += 1;
             }
+            upsertReviewItem({
+              field_uid: field.field_uid,
+              label_text: field.label_text,
+              proposed_value: '5+ years',
+              source_label: 'Local Demo Ghost Preview',
+              status: 'Review / Ghost',
+              conflict_warning: null,
+              alternatives: [],
+            });
             continue;
           }
 
@@ -661,15 +1126,22 @@ export default defineContentScript({
           if (outcome === 'NEEDS_USER_INPUT') {
             manual_amber_count += 1;
           }
+          upsertReviewItem({
+            field_uid: field.field_uid,
+            label_text: field.label_text,
+            proposed_value: null,
+            source_label: null,
+            status: 'Missing',
+            conflict_warning: null,
+            alternatives: [],
+          });
         }
       }
 
       // Attach PDFs to file inputs via DataTransfer from IndexedDB
       for (const fileField of pendingFileFields) {
-        const fileEl = document.querySelector(
-          `[data-hl-uid="${escapeCssValue(fileField.field_uid)}"]`,
-        );
-        if (!(fileEl instanceof HTMLInputElement)) {
+        const fileEl = queryDeepByFieldUid(fileField.field_uid);
+        if (!fileEl || fileEl.tagName !== 'INPUT') {
           continue;
         }
 
@@ -677,6 +1149,15 @@ export default defineContentScript({
         if (!docType) {
           markElementAmber(fileEl, 'Upload PDF in Popup');
           file_pending_count += 1;
+          upsertReviewItem({
+            field_uid: fileField.field_uid,
+            label_text: fileField.label_text,
+            proposed_value: null,
+            source_label: 'Local IndexedDB PDF',
+            status: 'Missing',
+            conflict_warning: null,
+            alternatives: [],
+          });
           continue;
         }
 
@@ -684,6 +1165,15 @@ export default defineContentScript({
         if (!storedDoc) {
           markElementAmber(fileEl, 'Upload PDF in Popup');
           file_pending_count += 1;
+          upsertReviewItem({
+            field_uid: fileField.field_uid,
+            label_text: fileField.label_text,
+            proposed_value: null,
+            source_label: 'Local IndexedDB PDF',
+            status: 'Missing',
+            conflict_warning: null,
+            alternatives: [],
+          });
           continue;
         }
 
@@ -695,9 +1185,27 @@ export default defineContentScript({
         if (attached) {
           markFileAttached(fileEl, storedDoc.file_name);
           files_attached_count += 1;
+          upsertReviewItem({
+            field_uid: fileField.field_uid,
+            label_text: fileField.label_text,
+            proposed_value: storedDoc.file_name,
+            source_label: 'Local IndexedDB PDF',
+            status: 'Filled',
+            conflict_warning: null,
+            alternatives: [],
+          });
         } else {
           markElementAmber(fileEl, 'Upload PDF in Popup');
           file_pending_count += 1;
+          upsertReviewItem({
+            field_uid: fileField.field_uid,
+            label_text: fileField.label_text,
+            proposed_value: null,
+            source_label: 'Local IndexedDB PDF',
+            status: 'Missing',
+            conflict_warning: null,
+            alternatives: [],
+          });
         }
       }
 
@@ -725,6 +1233,19 @@ export default defineContentScript({
       };
       renderLiveCountStatus();
 
+      reviewState = {
+        adapter,
+        pageGuard,
+        reviewItems,
+        manualFacts,
+      };
+
+      // Auto-expand Review Drawer when cross-source conflicts need explicit user selection
+      if (conflict_count > 0) {
+        isDrawerOpen = true;
+      }
+      syncReviewDrawerUi();
+
       const summary = {
         auto_filled_count,
         ghost_text_count,
@@ -732,15 +1253,20 @@ export default defineContentScript({
         file_pending_count,
         files_attached_count,
         repeaters_filled_count,
+        conflict_count,
         backend_status,
         backend_mapped_count,
         tier1_elapsed_ms: pipeline.tier1_elapsed_ms,
         backend_estimated_tokens: pipeline.backend_estimated_tokens,
         total_fields: pipeline.total_fields,
+        adapter_label: adapter.label,
+        page_guard: pageGuard,
+        restriction_notice:
+          pageGuard.status === 'warning' ? pageGuard.limitationMessage : null,
       };
 
       console.log(
-        `[HireLoop] Auto-Fill complete (${backend_status}): ${auto_filled_count} green, ${ghost_text_count} ghost, ${manual_amber_count} amber, ${files_attached_count} pdf, ${repeaters_filled_count} repeaters`,
+        `[HireLoop] Auto-Fill complete (${adapter.label}, ${backend_status}): ${auto_filled_count} green, ${ghost_text_count} ghost, ${manual_amber_count} amber, ${files_attached_count} pdf, ${repeaters_filled_count} repeaters`,
       );
 
       return { summary, pipeline };
@@ -763,6 +1289,14 @@ export default defineContentScript({
 
       const styleEl = document.createElement('style');
       styleEl.textContent = WIDGET_STYLES;
+
+      const stack = document.createElement('div');
+      stack.className = 'hl-widget-stack';
+
+      // Expandable Raycast-dark Review Drawer mounted above compact action bar
+      drawerEl = document.createElement('aside');
+      drawerEl.className = 'hl-drawer';
+      drawerEl.setAttribute('aria-label', 'HireLoop AI Review Drawer');
 
       const card = document.createElement('div');
       card.className = 'hl-widget';
@@ -791,6 +1325,21 @@ export default defineContentScript({
       autoFillBtn.className = 'hl-btn hl-btn-primary';
       autoFillBtn.textContent = 'Auto-Fill';
 
+      reviewBtnEl = document.createElement('button');
+      reviewBtnEl.type = 'button';
+      reviewBtnEl.className = 'hl-btn hl-btn-secondary';
+      reviewBtnEl.setAttribute('aria-expanded', 'false');
+
+      const reviewLabel = document.createElement('span');
+      reviewLabel.textContent = 'Review';
+
+      reviewBadgeEl = document.createElement('span');
+      reviewBadgeEl.className = 'hl-review-badge';
+      reviewBadgeEl.style.display = 'none';
+
+      reviewBtnEl.appendChild(reviewLabel);
+      reviewBtnEl.appendChild(reviewBadgeEl);
+
       const clearBtn = document.createElement('button');
       clearBtn.type = 'button';
       clearBtn.className = 'hl-btn hl-btn-secondary';
@@ -798,10 +1347,15 @@ export default defineContentScript({
 
       autoFillBtn.addEventListener('click', () => {
         setWidgetStatus('Running Auto-Fill...');
-        executeAutoFill(false).catch((error) => {
+        executeAutoFill(false, null).catch((error) => {
           console.error('[HireLoop] Widget Auto-Fill failed:', error);
           setWidgetStatus('Auto-Fill error');
         });
+      });
+
+      reviewBtnEl.addEventListener('click', () => {
+        isDrawerOpen = !isDrawerOpen;
+        syncReviewDrawerUi();
       });
 
       clearBtn.addEventListener('click', () => {
@@ -809,6 +1363,7 @@ export default defineContentScript({
       });
 
       actions.appendChild(autoFillBtn);
+      actions.appendChild(reviewBtnEl);
       actions.appendChild(clearBtn);
 
       topRow.appendChild(brand);
@@ -850,18 +1405,23 @@ export default defineContentScript({
       learnBarEl.appendChild(learnTextEl);
       learnBarEl.appendChild(learnActions);
 
+      const initialAdapter = detectPortalAdapter(window.location.href, document);
       statusEl = document.createElement('div');
       statusEl.className = 'hl-status';
-      statusEl.textContent = 'Ready · Module E6';
+      statusEl.textContent = `Ready · ${initialAdapter.label}`;
 
       card.appendChild(topRow);
       card.appendChild(learnBarEl);
       card.appendChild(statusEl);
 
+      stack.appendChild(drawerEl);
+      stack.appendChild(card);
+
       shadowRoot.appendChild(styleEl);
-      shadowRoot.appendChild(card);
+      shadowRoot.appendChild(stack);
 
       document.body.appendChild(host);
+      syncReviewDrawerUi();
     }
 
     if (document.body) {
@@ -895,9 +1455,14 @@ export default defineContentScript({
       if (isMessageWithType(message, 'HIRELOOP_SCAN_AND_TIER1')) {
         (async () => {
           try {
-            const profile = await loadStoredProfile();
+            const [profile, approvedFacts] = await Promise.all([
+              loadStoredProfile(),
+              Array.isArray(message.approvedFacts)
+                ? Promise.resolve(message.approvedFacts)
+                : fetchApprovedFactsFromBackground(),
+            ]);
             const distillResult = distillCareerPageDOM();
-            const res = runTier1Matching(distillResult, profile);
+            const res = runTier1Matching(distillResult, profile, approvedFacts);
 
             console.log(
               `[HireLoop] Tier 1 resolved ${res.tier1_matched_count}/${res.total_fields} in ${res.tier1_elapsed_ms}ms (backend payload ~${res.backend_estimated_tokens} tokens)`,
@@ -921,6 +1486,9 @@ export default defineContentScript({
           try {
             const { summary, pipeline } = await executeAutoFill(
               Boolean(message.simulateGhostOnLocalhost),
+              Array.isArray(message.approvedFacts)
+                ? message.approvedFacts
+                : null,
             );
             sendResponse({ ok: true, summary, pipeline });
           } catch (error) {

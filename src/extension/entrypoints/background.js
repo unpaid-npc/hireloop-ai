@@ -26,8 +26,116 @@ import {
 } from '@/utils/documentStore';
 
 const STORAGE_KEY_POPUP_MODE = 'popupMode';
+const CONTENT_SCRIPT_FILE = 'content-scripts/content.js';
 const FRIENDLY_OFFLINE_DOCS_MESSAGE =
   'Backend offline — start local FastAPI or enable Contract Mock v1.1 in Advanced Config.';
+const RESTRICTED_PAGE_MESSAGE =
+  'Chrome restricts extension scripts on this page. Open a standard http:// or https:// career page to use Autofill.';
+
+function isInjectableHttpUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return false;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'chromewebstore.google.com' ||
+      (host === 'chrome.google.com' &&
+        parsed.pathname.toLowerCase().startsWith('/webstore')) ||
+      host === 'microsoftedge.microsoft.com'
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isMissingReceiverError(error) {
+  const msg =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : '';
+  return /receiving end does not exist|could not establish connection|message port closed/i.test(
+    msg,
+  );
+}
+
+async function fetchApprovedFactsSafely() {
+  try {
+    const config = await getApiConfig();
+    const res = await fetchApprovedFacts(config);
+    if (res && res.ok && res.supported && Array.isArray(res.facts)) {
+      return res.facts;
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+async function sendTabMessageWithOnDemandInjection(tabId, tabUrl, payload) {
+  try {
+    const response = await browser.tabs.sendMessage(tabId, payload);
+    if (response) {
+      return response;
+    }
+    throw new Error('No response from content script');
+  } catch (initialError) {
+    if (!isMissingReceiverError(initialError)) {
+      throw initialError;
+    }
+
+    if (!isInjectableHttpUrl(tabUrl)) {
+      return {
+        ok: false,
+        restricted: true,
+        error: RESTRICTED_PAGE_MESSAGE,
+      };
+    }
+
+    try {
+      await browser.scripting.executeScript({
+        target: { tabId },
+        files: [CONTENT_SCRIPT_FILE],
+      });
+    } catch (injectError) {
+      console.warn('[HireLoop] On-demand script injection blocked:', injectError);
+      return {
+        ok: false,
+        restricted: true,
+        error:
+          'Chrome blocked extension access on this page (restricted browser or store page). Open the career page directly or copy facts manually.',
+      };
+    }
+
+    try {
+      const retryResponse = await browser.tabs.sendMessage(tabId, payload);
+      if (retryResponse) {
+        return retryResponse;
+      }
+      return {
+        ok: false,
+        error:
+          'HireLoop AI injected on this tab, but the page did not respond. Refresh the tab and click Auto-Fill again.',
+      };
+    } catch (retryError) {
+      console.warn('[HireLoop] Retry after injection failed:', retryError);
+      return {
+        ok: false,
+        error:
+          'Refresh this career page tab to reconnect HireLoop AI, then click Auto-Fill again.',
+      };
+    }
+  }
+}
 
 function formatSyncedDocumentsError(error) {
   const rawMessage =
@@ -456,6 +564,58 @@ export default defineBackground(() => {
             documents: [],
             factsCount: 0,
             error: formatSyncedDocumentsError(error),
+          });
+        }
+      })();
+      return true;
+    }
+
+    if (isMessageWithType(message, 'HIRELOOP_GET_APPROVED_FACTS')) {
+      (async () => {
+        const facts = await fetchApprovedFactsSafely();
+        sendResponse({ ok: true, facts });
+      })();
+      return true;
+    }
+
+    if (isMessageWithType(message, 'HIRELOOP_DISPATCH_TAB_ACTION')) {
+      (async () => {
+        try {
+          const tabId = message.tabId;
+          const tabUrl = message.tabUrl || '';
+          const basePayload =
+            message.payload && typeof message.payload === 'object'
+              ? { ...message.payload }
+              : null;
+
+          if (typeof tabId !== 'number' || !basePayload?.type) {
+            sendResponse({
+              ok: false,
+              error: 'No active career page tab available.',
+            });
+            return;
+          }
+
+          if (
+            basePayload.type === 'HIRELOOP_AUTO_FILL' ||
+            basePayload.type === 'HIRELOOP_SCAN_AND_TIER1'
+          ) {
+            basePayload.approvedFacts = await fetchApprovedFactsSafely();
+          }
+
+          const response = await sendTabMessageWithOnDemandInjection(
+            tabId,
+            tabUrl,
+            basePayload,
+          );
+          sendResponse(response);
+        } catch (error) {
+          sendResponse({
+            ok: false,
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Failed to communicate with the active career page tab.',
           });
         }
       })();

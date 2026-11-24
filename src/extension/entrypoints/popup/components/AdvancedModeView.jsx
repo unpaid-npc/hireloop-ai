@@ -69,6 +69,11 @@ function getDecisionBadge(decision) {
         label: 'TIER 1',
         className: 'border-hl-success/30 bg-hl-success/15 text-hl-success',
       };
+    case 'TIER_1_CONFLICT':
+      return {
+        label: 'CONFLICT',
+        className: 'border-amber-400/40 bg-amber-500/15 text-amber-200',
+      };
     case 'GUARDRAIL_BLOCK':
       return {
         label: 'BLOCKED',

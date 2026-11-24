@@ -389,6 +389,28 @@ export function createContractMockResponses() {
       confidence: 0.94,
       approval_status: 'approved',
     },
+    {
+      fact_id: 'fact_synth_exp_years_01',
+      fact_key: 'total_experience_years',
+      fact_label: 'Total Years of Experience',
+      fact_value: '6 years',
+      source_document_id: 'doc_synth_resume_01',
+      source_filename: 'Candidate_1_Resume.pdf',
+      source_excerpt: 'Senior Backend Engineer with 6 years of experience in Python and FastAPI',
+      confidence: 0.93,
+      approval_status: 'approved',
+    },
+    {
+      fact_id: 'fact_synth_work_mode_01',
+      fact_key: 'work_mode_preference',
+      fact_label: 'Work Mode Preference',
+      fact_value: 'Hybrid',
+      source_document_id: 'doc_synth_cover_01',
+      source_filename: 'Candidate_1_CoverLetter.pdf',
+      source_excerpt: 'Preferred collaboration model: Hybrid in Bengaluru',
+      confidence: 0.91,
+      approval_status: 'approved',
+    },
   ];
 
   function exchangeExtensionLink(linkCode, extensionVersion = '0.1.0') {

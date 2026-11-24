@@ -92,7 +92,7 @@ function isRestrictedTabUrl(url) {
   );
 }
 
-async function getSupportedActiveTabId() {
+async function getSupportedActiveTab() {
   const tabs = await browser.tabs.query({
     active: true,
     currentWindow: true,
@@ -101,13 +101,18 @@ async function getSupportedActiveTabId() {
   if (!activeTab?.id || isRestrictedTabUrl(activeTab.url)) {
     return null;
   }
-  return activeTab.id;
+  return { id: activeTab.id, url: activeTab.url || '' };
 }
 
-async function sendTabMessage(tabId, payload) {
-  const response = await browser.tabs.sendMessage(tabId, payload);
+async function sendTabActionViaBackground(tab, payload) {
+  const response = await browser.runtime.sendMessage({
+    type: 'HIRELOOP_DISPATCH_TAB_ACTION',
+    tabId: tab.id,
+    tabUrl: tab.url,
+    payload,
+  });
   if (!response) {
-    throw new Error('No response from content script');
+    throw new Error('No response from background service worker');
   }
   return response;
 }
@@ -644,15 +649,15 @@ export default function App() {
     setNoticeMessage(null);
 
     try {
-      const tabId = await getSupportedActiveTabId();
-      if (tabId === null) {
+      const tab = await getSupportedActiveTab();
+      if (!tab) {
         setAutoFillSummary(null);
         setPipelineResult(null);
         setErrorMessage(UNSUPPORTED_PAGE_HINT);
         return;
       }
 
-      const response = await sendTabMessage(tabId, {
+      const response = await sendTabActionViaBackground(tab, {
         type: 'HIRELOOP_AUTO_FILL',
         simulateGhostOnLocalhost,
       });
@@ -666,6 +671,9 @@ export default function App() {
 
       setAutoFillSummary(response.summary);
       setPipelineResult(response.pipeline);
+      if (response.summary?.restriction_notice) {
+        setErrorMessage(response.summary.restriction_notice);
+      }
       setQueuedBatches(await fetchQueuedEdits());
     } catch {
       setAutoFillSummary(null);
@@ -682,15 +690,15 @@ export default function App() {
     setNoticeMessage(null);
 
     try {
-      const tabId = await getSupportedActiveTabId();
-      if (tabId === null) {
+      const tab = await getSupportedActiveTab();
+      if (!tab) {
         setPipelineResult(null);
         setAutoFillSummary(null);
         setErrorMessage(UNSUPPORTED_PAGE_HINT);
         return;
       }
 
-      const response = await sendTabMessage(tabId, {
+      const response = await sendTabActionViaBackground(tab, {
         type: 'HIRELOOP_SCAN_AND_TIER1',
       });
 
@@ -718,15 +726,19 @@ export default function App() {
     setNoticeMessage(null);
 
     try {
-      const tabId = await getSupportedActiveTabId();
-      if (tabId === null) {
+      const tab = await getSupportedActiveTab();
+      if (!tab) {
         setErrorMessage(UNSUPPORTED_PAGE_HINT);
         return;
       }
 
-      await sendTabMessage(tabId, {
+      const response = await sendTabActionViaBackground(tab, {
         type: 'HIRELOOP_CLEAR_HIGHLIGHTS',
       });
+      if (!response.ok) {
+        setErrorMessage(response.error || RECONNECT_TAB_HINT);
+        return;
+      }
       setAutoFillSummary(null);
       setNoticeMessage('Cleared page highlights');
     } catch {

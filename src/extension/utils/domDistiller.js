@@ -1,11 +1,21 @@
 const MAX_LABEL_LENGTH = 300;
 const MAX_OPTIONS = 25;
+const MAX_TRAVERSAL_DEPTH = 6;
+
+const HIRELOOP_HOST_IDS = new Set([
+  'hireloop-shadow-host',
+  'hireloop-widget-host',
+  'hireloop-overlay-host',
+]);
 
 const CONTROL_SELECTOR = [
   'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"])',
   'select',
   'textarea',
   '[role="combobox"]',
+  '[role="listbox"]',
+  '[role="radiogroup"]',
+  '[role="checkbox"]',
 ].join(', ');
 
 const IGNORED_TEXT_TAGS = new Set([
@@ -25,11 +35,59 @@ const HEADING_SELECTOR = 'h1, h2, h3, h4';
 const SELECT_PLACEHOLDER_PATTERN =
   /^(?:select(?:\s+an?\s+option|\s+one|\.\.\.)?|choose(?:\s+an?\s+option|\s+one|\.\.\.)?|please\s+select.*|--.*|—.*)$/i;
 
+const OTP_SENSITIVE_PATTERN =
+  /(?:one-time|one\s+time\s+(?:code|passcode|password)|\botp\b|verification\s*code|2fa|two-factor|mfa\s*code|security\s*code|captcha)/i;
+
+const NON_APPLICATION_IFRAME_SRC_REGEX =
+  /(?:recaptcha|hcaptcha|challenges\.cloudflare\.com|doubleclick|googletagmanager|google-analytics|facebook\.com\/tr|segment\.io|hotjar|intercom|stripe\.com|about:blank)/i;
+
+// Tracks elements stamped during the most recent distillation (supports open Shadow DOM & same-origin iframes)
+const distilledElementMap = new Map();
+const distilledRadioListMap = new Map();
+
 function escapeSelectorValue(value) {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
     return CSS.escape(value);
   }
   return value.replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
+}
+
+function isInputElement(el) {
+  return Boolean(el && el.tagName === 'INPUT');
+}
+
+function isSelectElement(el) {
+  return Boolean(el && el.tagName === 'SELECT');
+}
+
+function isTextAreaElement(el) {
+  return Boolean(el && el.tagName === 'TEXTAREA');
+}
+
+/**
+ * Returns true if the node belongs to HireLoop AI's own injected UI hosts.
+ * @param {Node | null} node
+ * @returns {boolean}
+ */
+export function isHireLoopUiNode(node) {
+  if (!node || node.nodeType !== 1) {
+    return false;
+  }
+  const id = node.getAttribute?.('id') || '';
+  if (HIRELOOP_HOST_IDS.has(id)) {
+    return true;
+  }
+  if (node.hasAttribute?.('data-hireloop-ui')) {
+    return true;
+  }
+  if (typeof node.closest === 'function' && node.closest('[data-hireloop-ui]')) {
+    return true;
+  }
+  const rootNode = node.getRootNode?.();
+  if (rootNode && rootNode.host) {
+    return isHireLoopUiNode(rootNode.host);
+  }
+  return false;
 }
 
 /**
@@ -39,7 +97,7 @@ function escapeSelectorValue(value) {
  * @returns {string}
  */
 export function sanitizeLabel(text) {
-  const cleaned = text
+  const cleaned = String(text ?? '')
     .replace(/<[^>]*>/g, ' ')
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '')
@@ -52,24 +110,26 @@ export function sanitizeLabel(text) {
   return cleaned.slice(0, MAX_LABEL_LENGTH).trimEnd();
 }
 
+function getElementWindow(el) {
+  return el?.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+}
+
 function isHiddenByStyleOrAttrs(el) {
   if (
-    el.hasAttribute('hidden') ||
-    el.hasAttribute('disabled') ||
-    el.getAttribute('aria-hidden') === 'true'
+    el.hasAttribute?.('hidden') ||
+    el.hasAttribute?.('disabled') ||
+    el.getAttribute?.('aria-hidden') === 'true'
   ) {
     return true;
   }
 
-  if (el instanceof HTMLElement && el.hidden) {
+  if (el.hidden === true) {
     return true;
   }
 
-  if (
-    typeof window !== 'undefined' &&
-    typeof window.getComputedStyle === 'function'
-  ) {
-    const style = window.getComputedStyle(el);
+  const win = getElementWindow(el);
+  if (win && typeof win.getComputedStyle === 'function') {
+    const style = win.getComputedStyle(el);
     if (
       style.display === 'none' ||
       style.visibility === 'hidden' ||
@@ -84,21 +144,33 @@ function isHiddenByStyleOrAttrs(el) {
 }
 
 export function isElementVisible(el) {
-  if (isHiddenByStyleOrAttrs(el)) {
+  if (!el || isHiddenByStyleOrAttrs(el)) {
     return false;
   }
 
-  let ancestor = el.parentElement;
-  while (ancestor) {
-    if (isHiddenByStyleOrAttrs(ancestor)) {
+  let current = el;
+  let guard = 0;
+  while (current && guard < 40) {
+    guard += 1;
+    const parent =
+      current.parentElement ||
+      (current.getRootNode?.()?.host instanceof Element
+        ? current.getRootNode().host
+        : null);
+    if (!parent) {
+      break;
+    }
+    if (isHiddenByStyleOrAttrs(parent)) {
       return false;
     }
-    ancestor = ancestor.parentElement;
+    current = parent;
   }
 
-  const rect = el.getBoundingClientRect();
-  if (rect.width === 0 && rect.height === 0) {
-    return false;
+  if (typeof el.getBoundingClientRect === 'function') {
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      return false;
+    }
   }
 
   return true;
@@ -106,21 +178,19 @@ export function isElementVisible(el) {
 
 function isNodeHiddenForText(el) {
   if (
-    el.hasAttribute('hidden') ||
-    el.getAttribute('aria-hidden') === 'true'
+    el.hasAttribute?.('hidden') ||
+    el.getAttribute?.('aria-hidden') === 'true'
   ) {
     return true;
   }
 
-  if (el instanceof HTMLElement && el.hidden) {
+  if (el.hidden === true) {
     return true;
   }
 
-  if (
-    typeof window !== 'undefined' &&
-    typeof window.getComputedStyle === 'function'
-  ) {
-    const style = window.getComputedStyle(el);
+  const win = getElementWindow(el);
+  if (win && typeof win.getComputedStyle === 'function') {
+    const style = win.getComputedStyle(el);
     if (
       style.display === 'none' ||
       style.visibility === 'hidden' ||
@@ -136,11 +206,15 @@ function isNodeHiddenForText(el) {
 }
 
 function extractVisibleText(node) {
-  if (node.nodeType === Node.TEXT_NODE) {
+  if (!node) {
+    return '';
+  }
+
+  if (node.nodeType === 3) {
     return node.textContent ?? '';
   }
 
-  if (node.nodeType !== Node.ELEMENT_NODE) {
+  if (node.nodeType !== 1) {
     return '';
   }
 
@@ -158,18 +232,40 @@ function extractVisibleText(node) {
   return parts.join(' ');
 }
 
-function resolveAriaLabelledBy(el, root) {
-  const labelledBy = el.getAttribute('aria-labelledby');
+function getByIdInScope(id, scopeRoot, doc) {
+  if (!id) {
+    return null;
+  }
+  if (scopeRoot && typeof scopeRoot.getElementById === 'function') {
+    const found = scopeRoot.getElementById(id);
+    if (found) {
+      return found;
+    }
+  }
+  if (scopeRoot && typeof scopeRoot.querySelector === 'function') {
+    const found = scopeRoot.querySelector(`#${escapeSelectorValue(id)}`);
+    if (found) {
+      return found;
+    }
+  }
+  if (doc && typeof doc.getElementById === 'function') {
+    return doc.getElementById(id);
+  }
+  return null;
+}
+
+function resolveAriaLabelledBy(el, scopeRoot) {
+  const labelledBy = el.getAttribute?.('aria-labelledby');
   if (!labelledBy) {
     return '';
   }
 
-  const doc = el.ownerDocument ?? (root instanceof Document ? root : document);
+  const doc = el.ownerDocument ?? (scopeRoot?.nodeType === 9 ? scopeRoot : document);
   const texts = [];
 
   for (const id of labelledBy.trim().split(/\s+/)) {
     if (!id) continue;
-    const target = doc.getElementById(id);
+    const target = getByIdInScope(id, scopeRoot, doc);
     if (target) {
       const text = sanitizeLabel(extractVisibleText(target));
       if (text) {
@@ -181,13 +277,13 @@ function resolveAriaLabelledBy(el, root) {
   return sanitizeLabel(texts.join(' '));
 }
 
-function extractLabelForElement(el, root) {
-  const id = el.getAttribute('id');
+function extractLabelForElement(el, scopeRoot) {
+  const id = el.getAttribute?.('id');
   if (id) {
     const escapedId = escapeSelectorValue(id);
     const labelEl =
-      root.querySelector(`label[for="${escapedId}"]`) ??
-      el.ownerDocument?.querySelector(`label[for="${escapedId}"]`) ??
+      scopeRoot?.querySelector?.(`label[for="${escapedId}"]`) ??
+      el.ownerDocument?.querySelector?.(`label[for="${escapedId}"]`) ??
       null;
     if (labelEl) {
       const text = sanitizeLabel(extractVisibleText(labelEl));
@@ -197,7 +293,7 @@ function extractLabelForElement(el, root) {
     }
   }
 
-  const wrappingLabel = el.closest('label');
+  const wrappingLabel = el.closest?.('label');
   if (wrappingLabel) {
     const text = sanitizeLabel(extractVisibleText(wrappingLabel));
     if (text) {
@@ -211,13 +307,14 @@ function extractLabelForElement(el, root) {
 function findPrecedingWrapperText(el) {
   let current = el;
 
-  for (let depth = 0; depth < 2 && current?.parentElement; depth += 1) {
+  for (let depth = 0; depth < 2 && current; depth += 1) {
     const parent = current.parentElement;
     if (
-      parent.tagName === 'FORM' ||
-      parent.tagName === 'BODY' ||
-      parent.tagName === 'SECTION' ||
-      parent.tagName === 'MAIN'
+      parent &&
+      (parent.tagName === 'FORM' ||
+        parent.tagName === 'BODY' ||
+        parent.tagName === 'SECTION' ||
+        parent.tagName === 'MAIN')
     ) {
       break;
     }
@@ -225,9 +322,9 @@ function findPrecedingWrapperText(el) {
     let sibling = current.previousElementSibling;
     while (sibling) {
       if (
-        !sibling.matches(CONTROL_SELECTOR) &&
-        !sibling.querySelector(CONTROL_SELECTOR) &&
-        !sibling.matches(HEADING_SELECTOR)
+        !sibling.matches?.(CONTROL_SELECTOR) &&
+        !sibling.querySelector?.(CONTROL_SELECTOR) &&
+        !sibling.matches?.(HEADING_SELECTOR)
       ) {
         const text = sanitizeLabel(extractVisibleText(sibling));
         if (text) {
@@ -243,35 +340,66 @@ function findPrecedingWrapperText(el) {
   return '';
 }
 
-function resolveLabelText(el, root) {
+function resolveShadowHostLabel(el) {
+  const rootNode = el.getRootNode?.();
+  const host = rootNode && rootNode.host ? rootNode.host : null;
+  if (!host) {
+    return '';
+  }
+
+  const hostAttrs = [
+    host.getAttribute?.('label'),
+    host.getAttribute?.('data-label'),
+    host.getAttribute?.('aria-label'),
+  ];
+  for (const attr of hostAttrs) {
+    if (attr) {
+      const cleaned = sanitizeLabel(attr);
+      if (cleaned) {
+        return cleaned;
+      }
+    }
+  }
+
+  return findPrecedingWrapperText(host);
+}
+
+function resolveLabelText(el, scopeRoot) {
   // (a) label[for="<id>"] (ignoring hidden child spans) or closest('label')
-  const explicitLabel = extractLabelForElement(el, root);
+  const explicitLabel = extractLabelForElement(el, scopeRoot);
   if (explicitLabel) {
     return explicitLabel;
   }
 
   // (b) aria-label or resolved aria-labelledby element text
-  const ariaLabel = sanitizeLabel(el.getAttribute('aria-label') ?? '');
+  const ariaLabel = sanitizeLabel(el.getAttribute?.('aria-label') ?? '');
   if (ariaLabel) {
     return ariaLabel;
   }
 
-  const ariaLabelledBy = resolveAriaLabelledBy(el, root);
+  const ariaLabelledBy = resolveAriaLabelledBy(el, scopeRoot);
   if (ariaLabelledBy) {
     return ariaLabelledBy;
   }
 
-  // (c) closest preceding label/text in same field wrapper, or placeholder / data-automation-id / data-qa / name
+  // (c) closest preceding label/text in same field wrapper
   const wrapperText = findPrecedingWrapperText(el);
   if (wrapperText) {
     return wrapperText;
   }
 
+  // (d) shadow host label / attribute fallback for custom web components
+  const hostLabel = resolveShadowHostLabel(el);
+  if (hostLabel) {
+    return hostLabel;
+  }
+
+  // (e) placeholder / automation / name attributes
   const fallbackAttrs = [
-    el.getAttribute('placeholder'),
-    el.getAttribute('data-automation-id'),
-    el.getAttribute('data-qa'),
-    el.getAttribute('name'),
+    el.getAttribute?.('placeholder'),
+    el.getAttribute?.('data-automation-id'),
+    el.getAttribute?.('data-qa'),
+    el.getAttribute?.('name'),
   ];
 
   for (const attr of fallbackAttrs) {
@@ -283,34 +411,39 @@ function resolveLabelText(el, root) {
     }
   }
 
-  // (d) fallback
+  // (f) fallback
   return 'Unlabeled Field';
 }
 
-function extractRadioOptionLabel(radio, root) {
-  const fromLabel = extractLabelForElement(radio, root);
+function extractRadioOptionLabel(radio, scopeRoot) {
+  const fromLabel = extractLabelForElement(radio, scopeRoot);
   if (fromLabel) {
     return fromLabel;
   }
 
-  const ariaLabel = sanitizeLabel(radio.getAttribute('aria-label') ?? '');
+  const ariaLabel = sanitizeLabel(radio.getAttribute?.('aria-label') ?? '');
   if (ariaLabel) {
     return ariaLabel;
   }
 
-  const ariaLabelledBy = resolveAriaLabelledBy(radio, root);
+  const ariaLabelledBy = resolveAriaLabelledBy(radio, scopeRoot);
   if (ariaLabelledBy) {
     return ariaLabelledBy;
   }
 
-  if (radio.nextSibling && radio.nextSibling.nodeType === Node.TEXT_NODE) {
+  if (radio.nextSibling && radio.nextSibling.nodeType === 3) {
     const siblingText = sanitizeLabel(radio.nextSibling.textContent ?? '');
     if (siblingText) {
       return siblingText;
     }
   }
 
-  return sanitizeLabel(radio.value || '');
+  const visibleText = sanitizeLabel(extractVisibleText(radio));
+  if (visibleText) {
+    return visibleText;
+  }
+
+  return sanitizeLabel(radio.value || radio.getAttribute?.('data-value') || '');
 }
 
 function findLowestCommonContainer(elements) {
@@ -336,7 +469,7 @@ function resolveRadioGroupContainer(radios) {
     return null;
   }
 
-  const explicitGroup = first.closest('[role="radiogroup"]');
+  const explicitGroup = first.closest?.('[role="radiogroup"]');
   if (explicitGroup && radios.every((r) => explicitGroup.contains(r))) {
     return explicitGroup;
   }
@@ -345,7 +478,7 @@ function resolveRadioGroupContainer(radios) {
   if (common && common.tagName !== 'FORM' && common.tagName !== 'BODY') {
     const otherControls = Array.from(
       common.querySelectorAll(CONTROL_SELECTOR),
-    ).filter((ctrl) => !radios.includes(ctrl));
+    ).filter((ctrl) => !radios.includes(ctrl) && ctrl !== explicitGroup);
     if (otherControls.length === 0) {
       return common;
     }
@@ -354,21 +487,24 @@ function resolveRadioGroupContainer(radios) {
   return null;
 }
 
-function resolveRadioGroupLabel(radios, groupContainer, root) {
+function resolveRadioGroupLabel(radios, groupContainer, scopeRoot) {
   const first = radios[0];
-  if (!first) {
+  if (!first && !groupContainer) {
     return { label: 'Unlabeled Field', usedLegend: null };
   }
 
   if (groupContainer) {
     const groupAriaLabel = sanitizeLabel(
-      groupContainer.getAttribute('aria-label') ?? '',
+      groupContainer.getAttribute?.('aria-label') ?? '',
     );
     if (groupAriaLabel) {
       return { label: groupAriaLabel, usedLegend: null };
     }
 
-    const groupAriaLabelledBy = resolveAriaLabelledBy(groupContainer, root);
+    const groupAriaLabelledBy = resolveAriaLabelledBy(
+      groupContainer,
+      scopeRoot,
+    );
     if (groupAriaLabelledBy) {
       return { label: groupAriaLabelledBy, usedLegend: null };
     }
@@ -383,15 +519,14 @@ function resolveRadioGroupLabel(radios, groupContainer, root) {
       }
     }
 
-    // Look for a question label inside the group container before the radio inputs
     for (const child of Array.from(groupContainer.children)) {
       if (
-        child.querySelector('input[type="radio"]') ||
-        child.matches('input[type="radio"]')
+        child.querySelector?.('input[type="radio"], [role="radio"]') ||
+        child.matches?.('input[type="radio"], [role="radio"]')
       ) {
         break;
       }
-      if (!child.matches(HEADING_SELECTOR)) {
+      if (!child.matches?.(HEADING_SELECTOR)) {
         const text = sanitizeLabel(extractVisibleText(child));
         if (text) {
           return { label: text, usedLegend: null };
@@ -405,17 +540,19 @@ function resolveRadioGroupLabel(radios, groupContainer, root) {
     }
   }
 
-  const fallbackAttrs = [
-    first.getAttribute('aria-label'),
-    first.getAttribute('data-automation-id'),
-    first.getAttribute('data-qa'),
-    first.getAttribute('name'),
-  ];
-  for (const attr of fallbackAttrs) {
-    if (attr) {
-      const cleaned = sanitizeLabel(attr);
-      if (cleaned) {
-        return { label: cleaned, usedLegend: null };
+  if (first) {
+    const fallbackAttrs = [
+      first.getAttribute?.('aria-label'),
+      first.getAttribute?.('data-automation-id'),
+      first.getAttribute?.('data-qa'),
+      first.getAttribute?.('name'),
+    ];
+    for (const attr of fallbackAttrs) {
+      if (attr) {
+        const cleaned = sanitizeLabel(attr);
+        if (cleaned) {
+          return { label: cleaned, usedLegend: null };
+        }
       }
     }
   }
@@ -425,12 +562,16 @@ function resolveRadioGroupLabel(radios, groupContainer, root) {
 
 function resolveSectionHeader(el, skipLegend = null) {
   let current = el;
+  let guard = 0;
 
-  while (current) {
-    // Check preceding siblings at this level for headings
+  while (current && guard < 40) {
+    guard += 1;
     let sibling = current.previousElementSibling;
     while (sibling) {
-      if (sibling.matches(HEADING_SELECTOR) && !isNodeHiddenForText(sibling)) {
+      if (
+        sibling.matches?.(HEADING_SELECTOR) &&
+        !isNodeHiddenForText(sibling)
+      ) {
         const text = sanitizeLabel(extractVisibleText(sibling));
         if (text) {
           return text;
@@ -438,11 +579,11 @@ function resolveSectionHeader(el, skipLegend = null) {
       }
 
       if (
-        !sibling.matches(CONTROL_SELECTOR) &&
-        !sibling.querySelector(CONTROL_SELECTOR) &&
+        !sibling.matches?.(CONTROL_SELECTOR) &&
+        !sibling.querySelector?.(CONTROL_SELECTOR) &&
         sibling.tagName !== 'FIELDSET'
       ) {
-        const nestedHeadings = sibling.querySelectorAll(HEADING_SELECTOR);
+        const nestedHeadings = sibling.querySelectorAll?.(HEADING_SELECTOR) || [];
         for (let i = nestedHeadings.length - 1; i >= 0; i -= 1) {
           const heading = nestedHeadings[i];
           if (heading && !isNodeHiddenForText(heading)) {
@@ -457,7 +598,13 @@ function resolveSectionHeader(el, skipLegend = null) {
       sibling = sibling.previousElementSibling;
     }
 
-    const parent = current.parentElement;
+    let parent = current.parentElement;
+    if (!parent) {
+      const rootNode = current.getRootNode?.();
+      if (rootNode && rootNode.host) {
+        parent = rootNode.host;
+      }
+    }
     if (!parent) {
       break;
     }
@@ -479,20 +626,30 @@ function resolveSectionHeader(el, skipLegend = null) {
 }
 
 function resolveFieldType(el) {
-  if (el.getAttribute('role') === 'combobox') {
+  const role = el.getAttribute?.('role');
+  if (role === 'combobox') {
     return 'combobox';
   }
+  if (role === 'listbox') {
+    return 'select';
+  }
+  if (role === 'radiogroup') {
+    return 'radio';
+  }
+  if (role === 'checkbox') {
+    return 'checkbox';
+  }
 
-  if (el instanceof HTMLSelectElement) {
+  if (isSelectElement(el)) {
     return 'select';
   }
 
-  if (el instanceof HTMLTextAreaElement) {
+  if (isTextAreaElement(el)) {
     return 'textarea';
   }
 
-  if (el instanceof HTMLInputElement) {
-    const inputType = el.type.toLowerCase();
+  if (isInputElement(el)) {
+    const inputType = (el.type || 'text').toLowerCase();
     switch (inputType) {
       case 'email':
         return 'email';
@@ -523,10 +680,10 @@ function resolveFieldType(el) {
 
 function extractAutomationId(el) {
   return (
-    el.getAttribute('data-automation-id')?.trim() ||
-    el.getAttribute('data-qa')?.trim() ||
-    el.getAttribute('id')?.trim() ||
-    el.getAttribute('name')?.trim() ||
+    el.getAttribute?.('data-automation-id')?.trim() ||
+    el.getAttribute?.('data-qa')?.trim() ||
+    el.getAttribute?.('id')?.trim() ||
+    el.getAttribute?.('name')?.trim() ||
     ''
   );
 }
@@ -534,7 +691,7 @@ function extractAutomationId(el) {
 function extractSelectOptions(select) {
   const options = [];
 
-  for (const opt of Array.from(select.options)) {
+  for (const opt of Array.from(select.options || [])) {
     if (options.length >= MAX_OPTIONS) {
       break;
     }
@@ -545,7 +702,7 @@ function extractSelectOptions(select) {
     }
 
     const isPlaceholderText = SELECT_PLACEHOLDER_PATTERN.test(text);
-    const hasEmptyValue = opt.value.trim() === '';
+    const hasEmptyValue = (opt.value || '').trim() === '';
 
     if (
       (hasEmptyValue &&
@@ -563,24 +720,20 @@ function extractSelectOptions(select) {
   return options;
 }
 
-function extractComboboxOptions(el, root) {
-  const controlsId = el.getAttribute('aria-controls');
-  if (!controlsId) {
+function extractListboxOptions(listboxEl) {
+  if (!listboxEl) {
     return [];
   }
-
-  const doc = el.ownerDocument ?? (root instanceof Document ? root : document);
-  const listbox = doc.getElementById(controlsId);
-  if (!listbox) {
-    return [];
-  }
-
   const options = [];
-  for (const opt of Array.from(listbox.querySelectorAll('[role="option"]'))) {
+  for (const opt of Array.from(
+    listboxEl.querySelectorAll('[role="option"]'),
+  )) {
     if (options.length >= MAX_OPTIONS) {
       break;
     }
-    const text = sanitizeLabel(extractVisibleText(opt));
+    const text = sanitizeLabel(
+      extractVisibleText(opt) || opt.getAttribute?.('aria-label') || '',
+    );
     if (text) {
       options.push(text);
     }
@@ -588,15 +741,235 @@ function extractComboboxOptions(el, root) {
   return options;
 }
 
+function extractComboboxOptions(el, scopeRoot) {
+  const controlsId =
+    el.getAttribute?.('aria-controls') || el.getAttribute?.('aria-owns');
+  if (!controlsId) {
+    return [];
+  }
+
+  const doc = el.ownerDocument ?? (scopeRoot?.nodeType === 9 ? scopeRoot : document);
+  const listbox = getByIdInScope(controlsId.trim().split(/\s+/)[0], scopeRoot, doc);
+  return extractListboxOptions(listbox);
+}
+
 function isFieldRequired(el) {
   return (
-    el.hasAttribute('required') || el.getAttribute('aria-required') === 'true'
+    Boolean(el.hasAttribute?.('required')) ||
+    el.getAttribute?.('aria-required') === 'true'
   );
 }
 
+function isOtpOrAuthSensitive(el, labelText) {
+  const autocomplete = (el.getAttribute?.('autocomplete') || '').toLowerCase();
+  if (autocomplete === 'one-time-code' || autocomplete === 'current-password' || autocomplete === 'new-password') {
+    return true;
+  }
+  const descriptor = `${labelText} ${el.getAttribute?.('name') || ''} ${el.getAttribute?.('id') || ''} ${el.getAttribute?.('placeholder') || ''}`;
+  return OTP_SENSITIVE_PATTERN.test(descriptor);
+}
+
+function isListboxControlledByCombobox(listboxEl, scopeRoot) {
+  const id = listboxEl.getAttribute?.('id');
+  if (!id) {
+    return false;
+  }
+  const escapedId = escapeSelectorValue(id);
+  const matcher = `[role="combobox"][aria-controls~="${escapedId}"], [role="combobox"][aria-owns~="${escapedId}"]`;
+  if (scopeRoot?.querySelector?.(matcher)) {
+    return true;
+  }
+  if (listboxEl.ownerDocument?.querySelector?.(matcher)) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Distills visible career-page form controls into compact field descriptors,
- * stamping each with data-hl-uid while skipping hidden, extension-UI, and password inputs.
+ * Recursively collects candidate form controls across the main document,
+ * open ShadowRoot subtrees (bounded depth), and accessible same-origin iframes.
+ */
+function collectControlsAcrossRoots(root, state, depth = 0) {
+  if (!root || depth > MAX_TRAVERSAL_DEPTH) {
+    return;
+  }
+
+  const startNode =
+    root.nodeType === 9 ? root.body || root.documentElement : root;
+  if (!startNode) {
+    return;
+  }
+
+  const visitElement = (el) => {
+    if (!el || el.nodeType !== 1 || isHireLoopUiNode(el)) {
+      return;
+    }
+
+    if (el.matches?.(CONTROL_SELECTOR)) {
+      state.candidates.push({ el, scopeRoot: root });
+    }
+
+    if (el.shadowRoot && depth < MAX_TRAVERSAL_DEPTH) {
+      collectControlsAcrossRoots(el.shadowRoot, state, depth + 1);
+    }
+
+    if (el.tagName === 'IFRAME' && depth < MAX_TRAVERSAL_DEPTH) {
+      const src = String(el.getAttribute?.('src') || '').trim();
+      let frameDoc = null;
+      let inaccessible = false;
+      try {
+        frameDoc = el.contentDocument;
+        if (!frameDoc) {
+          inaccessible = true;
+        }
+      } catch {
+        inaccessible = true;
+      }
+
+      if (frameDoc && frameDoc.body) {
+        collectControlsAcrossRoots(frameDoc, state, depth + 1);
+      } else if (
+        inaccessible &&
+        src &&
+        !NON_APPLICATION_IFRAME_SRC_REGEX.test(src)
+      ) {
+        state.inaccessibleIframeCount += 1;
+      }
+      return;
+    }
+
+    for (const child of Array.from(el.children || [])) {
+      visitElement(child);
+    }
+  };
+
+  if (root.nodeType === 11) {
+    // ShadowRoot / DocumentFragment
+    for (const child of Array.from(root.children || [])) {
+      visitElement(child);
+    }
+  } else {
+    visitElement(startNode);
+  }
+}
+
+function searchDeepBySelector(root, selector, matches, single, depth = 0) {
+  if (!root || depth > MAX_TRAVERSAL_DEPTH) {
+    return;
+  }
+
+  try {
+    const direct = root.querySelectorAll?.(selector);
+    if (direct && direct.length > 0) {
+      for (const el of Array.from(direct)) {
+        if (!isHireLoopUiNode(el)) {
+          matches.push(el);
+          if (single) {
+            return;
+          }
+        }
+      }
+    }
+  } catch {
+    // Ignore selector errors on exotic nodes
+  }
+
+  const container =
+    root.nodeType === 9 ? root.body || root.documentElement : root;
+  if (!container) {
+    return;
+  }
+
+  const allNodes = container.querySelectorAll ? container.querySelectorAll('*') : [];
+  for (const node of Array.from(allNodes)) {
+    if (isHireLoopUiNode(node)) {
+      continue;
+    }
+    if (node.shadowRoot) {
+      searchDeepBySelector(node.shadowRoot, selector, matches, single, depth + 1);
+      if (single && matches.length > 0) {
+        return;
+      }
+    }
+    if (node.tagName === 'IFRAME') {
+      try {
+        if (node.contentDocument) {
+          searchDeepBySelector(
+            node.contentDocument,
+            selector,
+            matches,
+            single,
+            depth + 1,
+          );
+          if (single && matches.length > 0) {
+            return;
+          }
+        }
+      } catch {
+        // Cross-origin iframe — skip cleanly
+      }
+    }
+  }
+}
+
+/**
+ * Resolves a field element stamped with data-hl-uid even if it resides inside
+ * an open ShadowRoot or accessible same-origin iframe.
+ * @param {string} fieldUid
+ * @param {Document | ShadowRoot} [root]
+ * @returns {Element | null}
+ */
+export function queryDeepByFieldUid(fieldUid, root = document) {
+  if (!fieldUid) {
+    return null;
+  }
+
+  const cached = distilledElementMap.get(fieldUid);
+  if (cached && cached.isConnected) {
+    return cached;
+  }
+
+  const selector = `[data-hl-uid="${escapeSelectorValue(fieldUid)}"]`;
+  if (root?.querySelector) {
+    const direct = root.querySelector(selector);
+    if (direct && !isHireLoopUiNode(direct)) {
+      return direct;
+    }
+  }
+
+  const matches = [];
+  searchDeepBySelector(root, selector, matches, true, 0);
+  return matches[0] || null;
+}
+
+/**
+ * Resolves all elements stamped with data-hl-uid (useful for native radio groups
+ * inside main DOM, open ShadowRoots, or same-origin iframes).
+ * @param {string} fieldUid
+ * @param {Document | ShadowRoot} [root]
+ * @returns {Element[]}
+ */
+export function queryDeepAllByFieldUid(fieldUid, root = document) {
+  if (!fieldUid) {
+    return [];
+  }
+
+  const cachedRadios = distilledRadioListMap.get(fieldUid);
+  if (cachedRadios && cachedRadios.length > 0 && cachedRadios.every((n) => n.isConnected)) {
+    return cachedRadios;
+  }
+
+  const selector = `[data-hl-uid="${escapeSelectorValue(fieldUid)}"]`;
+  const matches = [];
+  searchDeepBySelector(root, selector, matches, false, 0);
+  return matches;
+}
+
+/**
+ * Distills visible career-page form controls (including open Shadow DOM,
+ * accessible same-origin iframes, and custom ARIA controls) into compact field
+ * descriptors stamped with data-hl-uid while skipping hidden, extension-UI,
+ * password, OTP, and submit controls.
  */
 export function distillCareerPageDOM(root = document) {
   const portal_domain =
@@ -604,23 +977,29 @@ export function distillCareerPageDOM(root = document) {
       ? window.location.hostname
       : 'unknown';
 
-  const candidates = Array.from(root.querySelectorAll(CONTROL_SELECTOR));
+  distilledElementMap.clear();
+  distilledRadioListMap.clear();
+
+  const traversalState = {
+    candidates: [],
+    inaccessibleIframeCount: 0,
+  };
+  collectControlsAcrossRoots(root, traversalState, 0);
+
   const fields = [];
-  const seenRadioGroups = new Set();
+  const seenRadioGroups = new Map();
 
   let skipped_hidden_count = 0;
   let skipped_sensitive_count = 0;
   let fieldCounter = 0;
 
-  for (const el of candidates) {
-    if (el.closest('[data-hireloop-ui]')) {
+  for (const { el, scopeRoot } of traversalState.candidates) {
+    if (isHireLoopUiNode(el)) {
       continue;
     }
 
-    if (
-      el instanceof HTMLInputElement &&
-      el.type.toLowerCase() === 'password'
-    ) {
+    // Password inputs are always excluded
+    if (isInputElement(el) && (el.type || '').toLowerCase() === 'password') {
       skipped_sensitive_count += 1;
       continue;
     }
@@ -630,25 +1009,83 @@ export function distillCareerPageDOM(root = document) {
       continue;
     }
 
-    // Deduplicate radio groups sharing the same name
-    if (
-      el instanceof HTMLInputElement &&
-      el.type.toLowerCase() === 'radio' &&
-      el.name.trim().length > 0
-    ) {
-      const groupName = el.name;
-      if (seenRadioGroups.has(groupName)) {
+    const role = el.getAttribute?.('role') || '';
+
+    // Avoid duplicating a [role="listbox"] owned by an existing [role="combobox"]
+    if (role === 'listbox' && isListboxControlledByCombobox(el, scopeRoot)) {
+      continue;
+    }
+
+    // Handle custom ARIA [role="radiogroup"]
+    if (role === 'radiogroup') {
+      // If it wraps native <input type="radio">, let native radio deduplication handle it
+      if (el.querySelector?.('input[type="radio"]')) {
         continue;
       }
-      seenRadioGroups.add(groupName);
+
+      const ariaRadios = Array.from(
+        el.querySelectorAll?.('[role="radio"]') || [],
+      ).filter((r) => !isHireLoopUiNode(r) && isElementVisible(r));
+
+      if (ariaRadios.length === 0) {
+        continue;
+      }
+
+      fieldCounter += 1;
+      const field_uid = `hl-field-${fieldCounter}`;
+      el.setAttribute('data-hl-uid', field_uid);
+      distilledElementMap.set(field_uid, el);
+
+      const { label: label_text, usedLegend } = resolveRadioGroupLabel(
+        ariaRadios,
+        el,
+        scopeRoot,
+      );
+      const section_header = resolveSectionHeader(el, usedLegend);
+
+      const options = [];
+      for (const radioOpt of ariaRadios) {
+        if (options.length >= MAX_OPTIONS) {
+          break;
+        }
+        const optLabel = extractRadioOptionLabel(radioOpt, scopeRoot);
+        if (optLabel) {
+          options.push(optLabel);
+        }
+      }
+
+      fields.push({
+        field_uid,
+        label_text,
+        section_header,
+        field_type: 'radio',
+        automation_id: extractAutomationId(el),
+        options,
+        required: isFieldRequired(el),
+      });
+      continue;
+    }
+
+    // Deduplicate native radio groups sharing the same name within their scopeRoot
+    if (
+      isInputElement(el) &&
+      (el.type || '').toLowerCase() === 'radio' &&
+      (el.name || '').trim().length > 0
+    ) {
+      const groupName = el.name;
+      if (!seenRadioGroups.has(scopeRoot)) {
+        seenRadioGroups.set(scopeRoot, new Set());
+      }
+      const seenInScope = seenRadioGroups.get(scopeRoot);
+      if (seenInScope.has(groupName)) {
+        continue;
+      }
+      seenInScope.add(groupName);
 
       const escapedName = escapeSelectorValue(groupName);
       const groupRadios = Array.from(
-        root.querySelectorAll(`input[type="radio"][name="${escapedName}"]`),
-      ).filter(
-        (radio) =>
-          !radio.closest('[data-hireloop-ui]') && isElementVisible(radio),
-      );
+        scopeRoot.querySelectorAll(`input[type="radio"][name="${escapedName}"]`),
+      ).filter((radio) => !isHireLoopUiNode(radio) && isElementVisible(radio));
 
       if (groupRadios.length === 0) {
         continue;
@@ -664,11 +1101,13 @@ export function distillCareerPageDOM(root = document) {
       for (const radio of groupRadios) {
         radio.setAttribute('data-hl-uid', field_uid);
       }
+      distilledElementMap.set(field_uid, groupContainer || groupRadios[0]);
+      distilledRadioListMap.set(field_uid, groupRadios);
 
       const { label: label_text, usedLegend } = resolveRadioGroupLabel(
         groupRadios,
         groupContainer,
-        root,
+        scopeRoot,
       );
       const section_header = resolveSectionHeader(
         groupContainer ?? el,
@@ -680,7 +1119,7 @@ export function distillCareerPageDOM(root = document) {
         if (options.length >= MAX_OPTIONS) {
           break;
         }
-        const optLabel = extractRadioOptionLabel(radio, root);
+        const optLabel = extractRadioOptionLabel(radio, scopeRoot);
         if (optLabel) {
           options.push(optLabel);
         }
@@ -704,20 +1143,30 @@ export function distillCareerPageDOM(root = document) {
       continue;
     }
 
+    const field_type = resolveFieldType(el);
+    const label_text = resolveLabelText(el, scopeRoot);
+
+    // Exclude OTP / verification code / auth passcode fields
+    if (isOtpOrAuthSensitive(el, label_text)) {
+      skipped_sensitive_count += 1;
+      continue;
+    }
+
     fieldCounter += 1;
     const field_uid = `hl-field-${fieldCounter}`;
     el.setAttribute('data-hl-uid', field_uid);
+    distilledElementMap.set(field_uid, el);
 
-    const field_type = resolveFieldType(el);
-    const label_text = resolveLabelText(el, root);
     const section_header = resolveSectionHeader(el);
     const automation_id = extractAutomationId(el);
 
     let options = [];
-    if (el instanceof HTMLSelectElement) {
+    if (isSelectElement(el)) {
       options = extractSelectOptions(el);
+    } else if (role === 'listbox') {
+      options = extractListboxOptions(el);
     } else if (field_type === 'combobox') {
-      options = extractComboboxOptions(el, root);
+      options = extractComboboxOptions(el, scopeRoot);
     }
 
     fields.push({
@@ -739,5 +1188,6 @@ export function distillCareerPageDOM(root = document) {
     estimated_tokens,
     skipped_hidden_count,
     skipped_sensitive_count,
+    inaccessible_iframe_count: traversalState.inaccessibleIframeCount,
   };
 }
