@@ -119,6 +119,10 @@ export default function AdvancedModeView({
   coverLetterInputRef,
   onRefreshHealth,
   onSaveApiConfig,
+  manualLinkCode,
+  setManualLinkCode,
+  onManualLink,
+  onUnlinkExtension,
   onSyncProfile,
   onLoadSynthetic,
   onClearAllLocalData,
@@ -138,6 +142,9 @@ export default function AdvancedModeView({
     null;
   const isBackendWithinBudget = backendTokens !== null && backendTokens <= 400;
   const isMockMode = apiConfig.apiMode === 'mock';
+  const isExtensionLinked = Boolean(
+    syncedState.extensionLinked ?? syncedState.linked,
+  );
   const profileDisplayName = getProfileDisplayName(profile);
   const profileLabel = profileDisplayName
     ? /\(synthetic\)$/i.test(profileDisplayName)
@@ -186,6 +193,11 @@ export default function AdvancedModeView({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            {isExtensionLinked && (
+              <span className="rounded-[6px] border border-hl-success/35 bg-hl-success/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-hl-success">
+                Linked
+              </span>
+            )}
             <button
               type="button"
               onClick={onRefreshHealth}
@@ -334,6 +346,45 @@ export default function AdvancedModeView({
             >
               {busyAction === 'save-config' ? 'Saving...' : 'Save API Config'}
             </button>
+
+            <div className="space-y-1.5 border-t border-white/10 pt-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="hl-manual-link-code"
+                  className="block font-mono text-[10px] tracking-wider text-hl-secondary uppercase"
+                >
+                  Enter Manual Link Code
+                </label>
+                {isExtensionLinked && (
+                  <button
+                    type="button"
+                    onClick={onUnlinkExtension}
+                    disabled={isBusy}
+                    className="cursor-pointer font-mono text-[10px] text-hl-secondary hover:text-white disabled:opacity-50"
+                  >
+                    Unlink
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  id="hl-manual-link-code"
+                  type="text"
+                  value={manualLinkCode || ''}
+                  onChange={(e) => setManualLinkCode(e.target.value)}
+                  placeholder="hl_link_..."
+                  className="min-w-0 flex-1 rounded-[8px] border border-hl-border bg-hl-recessed px-2.5 py-1.5 font-mono text-[12px] text-white"
+                />
+                <button
+                  type="button"
+                  onClick={onManualLink}
+                  disabled={isBusy || !(manualLinkCode || '').trim()}
+                  className="shrink-0 cursor-pointer rounded-[8px] border border-hl-border-strong bg-hl-badge px-2.5 py-1.5 text-[12px] font-medium text-hl-mist hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  {busyAction === 'manual-link' ? 'Linking...' : 'Link'}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </section>

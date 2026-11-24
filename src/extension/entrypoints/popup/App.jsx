@@ -230,6 +230,7 @@ export default function App() {
     landingPageUrl: DEFAULT_LANDING_PAGE_URL,
   });
   const [showConfig, setShowConfig] = useState(false);
+  const [manualLinkCode, setManualLinkCode] = useState('');
   const [health, setHealth] = useState(null);
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
   const [simulateGhostOnLocalhost, setSimulateGhostOnLocalhost] =
@@ -380,6 +381,71 @@ export default function App() {
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Failed to save API settings',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleManualLinkCode() {
+    const trimmed = manualLinkCode.trim();
+    if (!trimmed) {
+      setErrorMessage('Paste a 2-minute hl_link_... code from the landing page.');
+      return;
+    }
+
+    setBusyAction('manual-link');
+    setErrorMessage(null);
+    setNoticeMessage(null);
+
+    try {
+      const res = await browser.runtime.sendMessage({
+        type: 'HIRELOOP_MANUAL_LINK_CODE',
+        linkCode: trimmed,
+      });
+      if (!res || !res.ok || !res.linked) {
+        setErrorMessage(res?.error || 'Could not verify manual link code.');
+        return;
+      }
+
+      setManualLinkCode('');
+      setNoticeMessage('Extension linked to your HireLoop AI account.');
+      const [freshConfig] = await Promise.all([
+        fetchApiConfig(),
+        refreshHealthStatus(),
+        refreshSyncedDocuments(),
+      ]);
+      setApiConfig(freshConfig);
+      setConfigDraft(freshConfig);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Manual link failed.',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleUnlinkExtension() {
+    setBusyAction('unlink');
+    setErrorMessage(null);
+    setNoticeMessage(null);
+
+    try {
+      await browser.runtime.sendMessage({
+        type: 'HIRELOOP_UNLINK_FROM_POPUP',
+      });
+      setNoticeMessage('Extension unlinked from web account.');
+      const [freshConfig] = await Promise.all([
+        fetchApiConfig(),
+        refreshHealthStatus(),
+        refreshSyncedDocuments(),
+      ]);
+      setApiConfig(freshConfig);
+      setConfigDraft(freshConfig);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Could not unlink extension.',
       );
     } finally {
       setBusyAction(null);
@@ -893,6 +959,10 @@ export default function App() {
             coverLetterInputRef={coverLetterInputRef}
             onRefreshHealth={refreshHealthStatus}
             onSaveApiConfig={handleSaveApiConfig}
+            manualLinkCode={manualLinkCode}
+            setManualLinkCode={setManualLinkCode}
+            onManualLink={handleManualLinkCode}
+            onUnlinkExtension={handleUnlinkExtension}
             onSyncProfile={handleSyncProfileFromBackend}
             onLoadSynthetic={handleLoadSyntheticProfile}
             onClearAllLocalData={handleClearAllLocalData}

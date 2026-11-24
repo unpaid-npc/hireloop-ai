@@ -5,6 +5,7 @@ import {
   callUploadResume,
   checkBackendHealth,
   DEFAULT_LANDING_PAGE_URL,
+  exchangeExtensionLinkCode,
   fetchApprovedFacts,
   fetchSyncedDocuments,
   getApiConfig,
@@ -24,13 +25,174 @@ import {
   listDocumentMeta,
   saveDocument,
 } from '@/utils/documentStore';
+import {
+  extractSafeOrigin,
+  isAllowedBridgeOrigin,
+  sanitizeLinkResponseForWeb,
+  sanitizeMockVaultSnapshot,
+} from '@/utils/webBridgeProtocol';
 
 const STORAGE_KEY_POPUP_MODE = 'popupMode';
+const STORAGE_KEY_LINK_STATE = 'hireloop_extension_link_state';
+const STORAGE_KEY_MOCK_VAULT_OVERRIDE = 'hireloop_mock_vault_override';
+const DEFAULT_DEV_AUTH_TOKEN = 'dev-token-cand_01_aarav';
 const CONTENT_SCRIPT_FILE = 'content-scripts/content.js';
 const FRIENDLY_OFFLINE_DOCS_MESSAGE =
   'Backend offline — start local FastAPI or enable Contract Mock v1.1 in Advanced Config.';
 const RESTRICTED_PAGE_MESSAGE =
   'Chrome restricts extension scripts on this page. Open a standard http:// or https:// career page to use Autofill.';
+const LANDING_PAGE_GUARD_MESSAGE =
+  'This is the HireLoop AI landing page — open a career application page or mock ATS portal to run autofill.';
+
+function getExtensionVersion() {
+  try {
+    return browser.runtime.getManifest?.()?.version || '0.1.0';
+  } catch {
+    return '0.1.0';
+  }
+}
+
+async function readExtensionLinkState() {
+  try {
+    const stored = await browser.storage.local.get(STORAGE_KEY_LINK_STATE);
+    const raw = stored[STORAGE_KEY_LINK_STATE];
+    if (typeof raw !== 'object' || raw === null) {
+      return {
+        extensionLinked: false,
+        extensionLinkedAt: null,
+        linkedCandidateId: null,
+      };
+    }
+    return {
+      extensionLinked: Boolean(raw.extensionLinked),
+      extensionLinkedAt:
+        typeof raw.extensionLinkedAt === 'string' &&
+        raw.extensionLinkedAt.trim().length > 0
+          ? raw.extensionLinkedAt.trim()
+          : null,
+      linkedCandidateId:
+        typeof raw.linkedCandidateId === 'string' &&
+        raw.linkedCandidateId.trim().length > 0
+          ? raw.linkedCandidateId.trim()
+          : null,
+    };
+  } catch {
+    return {
+      extensionLinked: false,
+      extensionLinkedAt: null,
+      linkedCandidateId: null,
+    };
+  }
+}
+
+async function readMockVaultOverride() {
+  try {
+    const stored = await browser.storage.local.get(
+      STORAGE_KEY_MOCK_VAULT_OVERRIDE,
+    );
+    const raw = stored[STORAGE_KEY_MOCK_VAULT_OVERRIDE];
+    if (
+      typeof raw === 'object' &&
+      raw !== null &&
+      Array.isArray(raw.documents) &&
+      Array.isArray(raw.approvedFacts)
+    ) {
+      return raw;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function isBridgeSenderAllowed(sender, config) {
+  const senderUrl = sender?.url || sender?.tab?.url || '';
+  const senderOrigin = extractSafeOrigin(senderUrl);
+  if (!senderOrigin) {
+    return false;
+  }
+  return isAllowedBridgeOrigin(senderOrigin, config.landingPageUrl);
+}
+
+async function performLinkCodeExchange(rawLinkCode) {
+  const config = await getApiConfig();
+  const extensionVersion = getExtensionVersion();
+  const linkCode = typeof rawLinkCode === 'string' ? rawLinkCode.trim() : '';
+
+  if (!linkCode.startsWith('hl_link_') || linkCode.length < 12) {
+    return sanitizeLinkResponseForWeb({
+      ok: false,
+      linked: false,
+      extensionVersion,
+      apiMode: config.apiMode,
+      error:
+        'Invalid link code format. Paste the 2-minute hl_link_... code from the HireLoop AI dashboard.',
+    });
+  }
+
+  try {
+    const exchangeRes = await exchangeExtensionLinkCode(
+      config,
+      linkCode,
+      extensionVersion,
+    );
+
+    if (!exchangeRes.ok || !exchangeRes.extension_token) {
+      return sanitizeLinkResponseForWeb({
+        ok: false,
+        linked: false,
+        extensionVersion,
+        apiMode: config.apiMode,
+        error:
+          exchangeRes.error ||
+          'Failed to verify link code with the HireLoop AI backend.',
+      });
+    }
+
+    // Store scoped extension_token privately in chrome.storage.local — NEVER returned to web page
+    await saveApiConfig({ auth_token: exchangeRes.extension_token });
+
+    const linkedAt = exchangeRes.linked_at || new Date().toISOString();
+    const linkedCandidateId = exchangeRes.candidate_id || 'cand_01_aarav';
+    await browser.storage.local.set({
+      [STORAGE_KEY_LINK_STATE]: {
+        extensionLinked: true,
+        extensionLinkedAt: linkedAt,
+        linkedCandidateId,
+      },
+    });
+
+    return sanitizeLinkResponseForWeb({
+      ok: true,
+      linked: true,
+      candidateId: linkedCandidateId,
+      linkedAt,
+      extensionVersion,
+      apiMode: config.apiMode,
+      error: null,
+    });
+  } catch (error) {
+    return sanitizeLinkResponseForWeb({
+      ok: false,
+      linked: false,
+      extensionVersion,
+      apiMode: config.apiMode,
+      error:
+        error instanceof Error
+          ? formatSyncedDocumentsError(error)
+          : 'Unable to exchange extension link code.',
+    });
+  }
+}
+
+async function performUnlinkExtension() {
+  await browser.storage.local.remove([
+    STORAGE_KEY_LINK_STATE,
+    STORAGE_KEY_MOCK_VAULT_OVERRIDE,
+  ]);
+  await saveApiConfig({ auth_token: DEFAULT_DEV_AUTH_TOKEN });
+  return { ok: true, linked: false };
+}
 
 function isInjectableHttpUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
@@ -71,6 +233,12 @@ function isMissingReceiverError(error) {
 async function fetchApprovedFactsSafely() {
   try {
     const config = await getApiConfig();
+    if (config.apiMode === 'mock') {
+      const override = await readMockVaultOverride();
+      if (override && Array.isArray(override.approvedFacts)) {
+        return override.approvedFacts;
+      }
+    }
     const res = await fetchApprovedFacts(config);
     if (res && res.ok && res.supported && Array.isArray(res.facts)) {
       return res.facts;
@@ -394,7 +562,7 @@ export default defineBackground(() => {
   console.log('[HireLoop] Background service worker ready');
   ensureDefaultPopupSettings();
 
-  browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // --- IndexedDB Document Handlers (Module E5) ---
     if (isMessageWithType(message, 'HIRELOOP_SAVE_DOCUMENT')) {
       (async () => {
@@ -513,18 +681,45 @@ export default defineBackground(() => {
       return true;
     }
 
-    // --- v1.1 Synced Document Vault & Landing Page Helpers (Module 2) ---
+    // --- v1.1 Synced Document Vault & Landing Page Helpers (Module 2 & 5A) ---
     if (isMessageWithType(message, 'HIRELOOP_FETCH_SYNCED_DOCUMENTS')) {
       (async () => {
-        const config = await getApiConfig();
+        const [config, linkState] = await Promise.all([
+          getApiConfig(),
+          readExtensionLinkState(),
+        ]);
+
         try {
+          if (config.apiMode === 'mock') {
+            const override = await readMockVaultOverride();
+            if (override) {
+              sendResponse({
+                ok: true,
+                supported: true,
+                apiMode: 'mock',
+                linked: linkState.extensionLinked,
+                extensionLinked: linkState.extensionLinked,
+                linkedAt: linkState.extensionLinkedAt,
+                linkedCandidateId: linkState.linkedCandidateId,
+                documents: override.documents,
+                factsCount: override.approvedFacts.length,
+                syncedFromWebVault: true,
+                error: null,
+              });
+              return;
+            }
+          }
+
           const docsRes = await fetchSyncedDocuments(config);
           if (!docsRes.supported) {
             sendResponse({
               ok: true,
               supported: false,
               apiMode: config.apiMode,
-              linked: false,
+              linked: linkState.extensionLinked,
+              extensionLinked: linkState.extensionLinked,
+              linkedAt: linkState.extensionLinkedAt,
+              linkedCandidateId: linkState.linkedCandidateId,
               documents: [],
               factsCount: 0,
               error:
@@ -550,7 +745,10 @@ export default defineBackground(() => {
             ok: true,
             supported: true,
             apiMode: config.apiMode,
-            linked: true,
+            linked: linkState.extensionLinked,
+            extensionLinked: linkState.extensionLinked,
+            linkedAt: linkState.extensionLinkedAt,
+            linkedCandidateId: linkState.linkedCandidateId,
             documents: docsRes.documents,
             factsCount,
             error: null,
@@ -560,12 +758,172 @@ export default defineBackground(() => {
             ok: false,
             supported: false,
             apiMode: config.apiMode,
-            linked: false,
+            linked: linkState.extensionLinked,
+            extensionLinked: linkState.extensionLinked,
+            linkedAt: linkState.extensionLinkedAt,
+            linkedCandidateId: linkState.linkedCandidateId,
             documents: [],
             factsCount: 0,
             error: formatSyncedDocumentsError(error),
           });
         }
+      })();
+      return true;
+    }
+
+    // --- Secure Web Bridge Handlers (Module 5A: defense-in-depth sender origin check) ---
+    if (isMessageWithType(message, 'HIRELOOP_BRIDGE_PING')) {
+      (async () => {
+        const [config, linkState] = await Promise.all([
+          getApiConfig(),
+          readExtensionLinkState(),
+        ]);
+        if (!isBridgeSenderAllowed(sender, config)) {
+          sendResponse({
+            ok: false,
+            installed: false,
+            linked: false,
+            error: 'Origin not authorized for HireLoop AI extension bridge.',
+          });
+          return;
+        }
+        sendResponse({
+          ok: true,
+          installed: true,
+          version: getExtensionVersion(),
+          linked: linkState.extensionLinked,
+          linkedAt: linkState.extensionLinkedAt,
+          candidateId: linkState.linkedCandidateId,
+          apiMode: config.apiMode,
+          landingPageUrl: config.landingPageUrl,
+        });
+      })();
+      return true;
+    }
+
+    if (isMessageWithType(message, 'HIRELOOP_BRIDGE_EXCHANGE_LINK')) {
+      (async () => {
+        const config = await getApiConfig();
+        if (!isBridgeSenderAllowed(sender, config)) {
+          sendResponse(
+            sanitizeLinkResponseForWeb({
+              ok: false,
+              linked: false,
+              extensionVersion: getExtensionVersion(),
+              apiMode: config.apiMode,
+              error: 'Origin not authorized to link HireLoop AI extension.',
+            }),
+          );
+          return;
+        }
+        const result = await performLinkCodeExchange(message.linkCode);
+        sendResponse(result);
+      })();
+      return true;
+    }
+
+    if (isMessageWithType(message, 'HIRELOOP_BRIDGE_SYNC_VAULT')) {
+      (async () => {
+        const [config, linkState] = await Promise.all([
+          getApiConfig(),
+          readExtensionLinkState(),
+        ]);
+        if (!isBridgeSenderAllowed(sender, config)) {
+          sendResponse({
+            ok: false,
+            error: 'Origin not authorized to sync HireLoop AI document vault.',
+          });
+          return;
+        }
+
+        try {
+          if (config.apiMode === 'mock') {
+            const sanitized = sanitizeMockVaultSnapshot(message.payload);
+            await browser.storage.local.set({
+              [STORAGE_KEY_MOCK_VAULT_OVERRIDE]: {
+                documents: sanitized.documents,
+                approvedFacts: sanitized.approvedFacts,
+                syncedAt: new Date().toISOString(),
+              },
+            });
+            sendResponse({
+              ok: true,
+              apiMode: 'mock',
+              linked: linkState.extensionLinked,
+              documentsCount: sanitized.documents.length,
+              factsCount: sanitized.approvedFacts.length,
+              error: null,
+            });
+            return;
+          }
+
+          // Live mode: pull fresh documents and approved facts directly from FastAPI
+          const [docsRes, factsRes] = await Promise.all([
+            fetchSyncedDocuments(config),
+            fetchApprovedFacts(config),
+          ]);
+          sendResponse({
+            ok: Boolean(docsRes.ok),
+            apiMode: 'live',
+            linked: linkState.extensionLinked,
+            documentsCount: docsRes.documents.length,
+            factsCount: factsRes.ok ? factsRes.facts.length : 0,
+            error: docsRes.supported
+              ? null
+              : 'Document vault sync requires FastAPI backend v1.1.',
+          });
+        } catch (error) {
+          sendResponse({
+            ok: false,
+            apiMode: config.apiMode,
+            linked: linkState.extensionLinked,
+            documentsCount: 0,
+            factsCount: 0,
+            error: formatSyncedDocumentsError(error),
+          });
+        }
+      })();
+      return true;
+    }
+
+    if (isMessageWithType(message, 'HIRELOOP_BRIDGE_UNLINK')) {
+      (async () => {
+        const config = await getApiConfig();
+        if (!isBridgeSenderAllowed(sender, config)) {
+          sendResponse({
+            ok: false,
+            linked: false,
+            error: 'Origin not authorized to unlink HireLoop AI extension.',
+          });
+          return;
+        }
+        const res = await performUnlinkExtension();
+        sendResponse(res);
+      })();
+      return true;
+    }
+
+    // --- Popup Link State & Manual Link Code Fallback (Module 5A) ---
+    if (isMessageWithType(message, 'HIRELOOP_GET_LINK_STATE')) {
+      (async () => {
+        const linkState = await readExtensionLinkState();
+        sendResponse({ ok: true, linkState });
+      })();
+      return true;
+    }
+
+    if (isMessageWithType(message, 'HIRELOOP_MANUAL_LINK_CODE')) {
+      (async () => {
+        const result = await performLinkCodeExchange(message.linkCode);
+        sendResponse(result);
+      })();
+      return true;
+    }
+
+    if (isMessageWithType(message, 'HIRELOOP_UNLINK_FROM_POPUP')) {
+      (async () => {
+        const res = await performUnlinkExtension();
+        sendResponse(res);
       })();
       return true;
     }
@@ -592,6 +950,21 @@ export default defineBackground(() => {
             sendResponse({
               ok: false,
               error: 'No active career page tab available.',
+            });
+            return;
+          }
+
+          // Never inject the job-form autofill bar onto HireLoop AI's own landing page
+          const config = await getApiConfig();
+          const tabOrigin = extractSafeOrigin(tabUrl);
+          if (
+            tabOrigin &&
+            isAllowedBridgeOrigin(tabOrigin, config.landingPageUrl)
+          ) {
+            sendResponse({
+              ok: false,
+              isLandingPage: true,
+              error: LANDING_PAGE_GUARD_MESSAGE,
             });
             return;
           }
