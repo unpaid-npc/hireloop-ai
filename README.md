@@ -6,13 +6,25 @@ HireLoop AI helps job applicants fill out complex ATS and custom career applicat
 
 ---
 
+## Documentation & Quick Links
+
+- **Backend Integration Guide (Start Here — Shubh):** [docs/SHUBH_HANDOFF.md](docs/SHUBH_HANDOFF.md) — Windows/PowerShell & Antigravity IDE quickstart, folder map, branch/PR workflow, live backend testing steps, and ready-to-paste Antigravity prompts.
+- **Canonical OpenAPI Contract (`v1.1.0`):** [docs/openapi.yaml](docs/openapi.yaml) & [docs/CONTRACT_PARTH_SHUBH.md](docs/CONTRACT_PARTH_SHUBH.md)
+- **Security, Privacy & Secret Hygiene:** [docs/SECURITY.md](docs/SECURITY.md)
+- **Design Tokens & UI Spec:** [docs/DESIGN.md](docs/DESIGN.md)
+- **Team Split, Checklists & Provenance Ledger:** [docs/TEAM_TASK.md](docs/TEAM_TASK.md) & [docs/WORK_ALLOCATION_AND_STATUS.md](docs/WORK_ALLOCATION_AND_STATUS.md)
+
+> **Branch Guide (`main` vs `dev`):** Active integrated code (`src/extension/`, `src/web/`, `docs/`, and `test-data/mock-portals/`) lives on **`dev`**. Create feature branches (such as `feat/backend-integration`) from `dev` and open Pull Requests into `dev`. **`main`** is the protected demo/release branch updated via PRs from `dev` only.
+
+---
+
 ## Current Architecture & Honest Module Status (as of Nov 24, 2026)
 
 | Component | Branch / Ownership | Current Status | Capabilities |
 | :--- | :--- | :--- | :--- |
-| **Chrome Extension (`src/extension/`)** | `origin/dev` (Parth Lalit — 32%) | `VERIFIED_ON_DEV` | Modules E1–E6 + v1.1 Modules 1, 2, 3, 5A: Normal/Advanced popup modes, OpenAPI `v1.1.0` contract adapter + offline mock, ATS adapters (Greenhouse, Workday, Lever, Ashby, SmartRecruiters, Workable, BambooHR) + Generic multi-field fallback (open Shadow DOM, same-origin iframes, ARIA `radiogroup`/`combobox`/`listbox`), non-bypass CAPTCHA/login-wall guard with Manual Copy Fallback, approved document-fact matching with Source & Conflict Review Drawer, and origin-checked `webBridge.js` |
-| **Landing Page & Personal Vault (`src/web/`)** | `local/web-handoff` (Priyanshu Half A 18% / Deepak Half B 18%; Parth PR reviewer) | `VERIFIED_LOCALLY_MOCK` | Raycast dark UI (`docs/DESIGN.md`) + Module 4 Auth (Sign Up, 6-digit SMTP OTP with rate limiting, Login, provider-aware Google/GitHub OAuth setup flow) + Module 5B Extension Detection & 3-Gate Personal Document Vault (`.pdf`/`.docx`/`.txt` upload, pending-fact user review, cascade delete, auto-sync to extension). Verified locally under `Contract Mock v1.1`; Live mode awaits Shubh's v1.1 backend |
-| **Backend & AI (`src/backend/`)** | `local/shubh-handoff` / `feat/backend-langgraph-rag` (Shubh Yadav — 32%) | v1.0 `VERIFIED_LOCALLY` (`32/32` `pytest`) · v1.1 `CONTRACT_SPECIFIED_PENDING_SHUBH_V1_1` | v1.0 FastAPI + 5-node LangGraph + `pgvector` RAG + 5 deterministic guardrails verified locally (`32/32` tests). Additive OpenAPI `v1.1.0` auth, linking, and multi-document vault contract specified in [docs/openapi.yaml](docs/openapi.yaml) and packaged for Shubh in `shubh-backend-v2-handoff.zip` |
+| **Chrome Extension (`src/extension/`)** | `dev` (Parth Lalit — 32%) | `VERIFIED_ON_DEV` | Modules E1–E6 + v1.1 Modules 1, 2, 3, 5A: Normal/Advanced popup modes, OpenAPI `v1.1.0` contract adapter + offline mock, ATS adapters (Greenhouse, Workday, Lever, Ashby, SmartRecruiters, Workable, BambooHR) + Generic multi-field fallback (open Shadow DOM, same-origin iframes, ARIA `radiogroup`/`combobox`/`listbox`), non-bypass CAPTCHA/login-wall guard with Manual Copy Fallback, approved document-fact matching with Source & Conflict Review Drawer, and origin-checked `webBridge.js` |
+| **Landing Page & Personal Vault (`src/web/`)** | `dev` (Priyanshu Half A 18% / Deepak Half B 18% assigned; drafted/verified by Parth & published onto `dev` for immediate backend integration) | `VERIFIED_LOCALLY_MOCK` (merged onto `dev` for Shubh integration; Priyanshu/Deepak onboarding, live QA & `$0` deploy pending) | Raycast dark UI (`docs/DESIGN.md`) + Module 4 Auth (Sign Up, 6-digit SMTP OTP with rate limiting, Login, provider-aware Google/GitHub OAuth setup flow) + Module 5B Extension Detection & 3-Gate Personal Document Vault (`.pdf`/`.docx`/`.txt` upload, pending-fact user review, cascade delete, auto-sync to extension). Verified under `Contract Mock v1.1`; Live mode awaits Shubh's v1.1 backend |
+| **Backend & AI (`src/backend/`)** | `src/backend/` reserved on `dev` for Shubh's PR (`feat/backend-integration` / `feat/backend-langgraph-rag`, Shubh Yadav — 32%) | `CONTRACT_SPECIFIED_PENDING_SHUBH_V1_1` (ready for Shubh's GitHub integration) | FastAPI + 5-node LangGraph + `pgvector`/SQLite backend built on Shubh's laptop; additive OpenAPI `v1.1.0` auth, extension linking, and multi-document vault contract specified in [docs/openapi.yaml](docs/openapi.yaml) and [docs/SHUBH_HANDOFF.md](docs/SHUBH_HANDOFF.md) |
 
 > **Scope Honesty Note:** HireLoop AI targets standard HTML/React/Angular/Shadow DOM career forms and major ATS portals, with an honest generic fallback and Manual Copy Drawer. It does **not** claim universal support across cross-origin embedded iframes, login-walled portals, or anti-bot/CAPTCHA interstitials, which it transparently flags rather than bypassing.
 
@@ -55,6 +67,7 @@ flowchart LR
 hireloop-ai/
 ├── docs/
 │   ├── openapi.yaml                   # Canonical OpenAPI 3.1.0 (v1.1.0) machine-readable API contract
+│   ├── SHUBH_HANDOFF.md               # Windows/PowerShell & Antigravity IDE backend integration guide for Shubh
 │   ├── CONTRACT_PARTH_SHUBH.md        # Engineering contract, backward-compat rules & endpoint status
 │   ├── DESIGN.md                      # Raycast dark design system & UI tokens
 │   ├── SECURITY.md                    # Secret hygiene, OTP/OAuth/bridge/vault security & key rotation
