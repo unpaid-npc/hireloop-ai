@@ -32,6 +32,7 @@ import {
   LEGAL_AND_SENSITIVE_REGEX,
   runTier1Matching,
 } from '@/utils/tier1Heuristics';
+import { isAllowedBridgeOrigin } from '@/utils/webBridgeProtocol';
 
 const WIDGET_HOST_ID = 'hireloop-widget-host';
 
@@ -423,6 +424,10 @@ export default defineContentScript({
     'http://localhost:4173/*',
   ],
   main() {
+    // Never mount the job-form autofill widget on HireLoop AI's own landing page
+    if (isAllowedBridgeOrigin(window.location.origin)) {
+      return;
+    }
     if (window.__hireloopContentInitialized) {
       return;
     }

@@ -20,13 +20,16 @@ export default function NormalModeView({
 }) {
   const isMock = health?.apiMode === 'mock' || syncedState.apiMode === 'mock';
   const isOnline = Boolean(health?.reachable);
+  const isExtensionLinked = Boolean(
+    syncedState.extensionLinked ?? syncedState.linked,
+  );
 
   return (
     <div className="space-y-3">
       {/* Core Action 1: Add Documents on Landing Page */}
       <section className="hl-key-card rounded-[12px] p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
             <h2 className="text-[13px] font-medium text-white">
               Personal Document Vault
             </h2>
@@ -34,6 +37,15 @@ export default function NormalModeView({
               Upload resumes &amp; personal records (.pdf, .docx, .txt)
             </p>
           </div>
+          <span
+            className={`shrink-0 rounded-[6px] border px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+              isExtensionLinked
+                ? 'border-hl-success/35 bg-hl-success/10 text-hl-success'
+                : 'border-hl-border bg-hl-recessed text-hl-secondary'
+            }`}
+          >
+            {isExtensionLinked ? 'Linked' : 'Unlinked'}
+          </span>
         </div>
 
         <button

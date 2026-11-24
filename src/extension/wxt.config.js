@@ -27,4 +27,19 @@ export default defineConfig({
       'http://localhost:8000/*',
     ],
   },
+  hooks: {
+    'build:manifestGenerated': (_wxt, manifest) => {
+      manifest.content_scripts = manifest.content_scripts || [];
+      const hasWebBridge = manifest.content_scripts.some(
+        (entry) => Array.isArray(entry.js) && entry.js.includes('webBridge.js'),
+      );
+      if (!hasWebBridge) {
+        manifest.content_scripts.push({
+          matches: ['http://127.0.0.1:5173/*', 'http://localhost:5173/*'],
+          js: ['webBridge.js'],
+          run_at: 'document_start',
+        });
+      }
+    },
+  },
 });
