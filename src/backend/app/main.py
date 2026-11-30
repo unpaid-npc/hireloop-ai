@@ -14,6 +14,7 @@ from app.core.auth import DEV_TOKEN_PREFIX, get_current_candidate_id
 from app.core.config import get_settings
 from app.core.logging import get_logger, log_structured
 from app.db.base import check_db_connection, dispose_engine, init_db_tables
+from app.routers import ingestion as ingestion_router
 from app.routers import mapping as mapping_router
 from app.routers import profile as profile_router
 from app.services.cache import get_cache_service, reset_cache_service
@@ -56,6 +57,7 @@ app.add_middleware(
 
 app.include_router(profile_router.router)
 app.include_router(mapping_router.router)
+app.include_router(ingestion_router.router)
 
 
 @app.middleware("http")

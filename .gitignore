@@ -30,3 +30,7 @@ Thumbs.db
 *.sqlite3
 .pytest_cache/
 .ruff_cache/
+
+# Local test data & npm lockfile
+test-data/Shubh Yadav.pdf
+package-lock.json
