@@ -15,7 +15,9 @@ from app.core.auth import get_current_candidate_id
 from app.core.config import get_settings
 from app.core.logging import get_logger, log_structured
 from app.db.base import get_db_session
+from app.db.repository import delete_learned_qa_for_candidate
 from app.schemas.mapping import (
+    ClearLearnedMemoryResponse,
     LearnEditsRequest,
     LearnEditsResponse,
     MapFieldsRequest,
@@ -74,6 +76,16 @@ async def map_fields(
         for item in body.fields
     ]
 
+    page_ctx = (
+        {
+            "job_title": body.page_context.job_title,
+            "company_name": body.page_context.company_name,
+            "job_description_excerpt": body.page_context.job_description_excerpt,
+        }
+        if body.page_context is not None
+        else {}
+    )
+
     final_state = await run_mapping_pipeline(
         session=session,
         cache=cache,
@@ -82,6 +94,8 @@ async def map_fields(
         candidate_id=candidate_id,
         portal_domain=body.portal_domain,
         fields=descriptors,
+        page_context=page_ctx,
+        use_learned_qa=body.use_learned_qa,
     )
 
     mapped_fields = final_state.get("final_mapped_fields", [])
@@ -154,3 +168,22 @@ async def learn_edits(
         skipped_sensitive_count=skipped_sensitive_count,
         updated_profile_fields=updated_profile_fields,
     )
+
+
+@router.delete("/learned-memory", response_model=ClearLearnedMemoryResponse)
+async def clear_learned_memory(
+    candidate_id: Annotated[str, Depends(get_current_candidate_id)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> ClearLearnedMemoryResponse:
+    deleted_count = await delete_learned_qa_for_candidate(session, candidate_id)
+    candidate_hash = hashlib.sha256(candidate_id.encode("utf-8")).hexdigest()[:12]
+
+    log_structured(
+        logger,
+        logging.INFO,
+        "[HireLoop] Cleared tenant learned website memory",
+        candidate_hash=candidate_hash,
+        deleted_count=deleted_count,
+    )
+
+    return ClearLearnedMemoryResponse(deleted_count=deleted_count, cleared=True)

@@ -298,6 +298,19 @@ async def list_learned_qa(
     return list(result.scalars().all())
 
 
+async def delete_learned_qa_for_candidate(
+    session: AsyncSession,
+    candidate_id: str,
+) -> int:
+    """Delete all learned Q&A vectors strictly scoped to candidate_id."""
+    cid = _require_candidate_id(candidate_id)
+    result = await session.execute(
+        delete(LearnedQaVector).where(LearnedQaVector.candidate_id == cid)
+    )
+    await session.commit()
+    return int(result.rowcount or 0)
+
+
 async def search_learned_qa(
     session: AsyncSession,
     candidate_id: str,
@@ -355,6 +368,8 @@ async def search_resume_chunks(
     candidate_id: str,
     query_embedding: list[float],
     top_k: int = 3,
+    *,
+    vault_only: bool = False,
 ) -> list[tuple[ResumeSemanticChunk, float]]:
     """Tenant-scoped Top-K semantic search over resume_semantic_chunks."""
     cid = _require_candidate_id(candidate_id)
@@ -364,26 +379,32 @@ async def search_resume_chunks(
     bind = session.get_bind()
     dialect_name = bind.dialect.name if bind is not None else "sqlite"
 
+    vault_prefix = f"{cid}:vault_%"
+
     if dialect_name == "postgresql":
         distance_expr = ResumeSemanticChunk.embedding.cosine_distance(query_embedding)
+        filters = [
+            ResumeSemanticChunk.candidate_id == cid,
+            ResumeSemanticChunk.embedding.is_not(None),
+        ]
+        if vault_only:
+            filters.append(ResumeSemanticChunk.chunk_id.like(vault_prefix))
         stmt = (
             select(ResumeSemanticChunk, (1.0 - distance_expr).label("similarity"))
-            .where(
-                ResumeSemanticChunk.candidate_id == cid,
-                ResumeSemanticChunk.embedding.is_not(None),
-            )
+            .where(*filters)
             .order_by(distance_expr.asc())
             .limit(top_k)
         )
         rows = (await session.execute(stmt)).all()
         return [(row[0], float(row[1])) for row in rows if row[1] is not None]
 
-    result = await session.execute(
-        select(ResumeSemanticChunk).where(
-            ResumeSemanticChunk.candidate_id == cid,
-            ResumeSemanticChunk.embedding.is_not(None),
-        )
-    )
+    sqlite_filters = [
+        ResumeSemanticChunk.candidate_id == cid,
+        ResumeSemanticChunk.embedding.is_not(None),
+    ]
+    if vault_only:
+        sqlite_filters.append(ResumeSemanticChunk.chunk_id.like(vault_prefix))
+    result = await session.execute(select(ResumeSemanticChunk).where(*sqlite_filters))
     scored: list[tuple[ResumeSemanticChunk, float]] = []
     for chunk in result.scalars().all():
         if not chunk.embedding:

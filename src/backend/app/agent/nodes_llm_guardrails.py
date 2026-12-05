@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import logging
 from typing import Any
 
@@ -66,13 +67,25 @@ async def node_3_batched_micro_llm(
 
     evidence_map = state.get("retrieved_chunks_by_field", {})
     candidate_summary = state.get("candidate_summary", {})
+    approved_facts = state.get("approved_facts", [])
+    page_context = state.get("page_context", {})
     unresolved_uids = {f.field_uid for f in unresolved_fields}
 
     try:
+        sig = inspect.signature(llm_provider.map_fields_batch)
+        params = sig.parameters
+        extra_kwargs: dict[str, Any] = {}
+        has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        if has_var_kw or "approved_facts" in params:
+            extra_kwargs["approved_facts"] = approved_facts
+        if has_var_kw or "page_context" in params:
+            extra_kwargs["page_context"] = page_context
+
         llm_res = await llm_provider.map_fields_batch(
             unresolved_fields,
             evidence_map,
             candidate_summary,
+            **extra_kwargs,
         )
     except httpx.HTTPStatusError as exc:
         # Log ONLY numeric status_code — never log request URL or headers

@@ -23,9 +23,10 @@ class Settings(BaseSettings):
     redis_url: str = "memory://"
     llm_provider: str = "gemini"
     llm_model_id: str = "gemini-3.5-flash-lite"
+    llm_essay_model_id: str = "gemini-3.8-flash"
     gemini_api_key: str = ""
     ollama_base_url: str = "http://127.0.0.1:11434"
-    llm_timeout_seconds: float = 8.0
+    llm_timeout_seconds: float = 12.0
     llm_daily_call_limit: int = 50
     max_fields_per_request: int = 30
     embedding_provider: Literal["auto", "bge-m3", "gemini", "local-hash"] = "auto"
@@ -34,6 +35,23 @@ class Settings(BaseSettings):
     top_k_resume_chunks: int = 3
     jwt_secret: str = "replace_with_random_32_byte_hex"
     rate_limit_per_min: int = 60
+    career_ops_base_url: str = "http://127.0.0.1:8001"
+    career_ops_internal_api_key: str = ""
+    career_ops_timeout_seconds: float = 45.0
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = ""
+    smtp_use_tls: bool = True
+    jwt_access_expire_minutes: int = 60
+    jwt_extension_expire_days: int = 30
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    frontend_base_url: str = "http://127.0.0.1:5174"
+    backend_public_url: str = "http://127.0.0.1:8002"
 
     @property
     def is_development(self) -> bool:
@@ -54,6 +72,48 @@ class Settings(BaseSettings):
             return bool(self.ollama_base_url.strip())
         key = self.gemini_api_key.strip()
         return bool(key) and not key.lower().startswith("replace_with_")
+
+    @property
+    def is_career_ops_configured(self) -> bool:
+        base = self.career_ops_base_url.strip()
+        key = self.career_ops_internal_api_key.strip()
+        return bool(base) and bool(key) and not key.lower().startswith("replace_with_")
+
+    @property
+    def is_smtp_configured(self) -> bool:
+        host = self.smtp_host.strip()
+        user = self.smtp_username.strip()
+        pwd = self.smtp_password.strip()
+        sender = (self.smtp_from_email or self.smtp_username).strip()
+        return (
+            bool(host)
+            and bool(user)
+            and bool(pwd)
+            and bool(sender)
+            and not pwd.lower().startswith("replace_with_")
+        )
+
+    @property
+    def is_google_oauth_configured(self) -> bool:
+        client_id = self.google_client_id.strip()
+        client_secret = self.google_client_secret.strip()
+        return (
+            bool(client_id)
+            and bool(client_secret)
+            and not client_id.lower().startswith("replace_with_")
+            and not client_secret.lower().startswith("replace_with_")
+        )
+
+    @property
+    def is_github_oauth_configured(self) -> bool:
+        client_id = self.github_client_id.strip()
+        client_secret = self.github_client_secret.strip()
+        return (
+            bool(client_id)
+            and bool(client_secret)
+            and not client_id.lower().startswith("replace_with_")
+            and not client_secret.lower().startswith("replace_with_")
+        )
 
 
 @lru_cache(maxsize=1)

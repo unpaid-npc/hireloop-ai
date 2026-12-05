@@ -3,18 +3,40 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Literal
+from uuid import uuid4
 
 import jwt
 from fastapi import Header, HTTPException, status
 from jwt import InvalidTokenError
 
 from app.core.config import get_settings
+from app.core.security import hash_token
 
 JWT_ALGORITHM = "HS256"
 DEV_TOKEN_PREFIX = "dev-token-"
 CANDIDATE_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{3,64}$")
 
 AuthMode = Literal["development", "jwt"]
+
+_revoked_token_hashes: set[str] = set()
+
+
+def mark_token_revoked(token: str) -> None:
+    if token.strip():
+        _revoked_token_hashes.add(hash_token(token.strip()))
+
+
+def mark_token_hash_revoked(token_hash: str) -> None:
+    if token_hash.strip():
+        _revoked_token_hashes.add(token_hash.strip())
+
+
+def clear_revoked_tokens_cache() -> None:
+    _revoked_token_hashes.clear()
+
+
+def is_token_revoked(token: str) -> bool:
+    return hash_token(token.strip()) in _revoked_token_hashes
 
 
 def _unauthorized(detail: str) -> HTTPException:
@@ -25,7 +47,11 @@ def _unauthorized(detail: str) -> HTTPException:
     )
 
 
-def create_access_token(candidate_id: str, expires_minutes: int = 60) -> str:
+def create_access_token(
+    candidate_id: str,
+    expires_minutes: int = 60,
+    scope: str = "web",
+) -> str:
     """Create a signed HS256 JWT with candidate_id stored in the `sub` claim."""
     if not CANDIDATE_ID_PATTERN.fullmatch(candidate_id):
         raise ValueError("Invalid candidate_id format")
@@ -34,6 +60,8 @@ def create_access_token(candidate_id: str, expires_minutes: int = 60) -> str:
     now = datetime.now(UTC)
     payload = {
         "sub": candidate_id,
+        "scope": scope,
+        "jti": uuid4().hex,
         "iat": now,
         "exp": now + timedelta(minutes=expires_minutes),
     }
@@ -55,6 +83,9 @@ def resolve_candidate_auth(authorization: str | None) -> tuple[str, AuthMode]:
     """Validate Bearer auth and derive (candidate_id, auth_mode) strictly server-side."""
     token = extract_bearer_token(authorization)
     settings = get_settings()
+
+    if is_token_revoked(token):
+        raise _unauthorized("Session token has been revoked. Please sign in again.")
 
     if token.startswith(DEV_TOKEN_PREFIX):
         if not settings.is_development:

@@ -263,6 +263,87 @@ def test_node_2_cross_domain_essay_capped_to_ghost_text() -> None:
     asyncio.run(_run())
 
 
+def test_node_2_same_domain_learned_paragraph_auto_fills_while_cross_domain_stays_ghost() -> None:
+    async def _run() -> None:
+        await init_db_tables()
+        cache = CacheService(redis_url="memory://")
+        embedder = EmbeddingService(provider="local-hash")
+        session_factory = get_session_factory()
+
+        paragraph_prompt = (
+            "Describe a distributed backend system you architected and scaled in production."
+        )
+        saved_answer = (
+            "Designed an event-driven FastAPI + PostgreSQL ledger pipeline handling "
+            "2.5M daily events with sub-40ms p99 latency and zero data loss."
+        )
+        vectors, _ = await embedder.embed_texts([paragraph_prompt])
+
+        async with session_factory() as session:
+            await upsert_candidate_profile(
+                session,
+                candidate_id="cand_01_aarav",
+                profile_data={"first_name": "Aarav", "last_name": "Sharma"},
+            )
+            await save_learned_qa(
+                session,
+                candidate_id="cand_01_aarav",
+                portal_domain="boards.greenhouse.io",
+                label_text=paragraph_prompt,
+                normalized_label_hash=compute_label_hash(paragraph_prompt),
+                field_type="textarea",
+                answer_value=saved_answer,
+                category="ROLE_SPECIFIC_ESSAY",
+                embedding=vectors[0],
+            )
+
+            # Same-domain reload MUST recall at high confidence (>= 0.85 AUTO_FILL)
+            same_domain_res = await run_retrieval_pipeline(
+                session=session,
+                cache=cache,
+                embedding_service=embedder,
+                candidate_id="cand_01_aarav",
+                portal_domain="boards.greenhouse.io",
+                fields=[
+                    FieldDescriptor(
+                        field_uid="hl-field-sysdesign",
+                        label_text=paragraph_prompt,
+                        field_type="textarea",
+                    )
+                ],
+            )
+            same_draft = same_domain_res["resolved_fields"]["hl-field-sysdesign"]
+            assert same_draft.action == "AUTO_FILL"
+            assert same_draft.confidence_score >= 0.85
+            assert same_draft.proposed_value == saved_answer
+            assert same_draft.tier_used == "TIER_2_VECTOR"
+
+            # Cross-domain recall of the same essay MUST remain capped to GHOST_TEXT (<= 0.79)
+            cross_domain_res = await run_retrieval_pipeline(
+                session=session,
+                cache=cache,
+                embedding_service=embedder,
+                candidate_id="cand_01_aarav",
+                portal_domain="jobs.lever.co",
+                fields=[
+                    FieldDescriptor(
+                        field_uid="hl-field-sysdesign-other",
+                        label_text=paragraph_prompt,
+                        field_type="textarea",
+                    )
+                ],
+            )
+            cross_draft = cross_domain_res["resolved_fields"]["hl-field-sysdesign-other"]
+            assert cross_draft.action == "GHOST_TEXT"
+            assert cross_draft.confidence_score == 0.68
+            assert cross_draft.confidence_score <= 0.79
+            assert cross_draft.proposed_value == saved_answer
+
+        await cache.close()
+
+    asyncio.run(_run())
+
+
 def test_node_2_resume_rag_top_k_and_tenant_isolation() -> None:
     async def _run() -> None:
         await init_db_tables()
