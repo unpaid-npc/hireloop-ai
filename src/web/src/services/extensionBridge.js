@@ -10,8 +10,20 @@ const RES_LINK_RESULT = 'LINK_RESULT';
 const RES_SYNC_RESULT = 'SYNC_RESULT';
 const RES_UNLINK_RESULT = 'UNLINK_RESULT';
 
-const PING_TIMEOUT_MS = 1500;
+const PING_TIMEOUT_MS = 1200;
+const PING_MAX_ATTEMPTS = 3;
+const PING_RETRY_DELAYS_MS = [350, 700];
 const ACTION_TIMEOUT_MS = 5000;
+
+function sleep(ms) {
+  return new Promise((resolve) => {
+    if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+      window.setTimeout(resolve, ms);
+    } else {
+      setTimeout(resolve, ms);
+    }
+  });
+}
 
 function createBridgeNonce() {
   try {
@@ -139,45 +151,70 @@ function sendBridgeRequest(
 
 /**
  * Performs a live nonce-verified PING -> PONG handshake with the HireLoop AI extension.
- * Never throws; returns `{ installed: false }` on timeout.
+ * Automatically retries up to 3 times with backoff (350ms / 700ms) so an idle MV3
+ * service worker has time to wake up across route transitions.
+ * Never throws; returns `{ installed: false }` after retries are exhausted.
  */
-export async function detectExtension(timeoutMs = PING_TIMEOUT_MS) {
-  try {
-    const res = await sendBridgeRequest(REQ_PING, RES_PONG, {}, timeoutMs);
-    if (!res.ok || !res.payload?.installed) {
-      return {
-        installed: false,
-        version: null,
-        linked: false,
-        linkedAt: null,
-        candidateId: null,
-        apiMode: null,
-      };
+export async function detectExtension(
+  timeoutMs = PING_TIMEOUT_MS,
+  {
+    maxAttempts = PING_MAX_ATTEMPTS,
+    retryDelaysMs = PING_RETRY_DELAYS_MS,
+  } = {},
+) {
+  const attempts = Math.max(1, Number(maxAttempts) || 1);
+  const notInstalled = {
+    installed: false,
+    version: null,
+    linked: false,
+    linkedAt: null,
+    candidateId: null,
+    apiMode: null,
+  };
+
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const attemptTimeout =
+        attempt === 0
+          ? Math.min(timeoutMs, 900)
+          : Math.max(timeoutMs, PING_TIMEOUT_MS);
+      const res = await sendBridgeRequest(
+        REQ_PING,
+        RES_PONG,
+        {},
+        attemptTimeout,
+      );
+      if (res.ok && res.payload?.installed) {
+        return {
+          installed: true,
+          version:
+            typeof res.payload.version === 'string'
+              ? res.payload.version
+              : '0.1.0',
+          linked: Boolean(res.payload.linked),
+          linkedAt:
+            typeof res.payload.linkedAt === 'string'
+              ? res.payload.linkedAt
+              : null,
+          candidateId:
+            typeof res.payload.candidateId === 'string'
+              ? res.payload.candidateId
+              : null,
+          apiMode: res.payload.apiMode === 'mock' ? 'mock' : 'live',
+        };
+      }
+    } catch {
+      // Retry below unless attempts are exhausted
     }
 
-    return {
-      installed: true,
-      version:
-        typeof res.payload.version === 'string' ? res.payload.version : '0.1.0',
-      linked: Boolean(res.payload.linked),
-      linkedAt:
-        typeof res.payload.linkedAt === 'string' ? res.payload.linkedAt : null,
-      candidateId:
-        typeof res.payload.candidateId === 'string'
-          ? res.payload.candidateId
-          : null,
-      apiMode: res.payload.apiMode === 'mock' ? 'mock' : 'live',
-    };
-  } catch {
-    return {
-      installed: false,
-      version: null,
-      linked: false,
-      linkedAt: null,
-      candidateId: null,
-      apiMode: null,
-    };
+    if (attempt < attempts - 1) {
+      const delayMs =
+        retryDelaysMs[attempt] ?? retryDelaysMs[retryDelaysMs.length - 1] ?? 500;
+      await sleep(delayMs);
+    }
   }
+
+  return notInstalled;
 }
 
 /**

@@ -15,6 +15,7 @@
     "test:contract": "node scripts/verifyContractAdapter.mjs",
     "test:engine": "node scripts/verifyFormEngine.mjs",
     "test:bridge": "node scripts/verifyWebBridge.mjs",
+    "test:phase-b": "node scripts/verifyPhaseBExtension.mjs",
     "postinstall": "wxt prepare"
   },
   "dependencies": {

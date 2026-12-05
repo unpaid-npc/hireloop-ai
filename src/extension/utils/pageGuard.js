@@ -26,8 +26,29 @@ const INLINE_CAPTCHA_SELECTORS = [
 const REMEMBER_ME_REGEX =
   /\b(?:remember\s+me|keep\s+me\s+signed|stay\s+signed|trust\s+this\s+device)\b/i;
 
-const NON_APPLICATION_IFRAME_SRC_REGEX =
-  /(?:recaptcha|hcaptcha|challenges\.cloudflare\.com|doubleclick|googletagmanager|google-analytics|facebook\.com\/tr|segment\.io|hotjar|intercom|stripe\.com|about:blank)/i;
+export const AD_OR_UTILITY_IFRAME_REGEX =
+  /(?:recaptcha|hcaptcha|challenges\.cloudflare\.com|doubleclick|googlesyndication|googleads|adservice|adsystem|amazon-adsystem|criteo|safeframe|taboola|outbrain|pubmatic|rubiconproject|openx|adnxs|quantserve|trustarc|onetrust|cookiebot|googletagmanager|google-analytics|facebook\.com\/tr|segment\.io|hotjar|intercom|stripe\.com|about:blank|about:srcdoc)/i;
+
+export const AD_IFRAME_MARKER_REGEX =
+  /(?:google_ads_iframe|aswift_|ad_iframe|safeframe|criteo|taboola|outbrain|onetrust|cookiebot|trustarc|advertisement|ad[\s_-]*container)/i;
+
+function isAdOrUtilityIframe(frame) {
+  const src = String(frame?.getAttribute?.('src') || '').trim();
+  const hasSrcdoc = Boolean(frame?.hasAttribute?.('srcdoc'));
+  if (!src || AD_OR_UTILITY_IFRAME_REGEX.test(src)) {
+    return true;
+  }
+  if (hasSrcdoc && (!src || /^about:/i.test(src))) {
+    return true;
+  }
+  const meta = [
+    frame?.getAttribute?.('id') || '',
+    frame?.getAttribute?.('name') || '',
+    frame?.getAttribute?.('title') || '',
+    frame?.getAttribute?.('aria-label') || '',
+  ].join(' ');
+  return AD_IFRAME_MARKER_REGEX.test(meta);
+}
 
 function safeQueryAll(doc, selector) {
   if (!doc || typeof doc.querySelectorAll !== 'function') {
@@ -87,7 +108,7 @@ function detectCrossOriginApplicationIframes(doc, reportedCount = 0) {
     }
 
     const src = String(frame.getAttribute?.('src') || '').trim();
-    if (!src || NON_APPLICATION_IFRAME_SRC_REGEX.test(src)) {
+    if (isAdOrUtilityIframe(frame)) {
       continue;
     }
 
