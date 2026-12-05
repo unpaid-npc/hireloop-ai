@@ -67,28 +67,28 @@ function getDecisionBadge(decision) {
     case 'TIER_1_MATCH':
       return {
         label: 'TIER 1',
-        className: 'border-hl-success/30 bg-hl-success/15 text-hl-success',
+        className: 'border-[#34c77b]/60 bg-[#a7fccd]/40 text-[#125835]',
       };
     case 'TIER_1_CONFLICT':
       return {
         label: 'CONFLICT',
-        className: 'border-amber-400/40 bg-amber-500/15 text-amber-200',
+        className: 'border-[#f5b324]/70 bg-[#ecda98]/45 text-[#593d00]',
       };
     case 'GUARDRAIL_BLOCK':
       return {
         label: 'BLOCKED',
-        className: 'border-amber-400/35 bg-amber-500/15 text-amber-300',
+        className: 'border-[#e5484d]/50 bg-[#e5484d]/10 text-[#9b2226]',
       };
     case 'FILE_UPLOAD':
       return {
         label: 'FILE',
-        className: 'border-sky-400/35 bg-sky-500/15 text-sky-300',
+        className: 'border-[#2b59d1]/40 bg-[#cfdaf5]/65 text-[#2b59d1]',
       };
     case 'UNRESOLVED_BACKEND':
     default:
       return {
         label: 'BACKEND',
-        className: 'border-white/15 bg-hl-badge text-hl-secondary',
+        className: 'border-hl-border bg-hl-recessed text-hl-secondary',
       };
   }
 }
@@ -107,6 +107,9 @@ export default function AdvancedModeView({
   syncedState,
   isRefreshingDocs,
   queuedEditsFlat,
+  autofillSourceMode,
+  onChangeAutofillSourceMode,
+  onClearSavedSiteMemory,
   simulateGhostOnLocalhost,
   setSimulateGhostOnLocalhost,
   busyAction,
@@ -129,6 +132,7 @@ export default function AdvancedModeView({
   onManualPdfUpload,
   onRefreshSyncedDocs,
   onOpenVault,
+  onUploadVaultDocument,
   onFlushQueue,
   onClearQueue,
   onScanOnly,
@@ -146,25 +150,29 @@ export default function AdvancedModeView({
     syncedState.extensionLinked ?? syncedState.linked,
   );
   const profileDisplayName = getProfileDisplayName(profile);
+  const isSyntheticProfile =
+    Boolean(profile?.is_synthetic) ||
+    String(profile?.email || '').trim().toLowerCase() ===
+      'aarav.sharma.synthetic@example.com';
   const profileLabel = profileDisplayName
-    ? /\(synthetic\)$/i.test(profileDisplayName)
-      ? profileDisplayName
-      : `${profileDisplayName} (Synthetic)`
+    ? isSyntheticProfile && !/\(synthetic\)$/i.test(profileDisplayName)
+      ? `${profileDisplayName} (Synthetic)`
+      : profileDisplayName
     : '';
 
   return (
     <div className="space-y-3">
       {/* 1. Backend & Contract Config Card */}
-      <section className="hl-key-card rounded-[12px] p-3.5">
+      <section className="hl-key-card rounded-[20px] p-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             {isMockMode ? (
               <>
                 <span
                   aria-hidden="true"
-                  className="h-2 w-2 shrink-0 rounded-full bg-indigo-400"
+                  className="h-2 w-2 shrink-0 rounded-full bg-[#2b59d1]"
                 />
-                <span className="truncate text-[12px] font-medium text-indigo-200">
+                <span className="truncate text-[11.5px] font-medium text-[#2b59d1]">
                   Contract Mock v1.1
                 </span>
               </>
@@ -172,10 +180,10 @@ export default function AdvancedModeView({
               <>
                 <span
                   aria-hidden="true"
-                  className="h-2 w-2 shrink-0 rounded-full bg-hl-success"
+                  className="h-2 w-2 shrink-0 rounded-full bg-[#34c77b]"
                 />
-                <span className="truncate text-[12px] font-medium text-hl-success">
-                  Backend Online · v{health.api_contract_version || '1.0.0'}
+                <span className="truncate text-[11.5px] font-medium text-hl-ink">
+                  Backend Online &middot; v{health.api_contract_version || '1.0.0'}
                   {health.llm_provider ? ` · ${health.llm_provider}` : ''}
                 </span>
               </>
@@ -183,10 +191,10 @@ export default function AdvancedModeView({
               <>
                 <span
                   aria-hidden="true"
-                  className="h-2 w-2 shrink-0 rounded-full bg-amber-400/80"
+                  className="h-2 w-2 shrink-0 rounded-full bg-[#f5b324]"
                 />
-                <span className="truncate text-[12px] font-medium text-amber-300">
-                  Offline · Local Tier 1 Mode
+                <span className="truncate text-[11.5px] font-medium text-[#593d00]">
+                  Offline &middot; Local Tier 1 Mode
                 </span>
               </>
             )}
@@ -194,7 +202,7 @@ export default function AdvancedModeView({
 
           <div className="flex shrink-0 items-center gap-1.5">
             {isExtensionLinked && (
-              <span className="rounded-[6px] border border-hl-success/35 bg-hl-success/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-hl-success">
+              <span className="rounded-full border border-[#34c77b]/60 bg-[#a7fccd]/40 px-2 py-0.5 font-mono text-[9.5px] text-[#125835] uppercase">
                 Linked
               </span>
             )}
@@ -204,7 +212,7 @@ export default function AdvancedModeView({
               disabled={isCheckingHealth}
               title="Refresh backend health"
               aria-label="Refresh backend health"
-              className="cursor-pointer rounded-[6px] border border-hl-border bg-hl-recessed p-1.5 text-hl-secondary hover:border-white/25 hover:text-white disabled:opacity-50"
+              className="hl-btn-subtle cursor-pointer p-1.5 disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-3 w-3 ${isCheckingHealth ? 'animate-spin' : ''}`}
@@ -215,7 +223,7 @@ export default function AdvancedModeView({
               type="button"
               onClick={() => setShowConfig((prev) => !prev)}
               aria-expanded={showConfig}
-              className="flex cursor-pointer items-center gap-1 rounded-[6px] border border-hl-border bg-hl-recessed px-2 py-1 text-[11px] font-medium text-hl-mist hover:border-white/25 hover:text-white"
+              className="hl-btn-subtle flex cursor-pointer items-center gap-1 px-2.5 py-1 text-[10.5px] uppercase"
             >
               <Settings2 className="h-3 w-3" aria-hidden="true" />
               <span>Config</span>
@@ -226,7 +234,7 @@ export default function AdvancedModeView({
         <div className="mt-2 flex items-center justify-between gap-2">
           <span
             title={apiConfig.base_url}
-            className="truncate font-mono text-[11px] text-hl-secondary"
+            className="truncate font-mono text-[10.5px] text-hl-muted"
           >
             {isMockMode ? 'mock://contract-v1.1' : apiConfig.base_url}
           </span>
@@ -234,10 +242,10 @@ export default function AdvancedModeView({
             type="button"
             onClick={onSyncProfile}
             disabled={isBusy || (!health?.reachable && !isMockMode)}
-            className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] border border-hl-border bg-hl-recessed px-2 py-1 text-[11px] font-medium text-hl-mist hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            className="hl-btn-subtle flex shrink-0 cursor-pointer items-center gap-1.5 px-2.5 py-1 text-[10.5px] uppercase disabled:cursor-not-allowed disabled:opacity-40"
           >
             {health?.reachable || isMockMode ? (
-              <Cloud className="h-3 w-3 text-hl-success" aria-hidden="true" />
+              <Cloud className="h-3 w-3 text-[#34c77b]" aria-hidden="true" />
             ) : (
               <CloudOff className="h-3 w-3" aria-hidden="true" />
             )}
@@ -248,11 +256,11 @@ export default function AdvancedModeView({
         </div>
 
         {showConfig && (
-          <div className="mt-3 space-y-2.5 border-t border-white/10 pt-3">
+          <div className="mt-3 space-y-2.5 border-t border-hl-border pt-3">
             <div>
               <label
                 htmlFor="hl-api-mode"
-                className="block font-mono text-[10px] tracking-wider text-hl-secondary uppercase"
+                className="block font-mono text-[10px] tracking-[0.06em] text-hl-muted uppercase"
               >
                 API Mode
               </label>
@@ -265,7 +273,7 @@ export default function AdvancedModeView({
                     apiMode: e.target.value === 'mock' ? 'mock' : 'live',
                   }))
                 }
-                className="mt-1 w-full rounded-[8px] border border-hl-border bg-hl-recessed px-2.5 py-1.5 text-[12px] text-white"
+                className="mt-1 w-full rounded-[12px] border border-hl-border bg-hl-canvas px-2.5 py-1.5 text-[11.5px] text-hl-ink"
               >
                 <option value="live">Live Backend (FastAPI)</option>
                 <option value="mock">Contract Mock v1.1 (Offline Preview)</option>
@@ -275,7 +283,7 @@ export default function AdvancedModeView({
             <div>
               <label
                 htmlFor="hl-api-url"
-                className="block font-mono text-[10px] tracking-wider text-hl-secondary uppercase"
+                className="block font-mono text-[10px] tracking-[0.06em] text-hl-muted uppercase"
               >
                 API Base URL
               </label>
@@ -289,15 +297,15 @@ export default function AdvancedModeView({
                     base_url: e.target.value,
                   }))
                 }
-                placeholder="http://127.0.0.1:8000"
-                className="mt-1 w-full rounded-[8px] border border-hl-border bg-hl-recessed px-2.5 py-1.5 font-mono text-[12px] text-white"
+                placeholder="http://127.0.0.1:8002"
+                className="mt-1 w-full rounded-[12px] border border-hl-border bg-hl-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-hl-ink"
               />
             </div>
 
             <div>
               <label
                 htmlFor="hl-auth-token"
-                className="block font-mono text-[10px] tracking-wider text-hl-secondary uppercase"
+                className="block font-mono text-[10px] tracking-[0.06em] text-hl-muted uppercase"
               >
                 Bearer Token
               </label>
@@ -311,30 +319,30 @@ export default function AdvancedModeView({
                     auth_token: e.target.value,
                   }))
                 }
-                placeholder="dev-token-cand_01_aarav"
-                className="mt-1 w-full rounded-[8px] border border-hl-border bg-hl-recessed px-2.5 py-1.5 font-mono text-[12px] text-white"
+                placeholder="Extension Bearer token"
+                className="mt-1 w-full rounded-[12px] border border-hl-border bg-hl-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-hl-ink"
               />
             </div>
 
             <div>
               <label
                 htmlFor="hl-landing-url"
-                className="block font-mono text-[10px] tracking-wider text-hl-secondary uppercase"
+                className="block font-mono text-[10px] tracking-[0.06em] text-hl-muted uppercase"
               >
                 Landing Page URL
               </label>
               <input
                 id="hl-landing-url"
                 type="text"
-                value={configDraft.landingPageUrl || 'http://127.0.0.1:5173'}
+                value={configDraft.landingPageUrl || 'http://127.0.0.1:5174'}
                 onChange={(e) =>
                   setConfigDraft((prev) => ({
                     ...prev,
                     landingPageUrl: e.target.value,
                   }))
                 }
-                placeholder="http://127.0.0.1:5173"
-                className="mt-1 w-full rounded-[8px] border border-hl-border bg-hl-recessed px-2.5 py-1.5 font-mono text-[12px] text-white"
+                placeholder="http://127.0.0.1:5174"
+                className="mt-1 w-full rounded-[12px] border border-hl-border bg-hl-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-hl-ink"
               />
             </div>
 
@@ -342,16 +350,16 @@ export default function AdvancedModeView({
               type="button"
               onClick={onSaveApiConfig}
               disabled={isBusy}
-              className="hl-btn-mist w-full cursor-pointer px-3 py-1.5 text-[12px] disabled:opacity-50"
+              className="hl-btn-black w-full cursor-pointer px-3 py-2 text-[11px] disabled:opacity-50"
             >
               {busyAction === 'save-config' ? 'Saving...' : 'Save API Config'}
             </button>
 
-            <div className="space-y-1.5 border-t border-white/10 pt-2.5">
+            <div className="space-y-1.5 border-t border-hl-border pt-2.5">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="hl-manual-link-code"
-                  className="block font-mono text-[10px] tracking-wider text-hl-secondary uppercase"
+                  className="block font-mono text-[10px] tracking-[0.06em] text-hl-muted uppercase"
                 >
                   Enter Manual Link Code
                 </label>
@@ -360,7 +368,7 @@ export default function AdvancedModeView({
                     type="button"
                     onClick={onUnlinkExtension}
                     disabled={isBusy}
-                    className="cursor-pointer font-mono text-[10px] text-hl-secondary hover:text-white disabled:opacity-50"
+                    className="cursor-pointer font-mono text-[10px] text-[#9b2226] hover:underline disabled:opacity-50"
                   >
                     Unlink
                   </button>
@@ -373,13 +381,13 @@ export default function AdvancedModeView({
                   value={manualLinkCode || ''}
                   onChange={(e) => setManualLinkCode(e.target.value)}
                   placeholder="hl_link_..."
-                  className="min-w-0 flex-1 rounded-[8px] border border-hl-border bg-hl-recessed px-2.5 py-1.5 font-mono text-[12px] text-white"
+                  className="min-w-0 flex-1 rounded-[12px] border border-hl-border bg-hl-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-hl-ink"
                 />
                 <button
                   type="button"
                   onClick={onManualLink}
                   disabled={isBusy || !(manualLinkCode || '').trim()}
-                  className="shrink-0 cursor-pointer rounded-[8px] border border-hl-border-strong bg-hl-badge px-2.5 py-1.5 text-[12px] font-medium text-hl-mist hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
+                  className="hl-btn-outline shrink-0 cursor-pointer px-3 py-1.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {busyAction === 'manual-link' ? 'Linking...' : 'Link'}
                 </button>
@@ -390,9 +398,9 @@ export default function AdvancedModeView({
       </section>
 
       {/* 2. Candidate Profile (Local) */}
-      <section className="hl-key-card rounded-[12px] p-3.5">
+      <section className="hl-key-card rounded-[20px] p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] font-medium tracking-wider text-hl-secondary uppercase">
+          <span className="font-mono text-[9.5px] tracking-[0.06em] text-hl-muted uppercase">
             Candidate Profile (Local)
           </span>
           <div className="flex items-center gap-1.5">
@@ -400,7 +408,7 @@ export default function AdvancedModeView({
               type="button"
               onClick={onLoadSynthetic}
               disabled={isBusy}
-              className="cursor-pointer rounded-[6px] border border-white/15 bg-hl-badge px-2 py-1 text-[11px] font-medium text-white hover:border-white/30 hover:bg-white/10 disabled:opacity-50"
+              className="hl-btn-black cursor-pointer px-2.5 py-1 text-[10px] disabled:opacity-50"
             >
               {busyAction === 'synthetic' ? 'Loading...' : 'Load Synthetic'}
             </button>
@@ -409,7 +417,7 @@ export default function AdvancedModeView({
               onClick={onClearAllLocalData}
               disabled={isBusy || (!profile && documents.length === 0)}
               aria-label="Clear local profile and documents"
-              className="flex cursor-pointer items-center gap-1 rounded-[6px] border border-hl-border bg-hl-recessed px-2 py-1 text-[11px] font-medium text-hl-secondary hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              className="hl-btn-subtle flex cursor-pointer items-center gap-1 px-2 py-1 text-[10px] uppercase disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Trash2 className="h-3 w-3" aria-hidden="true" />
               <span>Clear</span>
@@ -417,15 +425,15 @@ export default function AdvancedModeView({
           </div>
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-2 text-[13px]">
+        <div className="mt-2.5 flex items-center justify-between gap-2 text-[12px]">
           <div className="flex min-w-0 items-center gap-2">
             {profile && profileLabel ? (
               <>
                 <UserCheck
-                  className="h-4 w-4 shrink-0 text-hl-success"
+                  className="h-4 w-4 shrink-0 text-[#34c77b]"
                   aria-hidden="true"
                 />
-                <span className="truncate font-medium text-white">
+                <span className="truncate font-medium text-hl-ink">
                   {profileLabel}
                 </span>
               </>
@@ -440,28 +448,29 @@ export default function AdvancedModeView({
             )}
           </div>
           {workCount > 0 && (
-            <span className="shrink-0 rounded-[6px] bg-hl-badge px-2 py-0.5 font-mono text-[11px] text-hl-mist">
+            <span className="shrink-0 rounded-full border border-hl-border bg-[#cfdaf5]/45 px-2.5 py-0.5 font-mono text-[10px] text-hl-ink">
               {workCount} roles
             </span>
           )}
         </div>
       </section>
 
-      {/* 3A. Synced Landing-Page Documents */}
+      {/* 3A. Synced Web Workspace Documents */}
       <SyncedDocumentsCard
         syncedState={syncedState}
         localPdfCount={documents.length}
         isRefreshing={isRefreshingDocs}
         onRefresh={onRefreshSyncedDocs}
         onOpenVault={onOpenVault}
+        onUploadVaultDocument={onUploadVaultDocument}
         showOpenButton
       />
 
       {/* 3B. Local IndexedDB PDFs */}
-      <section className="hl-key-card rounded-[12px] p-3.5">
+      <section className="hl-key-card rounded-[20px] p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 font-mono text-[10px] font-medium tracking-wider text-hl-secondary uppercase">
-            <FileText className="h-3 w-3 text-hl-mist" aria-hidden="true" />
+          <span className="flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.06em] text-hl-muted uppercase">
+            <FileText className="h-3 w-3 text-hl-ink" aria-hidden="true" />
             Local IndexedDB PDFs (DataTransfer)
           </span>
         </div>
@@ -482,13 +491,13 @@ export default function AdvancedModeView({
         />
 
         <div className="mt-2.5 space-y-2">
-          <div className="flex items-center justify-between gap-2 text-[12px]">
+          <div className="flex items-center justify-between gap-2 text-[11.5px]">
             <div className="min-w-0 flex-1">
               <span className="text-hl-secondary">Resume: </span>
               {resumeDoc ? (
                 <span
                   title={resumeDoc.file_name}
-                  className="font-mono text-[11px] text-hl-success"
+                  className="font-mono text-[10.5px] text-[#1f7a4c]"
                 >
                   {resumeDoc.file_name} ({formatBytes(resumeDoc.size_bytes)})
                 </span>
@@ -500,20 +509,20 @@ export default function AdvancedModeView({
               type="button"
               onClick={() => resumeInputRef.current?.click()}
               disabled={isBusy}
-              className="flex shrink-0 cursor-pointer items-center gap-1 rounded-[6px] border border-hl-border bg-hl-recessed px-2 py-1 text-[11px] text-hl-mist hover:border-white/25 hover:text-white disabled:opacity-40"
+              className="hl-btn-subtle flex shrink-0 cursor-pointer items-center gap-1 px-2.5 py-1 text-[10.5px] uppercase disabled:opacity-40"
             >
               <Upload className="h-3 w-3" aria-hidden="true" />
               <span>PDF</span>
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-2 text-[12px]">
+          <div className="flex items-center justify-between gap-2 text-[11.5px]">
             <div className="min-w-0 flex-1">
               <span className="text-hl-secondary">Cover: </span>
               {coverLetterDoc ? (
                 <span
                   title={coverLetterDoc.file_name}
-                  className="font-mono text-[11px] text-hl-success"
+                  className="font-mono text-[10.5px] text-[#1f7a4c]"
                 >
                   {coverLetterDoc.file_name} (
                   {formatBytes(coverLetterDoc.size_bytes)})
@@ -526,7 +535,7 @@ export default function AdvancedModeView({
               type="button"
               onClick={() => coverLetterInputRef.current?.click()}
               disabled={isBusy}
-              className="flex shrink-0 cursor-pointer items-center gap-1 rounded-[6px] border border-hl-border bg-hl-recessed px-2 py-1 text-[11px] text-hl-mist hover:border-white/25 hover:text-white disabled:opacity-40"
+              className="hl-btn-subtle flex shrink-0 cursor-pointer items-center gap-1 px-2.5 py-1 text-[10.5px] uppercase disabled:opacity-40"
             >
               <Upload className="h-3 w-3" aria-hidden="true" />
               <span>PDF</span>
@@ -537,9 +546,9 @@ export default function AdvancedModeView({
 
       {/* 4. Self-Learning Queue */}
       {queuedEditsFlat.length > 0 && (
-        <section className="rounded-[12px] border border-emerald-400/30 bg-emerald-500/10 p-3.5">
+        <section className="rounded-[20px] border border-[#34c77b]/60 bg-[#a7fccd]/25 p-3.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 font-mono text-[10px] font-medium tracking-wider text-emerald-300 uppercase">
+            <span className="flex items-center gap-1.5 font-mono text-[9.5px] font-medium tracking-[0.06em] text-[#125835] uppercase">
               <Brain className="h-3.5 w-3.5" aria-hidden="true" />
               Self-Learning Queue ({queuedEditsFlat.length})
             </span>
@@ -548,7 +557,7 @@ export default function AdvancedModeView({
                 type="button"
                 onClick={onFlushQueue}
                 disabled={isBusy}
-                className="cursor-pointer rounded-[6px] border border-emerald-400/40 bg-emerald-600/30 px-2 py-1 text-[11px] font-medium text-emerald-100 hover:bg-emerald-600/50 disabled:opacity-50"
+                className="hl-btn-black cursor-pointer px-2.5 py-1 text-[10px] disabled:opacity-50"
               >
                 {busyAction === 'flush-queue' ? 'Syncing...' : 'Sync Queue'}
               </button>
@@ -556,7 +565,7 @@ export default function AdvancedModeView({
                 type="button"
                 onClick={onClearQueue}
                 disabled={isBusy}
-                className="cursor-pointer rounded-[6px] border border-white/15 bg-hl-recessed px-2 py-1 text-[11px] text-hl-secondary hover:text-white disabled:opacity-50"
+                className="hl-btn-subtle cursor-pointer px-2 py-1 text-[10px] uppercase disabled:opacity-50"
               >
                 Clear
               </button>
@@ -567,7 +576,7 @@ export default function AdvancedModeView({
             {queuedEditsFlat.map((entry, idx) => (
               <div
                 key={`${entry.portal_domain}-${entry.edit.label_text}-${idx}`}
-                className="truncate rounded-[6px] bg-hl-canvas/80 px-2.5 py-1 font-mono text-[11px] text-emerald-100/90"
+                className="truncate rounded-full border border-[#34c77b]/40 bg-hl-canvas px-2.5 py-1 font-mono text-[10.5px] text-hl-ink"
                 title={`${entry.edit.label_text} -> ${entry.edit.final_user_value}`}
               >
                 {entry.edit.label_text} -&gt; {entry.edit.final_user_value}
@@ -577,22 +586,87 @@ export default function AdvancedModeView({
         </section>
       )}
 
-      {/* 5. Diagnostics & Scan Controls */}
-      <section className="hl-key-card rounded-[12px] p-3.5">
+      {/* 4B. Autofill Source & Site Memory (Vault-Only Guardrail) */}
+      <section className="hl-key-card rounded-[20px] p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] font-medium tracking-wider text-hl-secondary uppercase">
+          <span className="font-mono text-[9.5px] tracking-[0.06em] text-hl-muted uppercase">
+            Autofill Source &amp; Site Memory
+          </span>
+          <span
+            className={`rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase ${
+              autofillSourceMode === 'vault_only'
+                ? 'border-[#34c77b]/60 bg-[#a7fccd]/40 text-[#125835]'
+                : 'border-[#2b59d1]/40 bg-[#cfdaf5]/65 text-[#2b59d1]'
+            }`}
+          >
+            {autofillSourceMode === 'vault_only' ? 'Vault Only' : 'Vault + Site'}
+          </span>
+        </div>
+
+        <div className="mt-2.5 space-y-2">
+          <div>
+            <label
+              htmlFor="hl-autofill-source-mode"
+              className="block font-mono text-[10px] tracking-[0.06em] text-hl-muted uppercase"
+            >
+              Autofill Source Mode
+            </label>
+            <select
+              id="hl-autofill-source-mode"
+              value={autofillSourceMode || 'vault_only'}
+              disabled={isBusy}
+              onChange={(event) =>
+                onChangeAutofillSourceMode?.(event.target.value)
+              }
+              className="mt-1 w-full rounded-[12px] border border-hl-border bg-hl-canvas px-2.5 py-1.5 text-[11.5px] text-hl-ink disabled:opacity-50"
+            >
+              <option value="vault_only">
+                Document Vault Only (Recommended)
+              </option>
+              <option value="vault_plus_site_memory">
+                Vault + Same-Site Memory
+              </option>
+            </select>
+          </div>
+
+          <p className="text-[10.5px] leading-snug text-hl-secondary">
+            {autofillSourceMode === 'vault_only'
+              ? 'Uses only approved Document Vault facts and Vault documents. Previously typed site answers stay disabled.'
+              : 'Allows reusing answers you explicitly saved on this same website in addition to approved Document Vault facts.'}
+          </p>
+
+          <button
+            type="button"
+            onClick={onClearSavedSiteMemory}
+            disabled={isBusy}
+            className="hl-btn-subtle flex w-full cursor-pointer items-center justify-center gap-1.5 px-3 py-1.5 text-[10.5px] uppercase disabled:opacity-50"
+          >
+            <Trash2 className="h-3 w-3" aria-hidden="true" />
+            <span>
+              {busyAction === 'clear-memory'
+                ? 'Clearing Site Memory...'
+                : 'Clear Saved Site Memory'}
+            </span>
+          </button>
+        </div>
+      </section>
+
+      {/* 5. Diagnostics & Scan Controls */}
+      <section className="hl-key-card rounded-[20px] p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[9.5px] tracking-[0.06em] text-hl-muted uppercase">
             Diagnostics &amp; Preview Controls
           </span>
         </div>
 
-        <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-[12px] text-hl-mist select-none">
+        <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-[11.5px] text-hl-ink select-none">
           <input
             type="checkbox"
             checked={simulateGhostOnLocalhost}
             onChange={(event) =>
               setSimulateGhostOnLocalhost(event.target.checked)
             }
-            className="h-3.5 w-3.5 rounded border-hl-border bg-hl-recessed accent-indigo-500"
+            className="h-3.5 w-3.5 rounded border-hl-border accent-[#2b59d1]"
           />
           <span>Preview Ghost-Text (Localhost Mock Only)</span>
         </label>
@@ -601,7 +675,7 @@ export default function AdvancedModeView({
           type="button"
           onClick={onScanOnly}
           disabled={isBusy}
-          className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-hl-border bg-hl-recessed px-3 py-2 text-[12px] font-medium text-hl-mist hover:border-white/25 hover:text-white disabled:opacity-50"
+          className="hl-btn-outline mt-2.5 flex w-full cursor-pointer items-center justify-center gap-1.5 px-3 py-2 text-[11px] disabled:opacity-50"
         >
           {busyAction === 'scan' ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -612,7 +686,7 @@ export default function AdvancedModeView({
         </button>
 
         {noticeMessage && (
-          <div className="mt-2.5 rounded-[8px] border border-hl-success/30 bg-hl-success/10 px-3 py-2 text-[12px] text-hl-success">
+          <div className="mt-2.5 rounded-[14px] border border-[#34c77b]/60 bg-[#a7fccd]/35 px-3 py-2 text-[11.5px] text-[#125835]">
             {noticeMessage}
           </div>
         )}
@@ -620,10 +694,10 @@ export default function AdvancedModeView({
         {errorMessage && (
           <div
             role="alert"
-            className="mt-2.5 flex items-start gap-2 rounded-[8px] border border-amber-400/35 bg-amber-500/10 p-2.5 text-[12px] leading-snug text-amber-200"
+            className="mt-2.5 flex items-start gap-2 rounded-[14px] border border-[#f5b324]/70 bg-[#ecda98]/45 p-2.5 text-[11.5px] leading-snug text-[#593d00]"
           >
             <AlertTriangle
-              className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+              className="mt-0.5 h-4 w-4 shrink-0"
               aria-hidden="true"
             />
             <span>{errorMessage}</span>
@@ -634,65 +708,65 @@ export default function AdvancedModeView({
         {autoFillSummary && (
           <div className="mt-3 space-y-2">
             <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-[8px] border border-hl-success/30 bg-hl-success/10 px-2.5 py-2">
+              <div className="rounded-[14px] border border-[#34c77b]/60 bg-[#a7fccd]/30 px-2.5 py-2">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="flex items-center gap-1 text-[10px] font-medium text-hl-success uppercase">
+                  <span className="flex items-center gap-1 text-[9.5px] font-medium text-[#125835] uppercase">
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                     Green Filled
                   </span>
-                  <span className="font-mono text-[10px] text-hl-success/90">
+                  <span className="font-mono text-[9.5px] text-[#1f7a4c]">
                     {formatElapsedMs(autoFillSummary.tier1_elapsed_ms)}
                   </span>
                 </div>
-                <span className="mt-0.5 block font-mono text-sm font-semibold text-hl-success">
+                <span className="mt-0.5 block font-mono text-sm font-medium text-[#125835]">
                   {autoFillSummary.auto_filled_count}
                 </span>
               </div>
 
-              <div className="rounded-[8px] border border-indigo-400/35 bg-indigo-500/15 px-2.5 py-2">
-                <span className="flex items-center gap-1 text-[10px] font-medium text-indigo-300 uppercase">
+              <div className="rounded-[14px] border border-[#2b59d1]/35 bg-[#cfdaf5]/55 px-2.5 py-2">
+                <span className="flex items-center gap-1 text-[9.5px] font-medium text-[#2b59d1] uppercase">
                   <Ghost className="h-3 w-3" aria-hidden="true" />
                   Ghost Tab
                 </span>
-                <span className="mt-0.5 block font-mono text-sm font-semibold text-indigo-200">
+                <span className="mt-0.5 block font-mono text-sm font-medium text-[#2b59d1]">
                   {autoFillSummary.ghost_text_count}
                 </span>
               </div>
 
-              <div className="rounded-[8px] border border-amber-400/30 bg-amber-500/10 px-2.5 py-2">
-                <span className="flex items-center gap-1 text-[10px] font-medium text-amber-300 uppercase">
+              <div className="rounded-[14px] border border-[#f5b324]/65 bg-[#ecda98]/45 px-2.5 py-2">
+                <span className="flex items-center gap-1 text-[9.5px] font-medium text-[#593d00] uppercase">
                   <ShieldAlert className="h-3 w-3" aria-hidden="true" />
                   Amber Manual
                 </span>
-                <span className="mt-0.5 block font-mono text-sm font-semibold text-amber-300">
+                <span className="mt-0.5 block font-mono text-sm font-medium text-[#593d00]">
                   {autoFillSummary.manual_amber_count}
                 </span>
               </div>
 
-              <div className="rounded-[8px] border border-sky-400/30 bg-sky-500/10 px-2.5 py-2">
+              <div className="rounded-[14px] border border-hl-border bg-hl-canvas px-2.5 py-2">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="flex items-center gap-1 text-[10px] font-medium text-sky-300 uppercase">
+                  <span className="flex items-center gap-1 text-[9.5px] font-medium text-hl-ink uppercase">
                     <FileCheck2 className="h-3 w-3" aria-hidden="true" />
                     Files Attached
                   </span>
                   {autoFillSummary.file_pending_count > 0 && (
-                    <span className="font-mono text-[10px] text-amber-300">
+                    <span className="font-mono text-[9.5px] text-[#593d00]">
                       +{autoFillSummary.file_pending_count} pending
                     </span>
                   )}
                 </div>
-                <span className="mt-0.5 block font-mono text-sm font-semibold text-sky-200">
+                <span className="mt-0.5 block font-mono text-sm font-medium text-hl-ink">
                   {autoFillSummary.files_attached_count}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 rounded-[8px] border border-emerald-400/25 bg-emerald-500/10 px-3 py-1.5">
-              <span className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-300 uppercase">
+            <div className="flex items-center justify-between gap-2 rounded-full border border-hl-border bg-hl-canvas px-3 py-1.5">
+              <span className="flex items-center gap-1.5 text-[10.5px] font-medium text-[#125835] uppercase">
                 <Layers className="h-3 w-3" aria-hidden="true" />
                 Repeaters: {autoFillSummary.repeaters_filled_count}
               </span>
-              <span className="font-mono text-[11px] text-hl-mist">
+              <span className="font-mono text-[10.5px] text-hl-secondary">
                 API: {autoFillSummary.backend_status}
                 {autoFillSummary.backend_mapped_count > 0
                   ? ` (${autoFillSummary.backend_mapped_count})`
@@ -705,61 +779,61 @@ export default function AdvancedModeView({
         {/* Scan-only summary */}
         {!autoFillSummary && pipelineResult && (
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <div className="rounded-[8px] border border-hl-success/30 bg-hl-success/10 px-2.5 py-2">
+            <div className="rounded-[14px] border border-[#34c77b]/60 bg-[#a7fccd]/30 px-2.5 py-2">
               <div className="flex items-center justify-between gap-1">
-                <span className="flex items-center gap-1 text-[10px] font-medium text-hl-success uppercase">
+                <span className="flex items-center gap-1 text-[9.5px] font-medium text-[#125835] uppercase">
                   <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                   Tier 1
                 </span>
-                <span className="font-mono text-[10px] text-hl-success/90">
+                <span className="font-mono text-[9.5px] text-[#1f7a4c]">
                   {formatElapsedMs(pipelineResult.tier1_elapsed_ms)}
                 </span>
               </div>
-              <span className="mt-0.5 block font-mono text-sm font-semibold text-hl-success">
+              <span className="mt-0.5 block font-mono text-sm font-medium text-[#125835]">
                 {pipelineResult.tier1_matched_count}
-                <span className="text-[11px] font-normal text-hl-success/75">
+                <span className="text-[11px] font-normal text-[#1f7a4c]">
                   /{pipelineResult.total_fields}
                 </span>
               </span>
             </div>
 
-            <div className="rounded-[8px] border border-amber-400/30 bg-amber-500/10 px-2.5 py-2">
-              <span className="flex items-center gap-1 text-[10px] font-medium text-amber-300 uppercase">
+            <div className="rounded-[14px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-2.5 py-2">
+              <span className="flex items-center gap-1 text-[9.5px] font-medium text-[#9b2226] uppercase">
                 <ShieldAlert className="h-3 w-3" aria-hidden="true" />
                 Blocked
               </span>
-              <span className="mt-0.5 block font-mono text-sm font-semibold text-amber-300">
+              <span className="mt-0.5 block font-mono text-sm font-medium text-[#9b2226]">
                 {pipelineResult.guardrail_blocked_count}
               </span>
             </div>
 
-            <div className="rounded-[8px] border border-sky-400/30 bg-sky-500/10 px-2.5 py-2">
-              <span className="flex items-center gap-1 text-[10px] font-medium text-sky-300 uppercase">
+            <div className="rounded-[14px] border border-[#2b59d1]/35 bg-[#cfdaf5]/55 px-2.5 py-2">
+              <span className="flex items-center gap-1 text-[9.5px] font-medium text-[#2b59d1] uppercase">
                 <FileUp className="h-3 w-3" aria-hidden="true" />
                 Files
               </span>
-              <span className="mt-0.5 block font-mono text-sm font-semibold text-sky-300">
+              <span className="mt-0.5 block font-mono text-sm font-medium text-[#2b59d1]">
                 {pipelineResult.file_upload_count}
               </span>
             </div>
 
-            <div className="rounded-[8px] border border-hl-border/80 bg-hl-recessed px-2.5 py-2">
+            <div className="rounded-[14px] border border-hl-border bg-hl-canvas px-2.5 py-2">
               <div className="flex items-center justify-between gap-1">
-                <span className="flex items-center gap-1 text-[10px] font-medium text-hl-secondary uppercase">
+                <span className="flex items-center gap-1 text-[9.5px] font-medium text-hl-secondary uppercase">
                   <Cpu className="h-3 w-3" aria-hidden="true" />
                   Backend
                 </span>
                 <span
-                  className={`rounded px-1 py-0.5 font-mono text-[10px] font-medium ${
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[9.5px] ${
                     isBackendWithinBudget
-                      ? 'bg-hl-success/15 text-hl-success'
-                      : 'bg-amber-500/15 text-amber-300'
+                      ? 'bg-[#a7fccd]/45 text-[#125835]'
+                      : 'bg-[#ecda98]/55 text-[#593d00]'
                   }`}
                 >
                   ~{pipelineResult.backend_estimated_tokens} tok
                 </span>
               </div>
-              <span className="mt-0.5 block font-mono text-sm font-semibold text-white">
+              <span className="mt-0.5 block font-mono text-sm font-medium text-hl-ink">
                 {pipelineResult.unresolved_count}
               </span>
             </div>
@@ -768,16 +842,16 @@ export default function AdvancedModeView({
 
         {/* Field-Level Trace List */}
         {pipelineResult && (
-          <div className="mt-3 space-y-2 border-t border-white/[0.08] pt-3">
-            <div className="flex items-center justify-between font-mono text-[11px] text-hl-secondary">
+          <div className="mt-3 space-y-2 border-t border-hl-border pt-3">
+            <div className="flex items-center justify-between font-mono text-[10.5px] text-hl-muted">
               <span className="truncate">{pipelineResult.portal_domain}</span>
               <span className="flex shrink-0 items-center gap-1.5">
                 {backendTokens !== null && (
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] ${
+                    className={`rounded-full px-1.5 py-0.5 text-[9.5px] ${
                       isBackendWithinBudget
-                        ? 'bg-hl-success/15 text-hl-success'
-                        : 'bg-amber-500/15 text-amber-300'
+                        ? 'bg-[#a7fccd]/45 text-[#125835]'
+                        : 'bg-[#ecda98]/55 text-[#593d00]'
                     }`}
                   >
                     ~{backendTokens} tok
@@ -791,7 +865,7 @@ export default function AdvancedModeView({
             </div>
 
             {pipelineResult.evaluated_fields.length === 0 ? (
-              <p className="rounded-[8px] border border-hl-border/70 bg-hl-recessed p-3 text-center text-[12px] text-hl-secondary">
+              <p className="rounded-[14px] border border-hl-border bg-hl-canvas p-3 text-center text-[11.5px] text-hl-secondary">
                 No visible form fields detected on this page.
               </p>
             ) : (
@@ -801,14 +875,14 @@ export default function AdvancedModeView({
                   return (
                     <article
                       key={item.field.field_uid}
-                      className="rounded-[8px] border border-hl-border/80 bg-hl-recessed p-2.5"
+                      className="rounded-[14px] border border-hl-border bg-hl-canvas p-2.5"
                     >
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-mono text-[10px] text-hl-secondary">
-                          {item.field.field_uid} · {item.field.field_type}
+                        <span className="font-mono text-[9.5px] text-hl-muted">
+                          {item.field.field_uid} &middot; {item.field.field_type}
                         </span>
                         <span
-                          className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-medium ${badge.className}`}
+                          className={`rounded-full border px-1.5 py-0.5 font-mono text-[9px] font-medium ${badge.className}`}
                         >
                           {badge.label}
                         </span>
@@ -816,7 +890,7 @@ export default function AdvancedModeView({
 
                       <p
                         title={item.field.label_text}
-                        className="mt-1 line-clamp-2 text-[12px] leading-snug text-white/95"
+                        className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-hl-ink"
                       >
                         {item.field.label_text}
                       </p>
@@ -825,14 +899,14 @@ export default function AdvancedModeView({
                         item.proposed_value && (
                           <p
                             title={item.proposed_value}
-                            className="mt-1 truncate font-mono text-[11px] text-hl-success"
+                            className="mt-1 truncate font-mono text-[10.5px] text-[#1f7a4c]"
                           >
                             -&gt; {item.proposed_value}
                           </p>
                         )}
 
                       {item.decision === 'GUARDRAIL_BLOCK' && item.reason && (
-                        <p className="mt-1 truncate text-[11px] text-amber-300/90">
+                        <p className="mt-1 truncate text-[10.5px] text-[#9b2226]">
                           {item.reason}
                         </p>
                       )}

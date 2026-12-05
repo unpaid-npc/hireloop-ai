@@ -46,7 +46,7 @@ const VALID_APPROVAL_STATUSES = new Set([
 ]);
 
 const MOCK_SENSITIVE_BLOCK_REGEX =
-  /\b(?:password|passcode|otp|one-time|verification\s*code|captcha|i\s+certify|under\s+penalty\s+of\s+perjury|electronic\s+signature|e-?signature|non[-\s]?compete|criminal\s+history|felony|background\s+check\s+consent|social\s+security|ssn|aadhaar|aadhar|pan\s+(?:number|card|no\.?)|bank\s+account|routing\s+number|race|ethnicity|gender\s+identity|veteran\s+status|disability\s+status)\b/i;
+  /\b(?:password|passcode|otp|one-time|verification\s*code|security\s*code|captcha|2fa|two-factor|mfa\s*code|(?:atm|card|upi|security)\s+pin|pin\s+number|i\s+certify|under\s+penalty\s+of\s+perjury|perjury|electronic\s+signature|e-?signature|non[-\s]?compete|criminal\s+(?:history|record|conviction)|felony|background\s+check\s+consent|consent\s+to\s+(?:a\s+)?background\s+check|acknowledge\s+and\s+agree|authorize\s+verification|terms\s+(?:and|&)\s+conditions|terms\s+of\s+(?:service|use)|privacy\s+policy|attestation|card|credit|debit|credit\s+card|debit\s+card|payment\s+card|card\s*(?:number|no\.?)|cardholder|cc[-_\s]?(?:num|number|exp|cvv|cvc)|cvv|cvc|csc|expir(?:ation|y)(?:\s+(?:date|month|year))?|valid\s+thru|issuing\s+bank|social\s+security|ssn|passport(?:\s+(?:number|no\.?|id))?|driver['’]?s?\s+licen[cs]e|driving\s+licen[cs]e|government\s+id|national\s+id|tax\s+id|aadhaar|aadhar|pan\s+(?:number|card|no\.?)|(?:bank|checking|savings)\s+account|account\s+(?:number|no\.?)|routing(?:\s+number)?|iban|swift\s+code|ifsc|sort\s+code|race|ethnicity|sex|gender(?:\s+identity)?|veteran\s+status|disability\s+status)\b/i;
 
 function asTrimmedString(value, fallback = '') {
   return typeof value === 'string' ? value.trim() : fallback;

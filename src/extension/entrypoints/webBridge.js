@@ -97,7 +97,12 @@ let bridgeListenerBound = false;
  * Detection and linking require a live nonce handshake with `background.js`.
  */
 export default defineContentScript({
-  matches: ['http://127.0.0.1:5173/*', 'http://localhost:5173/*'],
+  matches: [
+    'http://127.0.0.1:5173/*',
+    'http://localhost:5173/*',
+    'http://127.0.0.1:5174/*',
+    'http://localhost:5174/*',
+  ],
   runAt: 'document_start',
   main() {
     if (bridgeListenerBound) {

@@ -1,10 +1,15 @@
-import { base64ToUint8Array, validatePdfBytes } from './documentStore';
+import {
+  base64ToUint8Array,
+  MAX_PDF_SIZE_BYTES,
+  validatePdfBytes,
+} from './documentStore.js';
 
 const COVER_LETTER_REGEX = /cover\s*letter/i;
 const RESUME_REGEX = /\b(?:resume|cv|curriculum\s*vitae)\b/i;
 
 export function classifyFileInput(field) {
-  const haystack = `${field.label_text} ${field.automation_id}`.trim();
+  const haystack =
+    `${field.label_text || ''} ${field.automation_id || ''} ${field.section_header || ''}`.trim();
   if (!haystack) {
     return null;
   }
@@ -20,11 +25,30 @@ export function classifyFileInput(field) {
   return null;
 }
 
+function inferDocumentMimeType(fileName, providedMime) {
+  if (typeof providedMime === 'string' && providedMime.trim().length > 0) {
+    return providedMime.trim();
+  }
+  const lower = String(fileName || '').trim().toLowerCase();
+  if (lower.endsWith('.docx')) {
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  }
+  if (lower.endsWith('.txt')) {
+    return 'text/plain';
+  }
+  return 'application/pdf';
+}
+
 /**
- * Attaches a validated PDF file to an <input type="file"> using the DataTransfer API
- * and dispatches bubbling input/change events.
+ * Attaches a validated document (.pdf, .docx, .txt) to an <input type="file">
+ * using the DataTransfer API and dispatches bubbling input/change events.
  */
-export function attachPdfToFileInput(fileInput, base64PdfData, fileName) {
+export function attachPdfToFileInput(
+  fileInput,
+  base64Data,
+  fileName,
+  mimeType = '',
+) {
   if (
     !(fileInput instanceof HTMLInputElement) ||
     fileInput.type.toLowerCase() !== 'file' ||
@@ -34,15 +58,24 @@ export function attachPdfToFileInput(fileInput, base64PdfData, fileName) {
   }
 
   try {
-    const bytes = base64ToUint8Array(base64PdfData);
-    validatePdfBytes(bytes);
+    const bytes = base64ToUint8Array(base64Data);
+    const effectiveMime = inferDocumentMimeType(fileName, mimeType);
+    const isPdf =
+      effectiveMime.toLowerCase() === 'application/pdf' ||
+      String(fileName || '').trim().toLowerCase().endsWith('.pdf');
+
+    if (isPdf) {
+      validatePdfBytes(bytes);
+    } else if (bytes.byteLength === 0 || bytes.byteLength > MAX_PDF_SIZE_BYTES) {
+      throw new Error('Document file is empty or exceeds the 5 MB size limit.');
+    }
 
     const safeBytes = new Uint8Array(bytes.byteLength);
     safeBytes.set(bytes);
 
-    const blob = new Blob([safeBytes], { type: 'application/pdf' });
+    const blob = new Blob([safeBytes], { type: effectiveMime });
     const file = new File([blob], fileName, {
-      type: 'application/pdf',
+      type: effectiveMime,
       lastModified: Date.now(),
     });
 
@@ -59,7 +92,7 @@ export function attachPdfToFileInput(fileInput, base64PdfData, fileName) {
 
     return Boolean(fileInput.files && fileInput.files.length > 0);
   } catch (error) {
-    console.error('[HireLoop] Failed to attach PDF via DataTransfer:', error);
+    console.error('[HireLoop] Failed to attach document via DataTransfer:', error);
     return false;
   }
 }

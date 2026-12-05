@@ -113,7 +113,10 @@ export function isAllowedBridgeOrigin(origin, configuredLandingUrl = null) {
     return false;
   }
 
-  if (ALLOWED_BRIDGE_ORIGINS.includes(parsed.origin)) {
+  if (
+    ALLOWED_BRIDGE_ORIGINS.includes(parsed.origin) ||
+    HIRELOOP_APP_ORIGINS.includes(parsed.origin)
+  ) {
     return true;
   }
 
@@ -397,4 +400,30 @@ export function sanitizeMockVaultSnapshot(payload) {
   }
 
   return { documents, approvedFacts };
+}
+
+export const HIRELOOP_APP_ORIGINS = Object.freeze([
+  'http://127.0.0.1:5173',
+  'http://localhost:5173',
+  'http://127.0.0.1:5174',
+  'http://localhost:5174',
+]);
+
+/**
+ * Returns true when an origin belongs to HireLoop AI's own web app (:5173 or :5174)
+ * or the configured landingPageUrl. Prevents job autofill/tracker from treating
+ * HireLoop's own website as an external job portal.
+ */
+export function isHireLoopAppOrigin(origin, configuredLandingUrl = null) {
+  if (typeof origin !== 'string') {
+    return false;
+  }
+  const safe = extractSafeOrigin(origin);
+  if (!safe) {
+    return false;
+  }
+  if (HIRELOOP_APP_ORIGINS.includes(safe)) {
+    return true;
+  }
+  return isAllowedBridgeOrigin(safe, configuredLandingUrl);
 }

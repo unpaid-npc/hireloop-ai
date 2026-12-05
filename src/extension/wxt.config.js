@@ -15,6 +15,7 @@ export default defineConfig({
     permissions: ['storage', 'activeTab', 'scripting'],
     host_permissions: [
       '*://*.myworkdayjobs.com/*',
+      '*://*.workday.com/*',
       '*://*.greenhouse.io/*',
       '*://*.lever.co/*',
       '*://*.ashbyhq.com/*',
@@ -23,8 +24,12 @@ export default defineConfig({
       '*://*.bamboohr.com/*',
       'http://127.0.0.1:4173/*',
       'http://localhost:4173/*',
+      'http://127.0.0.1:4174/*',
+      'http://localhost:4174/*',
       'http://127.0.0.1:8000/*',
       'http://localhost:8000/*',
+      'http://127.0.0.1:8002/*',
+      'http://localhost:8002/*',
     ],
   },
   hooks: {
@@ -35,7 +40,12 @@ export default defineConfig({
       );
       if (!hasWebBridge) {
         manifest.content_scripts.push({
-          matches: ['http://127.0.0.1:5173/*', 'http://localhost:5173/*'],
+          matches: [
+            'http://127.0.0.1:5173/*',
+            'http://localhost:5173/*',
+            'http://127.0.0.1:5174/*',
+            'http://localhost:5174/*',
+          ],
           js: ['webBridge.js'],
           run_at: 'document_start',
         });

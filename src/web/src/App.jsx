@@ -1,103 +1,350 @@
-import { ArrowDownRight, CheckCircle2, FolderLock, X } from 'lucide-react';
+import {
+  Briefcase,
+  CheckCircle2,
+  FolderLock,
+  Lock,
+  LogIn,
+  Puzzle,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 
-import AuthModal from './components/AuthModal.jsx';
+import AuthPage from './components/AuthPage.jsx';
 import DocumentVaultSection from './components/DocumentVaultSection.jsx';
-import FeatureGrid from './components/FeatureGrid.jsx';
+import ExtensionHubPage from './components/ExtensionHubPage.jsx';
 import Footer from './components/Footer.jsx';
 import GlassNavbar from './components/GlassNavbar.jsx';
-import GuardrailsAndBenchmarks from './components/GuardrailsAndBenchmarks.jsx';
-import HeroSection from './components/HeroSection.jsx';
-import InstallSection from './components/InstallSection.jsx';
-import InteractivePreview from './components/InteractivePreview.jsx';
-import SupportedPortals from './components/SupportedPortals.jsx';
+import PhaseBWorkspaceSection from './components/PhaseBWorkspaceSection.jsx';
+import PublicPreviewPage from './components/PublicPreviewPage.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { useAuth } from './context/useAuth.js';
 
-function SignedInWelcomeBanner() {
-  const { isAuthenticated, user, apiMode, returnNotice, dismissReturnNotice } =
+function resolvePageFromHash() {
+  if (typeof window === 'undefined') {
+    return 'home';
+  }
+  const hash = window.location.hash.toLowerCase();
+  if (hash === '#login') {
+    return 'login';
+  }
+  if (hash === '#signup' || hash === '#register') {
+    return 'signup';
+  }
+  if (hash === '#verify-otp') {
+    return 'verify-otp';
+  }
+  if (hash === '#extension') {
+    return 'extension';
+  }
+  if (hash === '#portal' || hash === '#phase-b' || hash === '#workspace') {
+    return 'portal';
+  }
+  if (hash === '#vault' || hash === '#documents' || hash === '#vault-gate') {
+    return 'vault';
+  }
+  return 'home';
+}
+
+const PUBLIC_SECTION_IDS = new Set([
+  'how-it-works',
+  'extension-overview',
+  'why-hireloop',
+  'install-guide',
+  'faq',
+]);
+
+function resolveSectionFromHash() {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const hash = window.location.hash.replace(/^#/, '').toLowerCase();
+  return PUBLIC_SECTION_IDS.has(hash) ? hash : null;
+}
+
+const AUTH_ROUTE_PAGES = new Set(['login', 'signup', 'verify-otp']);
+
+const PAGE_LABELS = Object.freeze({
+  extension: 'Browser Extension',
+  portal: 'Career Job Portal',
+  vault: 'Personal Document Vault',
+});
+
+function WelcomeBanner({ onNavigate }) {
+  const { isAuthenticated, user, returnNotice, dismissReturnNotice } =
     useAuth();
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !returnNotice) {
     return null;
   }
 
   return (
-    <section
-      id="vault-gate"
-      aria-label="Authenticated account status"
-      className="mx-auto max-w-[1200px] scroll-mt-24 px-4 pt-24 pb-2"
-    >
-      <div className="hl-key-shadow flex flex-col gap-3 rounded-[16px] bg-[#07080a] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#111214] text-[#59d499]">
-            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[14px] font-medium text-white">
-                {returnNotice ||
-                  `Signed in as ${user?.full_name || user?.email}`}
-              </p>
-              <span className="rounded-[6px] bg-[#1b1c1e] px-2 py-0.5 font-mono text-[10.5px] text-[#e6e6e6]">
-                {apiMode === 'mock' ? 'Contract Mock v1.1' : 'Live Backend'}
-              </span>
+    <div className="hl-page-enter mx-auto max-w-[1432px] px-5 pt-8 sm:px-10">
+      <div className="hl-card-compact relative overflow-hidden p-6 sm:p-7">
+        {/* Subtle Mint (#a7fccd) Atmospheric Wash */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-10 -left-10 h-[180px] w-[360px]"
+          style={{
+            background:
+              'radial-gradient(circle at 25% 35%, rgba(167,252,205,0.75) 0%, rgba(167,252,205,0) 72%)',
+            filter: 'blur(34px)',
+          }}
+        />
+
+        <div className="relative z-10 flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#34c77b]/60 bg-[#a7fccd]/45 text-[#125835]">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             </div>
-            <p className="mt-1 flex items-center gap-1.5 text-[13px] text-[#9c9c9d]">
-              <FolderLock
-                className="h-3.5 w-3.5 shrink-0 text-[#6a6b6c]"
-                aria-hidden="true"
-              />
-              <span>
-                Verify your HireLoop AI Chrome Extension below to upload
-                documents and review extracted personal facts.
-              </span>
-            </p>
+            <div>
+              <p className="font-mono text-[14px] font-medium text-[#242424]">
+                {returnNotice ||
+                  `Welcome to HireLoop AI, ${user?.full_name || user?.email}!`}
+              </p>
+              <p className="mt-1 font-mono text-[13px] text-[#4e4d4d]">
+                Choose where to start &mdash; your Document Vault stays synced
+                across every tool.
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissReturnNotice();
+                    onNavigate('vault');
+                  }}
+                  className="hl-btn-black cursor-pointer px-5 py-2.5 text-[12px]"
+                >
+                  <FolderLock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Open Document Vault</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissReturnNotice();
+                    onNavigate('extension');
+                  }}
+                  className="hl-btn-ghost cursor-pointer px-5 py-2.5 text-[12px]"
+                >
+                  <Puzzle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Connect Extension</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissReturnNotice();
+                    onNavigate('portal');
+                  }}
+                  className="hl-btn-ghost cursor-pointer px-5 py-2.5 text-[12px]"
+                >
+                  <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Career Job Portal</span>
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
 
-        <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
-          <a
-            href="#documents"
-            className="hl-btn-mist inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px]"
+          <button
+            type="button"
+            onClick={dismissReturnNotice}
+            aria-label="Dismiss welcome message"
+            className="hl-btn-subtle h-8 w-8 shrink-0 cursor-pointer p-0 text-[#4e4d4d]"
           >
-            <span>Open Personal Document Vault</span>
-            <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-
-          {returnNotice && (
-            <button
-              type="button"
-              onClick={dismissReturnNotice}
-              aria-label="Dismiss signed-in notice"
-              className="inline-flex cursor-pointer items-center justify-center rounded-[8px] border border-[#2f3031] bg-[#111214] p-1.5 text-[#9c9c9d] transition hover:border-[#454647] hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function AuthRequiredGate({ pageId, onBackHome }) {
+  const { openAuth } = useAuth();
+  const label = PAGE_LABELS[pageId] || 'this page';
+
+  return (
+    <section className="mx-auto max-w-[600px] px-5 py-24 text-center sm:py-32">
+      <div className="hl-card p-8 sm:p-12">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#cecac8] bg-[#cfdaf5]/60 text-[#242424]">
+          <Lock className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <p className="hl-eyebrow mt-5">ACCOUNT REQUIRED</p>
+        <h1 className="mt-3 text-[28px] sm:text-[34px]">
+          Sign in to open {label}
+        </h1>
+        <p className="mt-3 font-mono text-[14px] leading-[1.5] text-[#4e4d4d]">
+          Create a free account or log in so your documents, extension link, and
+          tracked applications stay private and synchronized.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => openAuth('signup')}
+            className="hl-btn-black cursor-pointer px-7 py-3.5"
+          >
+            <UserPlus className="h-4 w-4" aria-hidden="true" />
+            <span>Create Free Account</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openAuth('login')}
+            className="hl-btn-ghost cursor-pointer px-7 py-3.5"
+          >
+            <LogIn className="h-4 w-4" aria-hidden="true" />
+            <span>Log In</span>
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={onBackHome}
+          className="mt-6 cursor-pointer font-mono text-[12px] tracking-[0.04em] text-[#797776] uppercase transition-colors hover:text-[#242424]"
+        >
+          Back to Overview
+        </button>
+      </div>
     </section>
+  );
+}
+
+function AppShell() {
+  const { isAuthenticated, authView, closeAuth } = useAuth();
+  const [page, setPage] = useState(resolvePageFromHash);
+  const [activeSection, setActiveSection] = useState(resolveSectionFromHash);
+  const [transitionTick, setTransitionTick] = useState(0);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setPage(resolvePageFromHash());
+      setActiveSection(resolveSectionFromHash());
+      setTransitionTick((t) => t + 1);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const navigate = useCallback((nextPage, sectionId = null) => {
+    const hashMap = {
+      home: sectionId ? `#${sectionId}` : '#home',
+      extension: '#extension',
+      portal: '#portal',
+      vault: '#vault',
+      login: '#login',
+      signup: '#signup',
+      'verify-otp': '#verify-otp',
+    };
+    const targetHash = hashMap[nextPage] || '#home';
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', targetHash);
+    }
+
+    setPage(nextPage);
+    setActiveSection(nextPage === 'home' ? sectionId : null);
+    setTransitionTick((t) => t + 1);
+
+    if (typeof window !== 'undefined') {
+      const prefersReducedMotion = window.matchMedia?.(
+        '(prefers-reduced-motion: reduce)',
+      ).matches;
+      const behavior = prefersReducedMotion ? 'auto' : 'smooth';
+      if (sectionId) {
+        window.setTimeout(() => {
+          const targetEl = document.getElementById(sectionId);
+          if (targetEl) {
+            targetEl.scrollIntoView({ behavior, block: 'start' });
+          }
+        }, 60);
+      } else {
+        window.scrollTo({ top: 0, behavior });
+      }
+    }
+  }, []);
+
+  const activeAuthPage = AUTH_ROUTE_PAGES.has(page)
+    ? page
+    : authView && AUTH_ROUTE_PAGES.has(authView)
+      ? authView
+      : null;
+
+  useEffect(() => {
+    if (isAuthenticated && activeAuthPage) {
+      closeAuth();
+    }
+  }, [activeAuthPage, closeAuth, isAuthenticated]);
+
+  if (activeAuthPage && !isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-[#f6f3f1] text-[#242424] selection:bg-[#cfdaf5] selection:text-[#242424]">
+        {transitionTick > 0 && (
+          <div
+            key={transitionTick}
+            aria-hidden="true"
+            className="hl-route-bar"
+          />
+        )}
+        <AuthPage view={activeAuthPage} />
+      </div>
+    );
+  }
+
+  const renderMain = () => {
+    if (page === 'home') {
+      return <PublicPreviewPage onNavigate={navigate} />;
+    }
+    if (!isAuthenticated) {
+      return (
+        <AuthRequiredGate
+          pageId={page}
+          onBackHome={() => navigate('home')}
+        />
+      );
+    }
+    if (page === 'extension') {
+      return (
+        <div className="py-8 sm:py-12">
+          <ExtensionHubPage onNavigate={navigate} />
+        </div>
+      );
+    }
+    if (page === 'portal') {
+      return (
+        <div className="py-8 sm:py-12">
+          <PhaseBWorkspaceSection onOpenVault={() => navigate('vault')} />
+        </div>
+      );
+    }
+    return (
+      <div className="py-8 sm:py-12">
+        <DocumentVaultSection onOpenExtension={() => navigate('extension')} />
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-[#f6f3f1] text-[#242424] selection:bg-[#cfdaf5] selection:text-[#242424]">
+      {transitionTick > 0 && (
+        <div key={transitionTick} aria-hidden="true" className="hl-route-bar" />
+      )}
+      <GlassNavbar
+        activePage={page}
+        activeSection={activeSection}
+        onSectionChange={setActiveSection}
+        onNavigate={navigate}
+      />
+      <main>
+        {page === 'home' && <WelcomeBanner onNavigate={navigate} />}
+        <div key={page} className="hl-page-enter">
+          {renderMain()}
+        </div>
+      </main>
+      <Footer onNavigate={navigate} />
+    </div>
   );
 }
 
 export default function App() {
   return (
     <AuthProvider>
-      <div className="min-h-screen bg-[#040506] text-white selection:bg-[#452324] selection:text-white">
-        <GlassNavbar />
-        <main>
-          <SignedInWelcomeBanner />
-          <HeroSection />
-          <DocumentVaultSection />
-          <InteractivePreview />
-          <FeatureGrid />
-          <GuardrailsAndBenchmarks />
-          <SupportedPortals />
-          <InstallSection />
-        </main>
-        <Footer />
-        <AuthModal />
-      </div>
+      <AppShell />
     </AuthProvider>
   );
 }

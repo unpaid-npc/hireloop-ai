@@ -22,23 +22,93 @@ const DEFAULT_PROVIDERS = {
   api_mode: 'mock',
 };
 
-function scrollAfterAuthReturn() {
+const SESSION_KEY_AUTH_RETURN_PAGE = 'hireloop_web_auth_return_page';
+const PROTECTED_PAGES = new Set(['extension', 'portal', 'vault']);
+
+function resolveAuthViewFromHash() {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const hash = window.location.hash.toLowerCase();
+  if (hash === '#login') {
+    return 'login';
+  }
+  if (hash === '#signup' || hash === '#register') {
+    return 'signup';
+  }
+  if (hash === '#verify-otp') {
+    return 'verify-otp';
+  }
+  return null;
+}
+
+function resolveProtectedPageFromHash() {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const hash = window.location.hash.toLowerCase();
+  if (hash === '#extension') {
+    return 'extension';
+  }
+  if (hash === '#portal' || hash === '#phase-b' || hash === '#workspace') {
+    return 'portal';
+  }
+  if (hash === '#vault' || hash === '#documents' || hash === '#vault-gate') {
+    return 'vault';
+  }
+  return null;
+}
+
+function readReturnPage() {
+  try {
+    if (typeof window === 'undefined') {
+      return null;
+    }
+    const stored = window.sessionStorage.getItem(SESSION_KEY_AUTH_RETURN_PAGE);
+    return stored && PROTECTED_PAGES.has(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeReturnPage(pageId) {
+  try {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    if (pageId && PROTECTED_PAGES.has(pageId)) {
+      window.sessionStorage.setItem(SESSION_KEY_AUTH_RETURN_PAGE, pageId);
+    } else {
+      window.sessionStorage.removeItem(SESSION_KEY_AUTH_RETURN_PAGE);
+    }
+  } catch {
+    // Ignore restricted sessionStorage contexts
+  }
+}
+
+function setBrowserHash(nextHash, { replace = false } = {}) {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const normalized = nextHash.startsWith('#') ? nextHash : `#${nextHash}`;
+  if (replace) {
+    window.history.replaceState(null, '', normalized);
+    window.dispatchEvent(new Event('hashchange'));
+    return;
+  }
+  if (window.location.hash !== normalized) {
+    window.location.hash = normalized;
+  }
+}
+
+function scrollToPageTop() {
   if (typeof window === 'undefined') {
     return;
   }
   const prefersReduced =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const behavior = prefersReduced ? 'auto' : 'smooth';
-
-  const vaultTarget =
-    document.getElementById('documents') ||
-    document.getElementById('vault-gate');
-  if (vaultTarget) {
-    vaultTarget.scrollIntoView({ behavior, block: 'start' });
-    return;
-  }
-  window.scrollTo({ top: 0, behavior });
+  window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
 }
 
 export function AuthProvider({ children }) {
@@ -56,13 +126,24 @@ export function AuthProvider({ children }) {
     api_mode: initialConfig.apiMode,
   });
   const [isLoadingProviders, setIsLoadingProviders] = useState(true);
-  const [authView, setAuthView] = useState(null);
+  const [authView, setAuthView] = useState(resolveAuthViewFromHash);
   const [pendingEmail, setPendingEmail] = useState('');
   const [otpMeta, setOtpMeta] = useState(null);
   const [returnNotice, setReturnNotice] = useState(null);
   const [callbackError, setCallbackError] = useState(null);
 
   const oauthHandledRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return undefined;
+    }
+    const syncAuthHash = () => {
+      setAuthView(resolveAuthViewFromHash());
+    };
+    window.addEventListener('hashchange', syncAuthHash);
+    return () => window.removeEventListener('hashchange', syncAuthHash);
+  }, []);
 
   const refreshProviders = useCallback(
     async (modeOverride) => {
@@ -110,14 +191,18 @@ export function AuthProvider({ children }) {
         `Signed in as ${session.user.full_name || session.user.email}. Returned to HireLoop AI.`,
     );
 
+    const targetPage = readReturnPage() || 'home';
+    writeReturnPage(null);
+    setBrowserHash(`#${targetPage}`, { replace: true });
+
     if (typeof window !== 'undefined') {
       window.requestAnimationFrame(() => {
-        scrollAfterAuthReturn();
+        scrollToPageTop();
       });
     }
   }, []);
 
-  // Handle OAuth redirect callback (?oauth_provider=google|github&code=...&state=...)
+  // Handle OAuth redirect callback (?oauth_provider=google|github&code=...&state=... or ?oauth_error=...)
   useEffect(() => {
     if (oauthHandledRef.current || typeof window === 'undefined') {
       return;
@@ -126,8 +211,9 @@ export function AuthProvider({ children }) {
     const provider = params.get('oauth_provider');
     const code = params.get('code');
     const state = params.get('state');
+    const oauthError = params.get('oauth_error');
 
-    if (!provider && !code && !state) {
+    if (!provider && !code && !state && !oauthError) {
       return;
     }
 
@@ -137,9 +223,30 @@ export function AuthProvider({ children }) {
     params.delete('oauth_provider');
     params.delete('code');
     params.delete('state');
+    params.delete('oauth_error');
     const remaining = params.toString();
     const cleanUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`;
     window.history.replaceState({}, document.title, cleanUrl);
+
+    const providerLabel =
+      provider === 'google'
+        ? 'Google'
+        : provider === 'github'
+          ? 'GitHub'
+          : 'OAuth';
+
+    if (oauthError) {
+      const friendlyError =
+        oauthError === 'access_denied' || oauthError === 'oauth_cancelled'
+          ? `${providerLabel} sign-in was cancelled. You can try again or sign in with email.`
+          : `${providerLabel} sign-in could not be completed (${oauthError}). Please try again.`;
+      Promise.resolve().then(() => {
+        setCallbackError(friendlyError);
+        setAuthView('login');
+        setBrowserHash('#login', { replace: true });
+      });
+      return;
+    }
 
     if ((provider !== 'google' && provider !== 'github') || !code || !state) {
       Promise.resolve().then(() => {
@@ -147,15 +254,16 @@ export function AuthProvider({ children }) {
           'Incomplete OAuth callback parameters. Please sign in again.',
         );
         setAuthView('login');
+        setBrowserHash('#login', { replace: true });
       });
       return;
     }
 
-    exchangeOAuthCode(provider, { code, state })
+    exchangeOAuthCode(provider, { code, state }, { apiMode, apiBaseUrl })
       .then((session) => {
         completeAuth(
           session,
-          `Signed in with ${provider === 'google' ? 'Google' : 'GitHub'} as ${session.user.full_name || session.user.email}.`,
+          `Signed in with ${providerLabel} as ${session.user.full_name || session.user.email}.`,
         );
       })
       .catch((error) => {
@@ -165,17 +273,37 @@ export function AuthProvider({ children }) {
             : 'OAuth sign-in could not be completed.',
         );
         setAuthView('login');
+        setBrowserHash('#login', { replace: true });
       });
-  }, [completeAuth]);
+  }, [apiBaseUrl, apiMode, completeAuth]);
 
   const openAuth = useCallback((view = 'login') => {
+    const normalizedView =
+      view === 'register'
+        ? 'signup'
+        : view === 'signup' || view === 'verify-otp'
+          ? view
+          : 'login';
+    const currentProtected = resolveProtectedPageFromHash();
+    if (currentProtected) {
+      writeReturnPage(currentProtected);
+    }
     setCallbackError(null);
-    setAuthView(view);
+    setAuthView(normalizedView);
+    setBrowserHash(`#${normalizedView}`);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }, []);
 
   const closeAuth = useCallback(() => {
+    writeReturnPage(null);
     setAuthView(null);
     setCallbackError(null);
+    setBrowserHash('#home');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }, []);
 
   const startOtpVerification = useCallback((email, meta) => {
@@ -188,6 +316,7 @@ export function AuthProvider({ children }) {
       issuedAtMs: Date.now(),
     });
     setAuthView('verify-otp');
+    setBrowserHash('#verify-otp');
   }, []);
 
   const updateOtpMeta = useCallback((meta) => {
@@ -202,6 +331,7 @@ export function AuthProvider({ children }) {
 
   const switchApiMode = useCallback((nextMode) => {
     const updated = setApiModeOverride(nextMode);
+    setIsLoadingProviders(true);
     setApiMode(updated.apiMode);
     setCallbackError(null);
   }, []);

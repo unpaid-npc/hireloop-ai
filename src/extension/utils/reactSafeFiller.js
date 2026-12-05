@@ -47,16 +47,70 @@ function isSubmitControl(el) {
   return false;
 }
 
-function dispatchSyntheticEvents(element) {
+function dispatchSyntheticEvents(element, { skipBlur = false } = {}) {
   element.dispatchEvent(
     new Event('input', { bubbles: true, cancelable: true }),
   );
   element.dispatchEvent(
     new Event('change', { bubbles: true, cancelable: true }),
   );
-  element.dispatchEvent(
-    new FocusEvent('blur', { bubbles: true, cancelable: true }),
-  );
+  if (!skipBlur) {
+    const BlurEventCtor =
+      typeof FocusEvent !== 'undefined' ? FocusEvent : Event;
+    element.dispatchEvent(
+      new BlurEventCtor('blur', { bubbles: true, cancelable: true }),
+    );
+  }
+}
+
+const TEXT_DATE_PICKER_CUE_REGEX =
+  /(?:date\s*of\s*birth|dateofbirth|birth\s*date|birthdate|\bdob\b|datepicker|date-picker|date_picker)/i;
+
+function isTextDatePickerInput(element) {
+  if (!element || element.tagName !== 'INPUT') {
+    return false;
+  }
+  const inputType = (element.type || 'text').toLowerCase();
+  if (inputType !== 'text') {
+    return false;
+  }
+  const cue = [
+    element.getAttribute?.('id') || '',
+    element.getAttribute?.('name') || '',
+    element.getAttribute?.('class') || '',
+    element.getAttribute?.('placeholder') || '',
+    element.getAttribute?.('aria-label') || '',
+  ].join(' ');
+  if (TEXT_DATE_PICKER_CUE_REGEX.test(cue)) {
+    return true;
+  }
+  if (
+    typeof element.closest === 'function' &&
+    element.closest(
+      '.react-datepicker-wrapper, [class*="datepicker"], [class*="date-picker"]',
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function dismissDatePickerPopup(element) {
+  const KeyEventCtor =
+    typeof KeyboardEvent !== 'undefined' ? KeyboardEvent : Event;
+  const init = {
+    key: 'Escape',
+    code: 'Escape',
+    keyCode: 27,
+    which: 27,
+    bubbles: true,
+    cancelable: true,
+  };
+  element.dispatchEvent(new KeyEventCtor('keydown', init));
+  element.dispatchEvent(new KeyEventCtor('keyup', init));
+  if (typeof element.blur === 'function') {
+    element.blur();
+  }
 }
 
 function getRadioLabelText(radio) {
@@ -324,6 +378,65 @@ function setAriaComboboxValue(comboboxEl, value) {
   return setAriaListboxValue(listbox, value);
 }
 
+function setButtonToggleGroupValue(groupEl, value) {
+  const normalizedTarget = value.trim().toLowerCase();
+  if (!normalizedTarget) {
+    return false;
+  }
+
+  const canonicalTarget =
+    normalizedTarget === 'true' || normalizedTarget === 'y'
+      ? 'yes'
+      : normalizedTarget === 'false' || normalizedTarget === 'n'
+        ? 'no'
+        : normalizedTarget;
+
+  const buttons =
+    groupEl.tagName === 'BUTTON'
+      ? [groupEl]
+      : Array.from(groupEl.querySelectorAll?.('button') || []);
+
+  const validButtons = buttons.filter(
+    (btn) => !btn.disabled && !isSubmitControl(btn),
+  );
+  if (validButtons.length === 0) {
+    return false;
+  }
+
+  const getBtnLabel = (btn) =>
+    (
+      btn.getAttribute?.('data-hl-toggle-option') ||
+      btn.textContent ||
+      btn.getAttribute?.('aria-label') ||
+      ''
+    )
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+
+  const matched =
+    validButtons.find((btn) => getBtnLabel(btn) === normalizedTarget) ??
+    validButtons.find((btn) => getBtnLabel(btn) === canonicalTarget) ??
+    validButtons.find((btn) => {
+      const lbl = getBtnLabel(btn);
+      return lbl.length > 0 && (lbl.startsWith(canonicalTarget) || canonicalTarget.startsWith(lbl));
+    });
+
+  if (!matched) {
+    return false;
+  }
+
+  for (const btn of validButtons) {
+    btn.setAttribute?.('data-hl-selected', btn === matched ? 'true' : 'false');
+  }
+
+  matched.click();
+  groupEl.dispatchEvent?.(
+    new Event('change', { bubbles: true, cancelable: true }),
+  );
+  return true;
+}
+
 function setAriaCheckboxValue(checkboxEl, value) {
   if (isSubmitControl(checkboxEl)) {
     return false;
@@ -350,6 +463,45 @@ function setAriaCheckboxValue(checkboxEl, value) {
   return true;
 }
 
+const SELECT_MONTH_VARIANTS = [
+  ['01', '1', 'jan', 'january'],
+  ['02', '2', 'feb', 'february'],
+  ['03', '3', 'mar', 'march'],
+  ['04', '4', 'apr', 'april'],
+  ['05', '5', 'may'],
+  ['06', '6', 'jun', 'june'],
+  ['07', '7', 'jul', 'july'],
+  ['08', '8', 'aug', 'august'],
+  ['09', '9', 'sep', 'sept', 'september'],
+  ['10', 'oct', 'october'],
+  ['11', 'nov', 'november'],
+  ['12', 'dec', 'december'],
+];
+
+function resolveMonthVariantSet(normalizedTarget) {
+  for (const group of SELECT_MONTH_VARIANTS) {
+    if (group.includes(normalizedTarget)) {
+      return new Set(group);
+    }
+  }
+  return null;
+}
+
+function isMonthDropdownOptions(options) {
+  let monthHits = 0;
+  for (const opt of options) {
+    const t = opt.text.trim().toLowerCase();
+    if (
+      /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/.test(
+        t,
+      )
+    ) {
+      monthHits += 1;
+    }
+  }
+  return monthHits >= 6;
+}
+
 function setSelectValue(select, value) {
   const normalizedTarget = value.trim().toLowerCase();
   if (!normalizedTarget) {
@@ -357,19 +509,56 @@ function setSelectValue(select, value) {
   }
 
   const options = Array.from(select.options).filter((opt) => !opt.disabled);
+  const isPureNumeric = /^\d+$/.test(normalizedTarget);
+  const targetNum = isPureNumeric ? Number.parseInt(normalizedTarget, 10) : NaN;
+  const monthVariants = resolveMonthVariantSet(normalizedTarget);
+  const looksLikeMonthSelect = isMonthDropdownOptions(options);
 
-  const matched =
+  let matched =
     options.find((opt) => opt.value === value) ??
     options.find((opt) => opt.value.trim().toLowerCase() === normalizedTarget) ??
     options.find((opt) => opt.text.trim().toLowerCase() === normalizedTarget) ??
-    options.find((opt) => {
-      const text = opt.text.trim().toLowerCase();
-      return (
-        opt.value.trim().length > 0 &&
-        text.length > 0 &&
-        (text.includes(normalizedTarget) || normalizedTarget.includes(text))
-      );
-    });
+    null;
+
+  if (!matched && isPureNumeric && Number.isFinite(targetNum)) {
+    matched =
+      options.find((opt) => {
+        const v = opt.value.trim();
+        const t = opt.text.trim();
+        return (
+          (/^\d+$/.test(v) && Number.parseInt(v, 10) === targetNum) ||
+          (/^\d+$/.test(t) && Number.parseInt(t, 10) === targetNum)
+        );
+      }) ?? null;
+  }
+
+  if (!matched && monthVariants && (looksLikeMonthSelect || !isPureNumeric)) {
+    matched =
+      options.find((opt) => {
+        const v = opt.value.trim().toLowerCase();
+        const t = opt.text.trim().toLowerCase();
+        if (monthVariants.has(v) || monthVariants.has(t)) {
+          return true;
+        }
+        return Array.from(monthVariants).some(
+          (variant) =>
+            variant.length >= 3 &&
+            new RegExp(`\\b${variant}\\b`, 'i').test(t),
+        );
+      }) ?? null;
+  }
+
+  if (!matched && !isPureNumeric && normalizedTarget.length >= 2) {
+    matched =
+      options.find((opt) => {
+        const text = opt.text.trim().toLowerCase();
+        return (
+          opt.value.trim().length > 0 &&
+          text.length >= 2 &&
+          (text.includes(normalizedTarget) || normalizedTarget.includes(text))
+        );
+      }) ?? null;
+  }
 
   if (!matched) {
     return false;
@@ -393,13 +582,182 @@ function setSelectValue(select, value) {
   return true;
 }
 
+const CLEAN_FINITE_NUMBER_REGEX = /^-?\d+(?:\.\d+)?$/;
+const IMMEDIATE_KEYWORD_REGEX = /\bimmediate\b/i;
+const FIRST_NUMBER_REGEX = /-?\d+(?:\.\d+)?/;
+
+const DATE_MONTH_MAP = {
+  jan: 1,
+  january: 1,
+  feb: 2,
+  february: 2,
+  mar: 3,
+  march: 3,
+  apr: 4,
+  april: 4,
+  may: 5,
+  jun: 6,
+  june: 6,
+  jul: 7,
+  july: 7,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  oct: 10,
+  october: 10,
+  nov: 11,
+  november: 11,
+  dec: 12,
+  december: 12,
+};
+
+function formatIsoDateIfValid(year, month, day) {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    year < 1900 ||
+    year > 2100 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return null;
+  }
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/**
+ * Sanitizes a value for `<input type="number">` before DOM assignment.
+ * Returns null if no valid finite number exists or if outside min/max bounds.
+ */
+export function normalizeNumericInputValue(rawValue, minAttr = '', maxAttr = '') {
+  const text = String(rawValue ?? '').trim();
+  if (!text) {
+    return null;
+  }
+
+  let candidate = null;
+  if (CLEAN_FINITE_NUMBER_REGEX.test(text)) {
+    candidate = text;
+  } else if (IMMEDIATE_KEYWORD_REGEX.test(text)) {
+    candidate = '0';
+  } else {
+    const noCommas = text.replace(/,/g, '');
+    const match = noCommas.match(FIRST_NUMBER_REGEX);
+    if (match) {
+      candidate = match[0];
+    }
+  }
+
+  if (!candidate) {
+    return null;
+  }
+
+  const parsed = Number(candidate);
+  if (!Number.isFinite(parsed)) {
+    return null;
+  }
+
+  const minStr = String(minAttr ?? '').trim();
+  if (minStr.length > 0) {
+    const minVal = Number(minStr);
+    if (Number.isFinite(minVal) && parsed < minVal) {
+      return null;
+    }
+  }
+
+  const maxStr = String(maxAttr ?? '').trim();
+  if (maxStr.length > 0) {
+    const maxVal = Number(maxStr);
+    if (Number.isFinite(maxVal) && parsed > maxVal) {
+      return null;
+    }
+  }
+
+  return candidate;
+}
+
+/**
+ * Normalizes YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY, DD MMM YYYY, and MMM DD, YYYY
+ * to strict `<input type="date">` format (`YYYY-MM-DD`). Returns null if unparseable.
+ */
+export function normalizeDateInputValue(rawValue) {
+  const text = String(rawValue ?? '').trim();
+  if (!text) {
+    return null;
+  }
+
+  const isoMatch = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (isoMatch) {
+    return formatIsoDateIfValid(
+      Number.parseInt(isoMatch[1], 10),
+      Number.parseInt(isoMatch[2], 10),
+      Number.parseInt(isoMatch[3], 10),
+    );
+  }
+
+  const dmyWordMatch = text.match(/^(\d{1,2})\s+([a-zA-Z]{3,9}),?\s+(\d{4})$/);
+  if (dmyWordMatch) {
+    const mon = DATE_MONTH_MAP[dmyWordMatch[2].toLowerCase()];
+    if (mon) {
+      return formatIsoDateIfValid(
+        Number.parseInt(dmyWordMatch[3], 10),
+        mon,
+        Number.parseInt(dmyWordMatch[1], 10),
+      );
+    }
+  }
+
+  const mdyWordMatch = text.match(/^([a-zA-Z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/);
+  if (mdyWordMatch) {
+    const mon = DATE_MONTH_MAP[mdyWordMatch[1].toLowerCase()];
+    if (mon) {
+      return formatIsoDateIfValid(
+        Number.parseInt(mdyWordMatch[3], 10),
+        mon,
+        Number.parseInt(mdyWordMatch[2], 10),
+      );
+    }
+  }
+
+  const slashMatch = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  if (slashMatch) {
+    const first = Number.parseInt(slashMatch[1], 10);
+    const second = Number.parseInt(slashMatch[2], 10);
+    const year = Number.parseInt(slashMatch[3], 10);
+
+    if (first > 12 && second >= 1 && second <= 12) {
+      return formatIsoDateIfValid(year, second, first);
+    }
+    if (second > 12 && first >= 1 && first <= 12) {
+      return formatIsoDateIfValid(year, first, second);
+    }
+    return formatIsoDateIfValid(year, second, first);
+  }
+
+  return null;
+}
+
 /**
  * Writes a value using native prototype setters to bypass React 16/17/18/19
  * internal _valueTracker and dispatches bubbling synthetic events for React,
  * Angular, Vue, vanilla forms, Shadow DOM inputs, and safe ARIA controls.
  * Never clicks Submit buttons.
  */
-export function setReactSafeInputValue(element, value) {
+export function setReactSafeInputValue(element, value, options = {}) {
+  const { skipBlur = false } = options || {};
   if (!element || typeof value !== 'string' || isSubmitControl(element)) {
     return false;
   }
@@ -432,21 +790,50 @@ export function setReactSafeInputValue(element, value) {
       return false;
     }
 
-    const win = getElementWindow(element);
-    const inputProto =
-      win?.HTMLInputElement?.prototype ?? HTMLInputElement.prototype;
-    const valueSetter = Object.getOwnPropertyDescriptor(
-      inputProto,
-      'value',
-    )?.set;
+    let valueToAssign = value;
 
-    if (valueSetter) {
-      valueSetter.call(element, value);
-    } else {
-      element.value = value;
+    if (inputType === 'number') {
+      const minAttr = element.min ?? element.getAttribute?.('min') ?? '';
+      const maxAttr = element.max ?? element.getAttribute?.('max') ?? '';
+      const normalizedNumber = normalizeNumericInputValue(value, minAttr, maxAttr);
+      if (normalizedNumber === null) {
+        return false;
+      }
+      valueToAssign = normalizedNumber;
+    } else if (inputType === 'date') {
+      const normalizedDate = normalizeDateInputValue(value);
+      if (normalizedDate === null) {
+        return false;
+      }
+      valueToAssign = normalizedDate;
     }
 
-    dispatchSyntheticEvents(element);
+    const win = getElementWindow(element);
+    const inputProto =
+      win?.HTMLInputElement?.prototype ??
+      (typeof HTMLInputElement !== 'undefined'
+        ? HTMLInputElement.prototype
+        : null);
+    const valueSetter = inputProto
+      ? Object.getOwnPropertyDescriptor(inputProto, 'value')?.set
+      : null;
+
+    if (valueSetter) {
+      valueSetter.call(element, valueToAssign);
+    } else {
+      element.value = valueToAssign;
+    }
+
+    dispatchSyntheticEvents(element, { skipBlur });
+    if (!skipBlur && isTextDatePickerInput(element)) {
+      dismissDatePickerPopup(element);
+    }
+    if (
+      (inputType === 'number' || inputType === 'date') &&
+      String(element.value ?? '').trim().length === 0
+    ) {
+      return false;
+    }
     return true;
   }
 
@@ -465,7 +852,7 @@ export function setReactSafeInputValue(element, value) {
       element.value = value;
     }
 
-    dispatchSyntheticEvents(element);
+    dispatchSyntheticEvents(element, { skipBlur });
     return true;
   }
 
@@ -491,6 +878,13 @@ export function setReactSafeInputValue(element, value) {
 
   if (role === 'checkbox') {
     return setAriaCheckboxValue(element, value);
+  }
+
+  if (
+    element.getAttribute?.('data-hl-control') === 'button-toggle-group' ||
+    element.hasAttribute?.('data-hl-toggle-option')
+  ) {
+    return setButtonToggleGroupValue(element, value);
   }
 
   // Native radio group container tagged with data-hl-uid
