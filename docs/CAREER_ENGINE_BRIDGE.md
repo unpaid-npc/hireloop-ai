@@ -1,72 +1,67 @@
-# HireLoop AI — Career Engine Bridge (`docs/CAREER_ENGINE_BRIDGE.md`)
+# Gateway (`:8002`) <-> Career Engine (`:8001`) Contract
 
-This document describes the server-to-server bridge connecting the HireLoop AI FastAPI Gateway (`unpaid-npc/hireloop-ai`, `src/backend/`, port `:8002`) to the stateless Node.js + Playwright Chromium Career Engine microservice (`unpaid-npc/hireloop-career-engine`, port `:8001`).
+This document defines the internal server-to-server contract between the **HireLoop FastAPI Gateway** (`src/backend/`, port `:8002`) and the stateless **Career Engine** microservice (`unpaid-npc/hireloop-career-engine`, port `:8001`).
 
 ---
 
-## 1. Architecture & Gateway Isolation
+## 1. Architecture & Isolation Boundary
 
 ```text
-[Chrome Extension / Monad Web Workspace (:5174)]
+[Web Workspace (:5174) / Chrome Extension]
         |
-        | Authorization: Bearer <token>  (candidate_id derived server-side)
+        | Authorization: Bearer <JWT>  (candidate_id derived server-side)
         v
-[HireLoop FastAPI Gateway (:8002)]
-  app/services/career_ops_client.py (async httpx)
+[FastAPI Gateway (:8002)]
+  src/backend/app/services/career_ops_client.py
         |
-        | X-Internal-Api-Key + X-Request-Id (loopback HTTP JSON)
+        | X-Internal-Api-Key + X-Request-Id (Loopback HTTP JSON)
         v
-[Repo 2: hireloop-career-engine (:8001)]
-  Stateless Node.js + Playwright Chromium compute engine
+[Career Engine (:8001) — INTERNAL ONLY]
+  Stateless Node.js + Playwright Chromium compute service
 ```
 
-- **Strict Gateway Isolation:** Neither `src/web/` nor `src/extension/` may call `127.0.0.1:8001` directly. All Career Engine requests enter FastAPI first so user authentication (`get_current_candidate_id`), tenant isolation, and per-candidate rate limits are enforced centrally.
-- **Strict Human-in-the-Loop:** The bridge only scans postings, scores role fit, and generates fact-checked tailored PDFs. It never auto-submits applications or sends automated outreach.
+- **Never Call `:8001` from the Browser:** Neither `src/web/` nor `src/extension/` may call `127.0.0.1:8001` directly. FastAPI (`:8002`) is the sole authenticated gateway enforcing JWT auth, `candidate_id` tenant isolation, and rate limiting.
+- **Stateless Compute:** Career Engine (`:8001`) does not own user accounts or persistent application state. Application tracking (`/applications`) is persisted and tenant-isolated in FastAPI's database on `:8002`.
 
 ---
 
-## 2. Configuration (`src/backend/app/core/config.py`)
+## 2. Authentication Header & Environment Variables
 
-| Env Variable | Default | Purpose |
+Every internal call from `:8002` to `:8001` must include:
+- `X-Internal-Api-Key`: Shared 256-bit secret matching `CAREER_OPS_INTERNAL_API_KEY` (on `:8002`) and `INTERNAL_API_KEY` (on `:8001`).
+- `X-Request-Id`: Correlation ID propagated for structured logging (without logging secrets, raw CVs, or PII).
+
+| Variable (`src/backend/.env`) | Default | Purpose |
 | :--- | :--- | :--- |
-| `CAREER_OPS_BASE_URL` | `http://127.0.0.1:8001` | Base URL for Repo 2 (`hireloop-career-engine`) microservice. |
-| `CAREER_OPS_INTERNAL_API_KEY` | `""` (`replace_with_*` rejected) | Shared 256-bit secret matching Repo 2's `INTERNAL_API_KEY`. Stored only in local untracked `.env`. |
-| `CAREER_OPS_TIMEOUT_SECONDS` | `45.0` | Default `httpx.AsyncClient` request timeout (overridable per heavy call). |
-
-`Settings.is_career_ops_configured` returns `True` only when both `CAREER_OPS_BASE_URL` and a non-placeholder `CAREER_OPS_INTERNAL_API_KEY` are configured.
+| `CAREER_OPS_BASE_URL` | `http://127.0.0.1:8001` | Loopback base URL for the Career Engine microservice. |
+| `CAREER_OPS_INTERNAL_API_KEY` | `""` (`replace_with_*` rejected) | Shared internal secret matching Career Engine's `INTERNAL_API_KEY`. |
+| `CAREER_OPS_TIMEOUT_SECONDS` | `45.0` | Default `httpx.AsyncClient` request timeout. |
 
 ---
 
-## 3. Bridged Internal Endpoints (`CareerOpsClient`)
+## 3. Contract Endpoints
 
-Aligned with `hireloop-career-engine` internal API contract:
-
-| Client Method | Upstream Route (`:8001`) | Timeout Behavior | Notes |
+| Capability | Gateway Route (`:8002`) | Internal Career Engine Route (`:8001`) | Timeout & Behavior |
 | :--- | :--- | :--- | :--- |
-| `health(probe)` / `safe_health(probe)` | `GET /internal/health?probe=fast\|deep` | Capped at `5s` (`fast`) / `20s` (`deep`) | `safe_health` catches errors and returns `{"available": false, ...}` without impacting core autofill routes. |
-| `scan_jobs(payload)` | `POST /internal/jobs/scan` | Default or explicit `timeout_seconds` | Zero-token multi-ATS board scan + repost clustering. |
-| `evaluate_job(payload)` | `POST /internal/jobs/evaluate` | Default or explicit `timeout_seconds` | Posting guard + 1–5 / A–H structured fit evaluation. |
-| `tailor_resume(payload)` | `POST /internal/resumes/tailor` | Default or explicit `timeout_seconds` | Deterministic ATS HTML + mandatory `verify-cv-facts.mjs` Honesty Guard + Playwright PDF. |
+| **Health Probe** | `GET /health` (aggregated) | `GET /internal/health?probe=fast\|deep` | Capped at `5s` (`fast`) / `20s` (`deep`). Degrades gracefully so core autofill and Vault routes remain online even if `:8001` is stopped. |
+| **Job Board Scan (`/scan`)** | Authenticated gateway scan route | `POST /internal/jobs/scan` | Default `45s` timeout (configurable). Multi-ATS job board discovery and repost clustering. |
+| **Role-Fit Evaluation (`/evaluate`)** | Authenticated gateway evaluate route | `POST /internal/jobs/evaluate` | Default `45s` timeout. Posting guard + structured 1–5 / A–H role-fit scoring. |
+| **Tailored Resume PDF (`/tailor`)** | Authenticated gateway tailor route | `POST /internal/resumes/tailor` | Default `45s` timeout (overridable for heavy renders). Generates deterministic ATS HTML, runs mandatory `verify-cv-facts.mjs` Honesty Guard, and renders Playwright PDF. Rejects `skip_fact_check` with `400`. |
+| **Application Tracker (`/applications`)** | Authenticated CRUD routes on `:8002` | *(Persisted in FastAPI DB)* | Tenant-isolated per `candidate_id` in FastAPI (`src/backend/`), linking scanned/evaluated roles and tailored resume metadata without exposing `:8001`. |
 
 ---
 
-## 4. Graceful Degradation & Error Mapping
+## 4. Timeout & Error Mapping Rules
 
-Core autofill, authentication, and Document Vault routes continue operating normally even if `:8001` is stopped or unconfigured:
+FastAPI (`career_ops_client.py`) translates upstream errors deterministically so client apps never receive raw stack traces or ambiguous auth failures:
 
-| Condition | Exception Raised | HTTP Status | Error Code |
-| :--- | :--- | :---: | :--- |
-| Env vars unset or placeholder | `CareerOpsUnavailableError` | `503` | `CAREER_OPS_NOT_CONFIGURED` |
-| `:8001` offline / connection error | `CareerOpsUnavailableError` | `503` | `CAREER_OPS_OFFLINE` |
-| Request exceeds timeout | `CareerOpsUnavailableError` | `503` | `CAREER_OPS_TIMEOUT` |
-| Upstream `401`/`403` internal key mismatch | `CareerOpsUnavailableError` | `503` | `CAREER_OPS_AUTH_MISCONFIGURED` (never confused with user JWT `401`) |
-| Upstream `/internal/health` `503` degraded | `CareerOpsUnavailableError` | `503` | `HEALTH_DEGRADED` (preserves `checks` payload) |
-| Upstream `502`/`503`/`504` | `CareerOpsUnavailableError` | `503` | Upstream error code or `CAREER_OPS_UNAVAILABLE` |
-| Anti-fabrication block (`verify-cv-facts.mjs`) | `CareerOpsUpstreamError` | `422` | `FACT_CHECK_BLOCKED` (preserves `invented` & `unsupported_facts` details; zero PDF emitted) |
-| Validation / page budget / rate limit (`400`/`413`/`422`/`429`) | `CareerOpsUpstreamError` | Upstream status | Upstream contract code preserved verbatim |
-
----
-
-## 5. Logging & Secret Hygiene
-
-`career_ops_client.py` logs exclusively via `app.core.logging.log_structured` (`hireloop.career_ops`) with `request_id`, `method`, `path`, `status_code`, `elapsed_ms`, and `error_code`. It never logs `X-Internal-Api-Key`, request headers, raw CV markdown, or candidate PII.
+| Condition | HTTP Status | Error Code | Notes |
+| :--- | :---: | :--- | :--- |
+| Env vars unset or placeholder | `503` | `CAREER_OPS_NOT_CONFIGURED` | Core autofill & Vault continue working normally. |
+| `:8001` offline / connection refused | `503` | `CAREER_OPS_OFFLINE` | Safe degraded state. |
+| Upstream request exceeds timeout | `503` | `CAREER_OPS_TIMEOUT` | Triggered after configured timeout window. |
+| Upstream `401` / `403` internal key mismatch | `503` | `CAREER_OPS_AUTH_MISCONFIGURED` | Mapped to `503` so the browser never mistakes an internal key mismatch for a logged-out user JWT (`401`). |
+| Upstream `/internal/health` returns `503` | `503` | `HEALTH_DEGRADED` | Preserves upstream `checks` payload (e.g., `gemini_configured`). |
+| Upstream `502` / `503` / `504` | `503` | `CAREER_OPS_UNAVAILABLE` | Preserves upstream error code when available. |
+| Honesty Guard detects fabricated facts | `422` | `FACT_CHECK_BLOCKED` | Propagated verbatim with `invented` and `unsupported_facts` details; zero PDF bytes emitted. |
+| Upstream validation / payload / rate limit (`400`, `413`, `422`, `429`) | Upstream status | Upstream error code | Propagated verbatim to caller. |
