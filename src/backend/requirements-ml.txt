@@ -1,3 +1,0 @@
-# Optional heavy local ML packages (recommended 16 GB RAM):
-docling>=2.0.0
-sentence-transformers>=3.0.0
