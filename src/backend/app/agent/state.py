@@ -55,6 +55,7 @@ class HireLoopGraphState(TypedDict, total=False):
     candidate_summary: dict[str, Any]
     approved_facts: list[dict[str, Any]]
     page_context: dict[str, str]
+    profile_context: dict[str, Any]
     llm_usage: LLMUsageInfo
     final_mapped_fields: list[MappedFieldOutput]
     node_trace: list[str]

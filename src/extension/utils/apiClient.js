@@ -15,7 +15,7 @@ export const STORAGE_KEY_API_CONFIG = 'hireloop_api_config';
 export const STORAGE_KEY_QUEUED_EDITS = 'hireloop_queued_edits';
 export const STORAGE_KEY_WEB_APP_ORIGIN = 'webAppOrigin';
 export const STORAGE_KEY_AUTOFILL_SOURCE_MODE = 'autofillSourceMode';
-export const DEFAULT_AUTOFILL_SOURCE_MODE = 'vault_only';
+export const DEFAULT_AUTOFILL_SOURCE_MODE = 'vault_plus_site_memory';
 export const DEFAULT_LANDING_PAGE_URL = 'http://127.0.0.1:5174';
 export const DEFAULT_PHASE_B_API_BASE_URL = 'http://127.0.0.1:8002';
 export const MAX_MAP_FIELDS_BATCH_SIZE = 25;
@@ -252,7 +252,10 @@ export async function fetchWithTimeout(
       signal: controller.signal,
     });
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
+    if (
+      (error instanceof DOMException && error.name === 'AbortError') ||
+      (error && typeof error === 'object' && error.name === 'AbortError')
+    ) {
       throw new Error(`Request timed out after ${timeoutMs}ms`);
     }
     throw error;
@@ -356,7 +359,12 @@ export async function callMapFields(payload, overrideConfig) {
         }
       : undefined;
 
-  const batchResults = await Promise.all(
+  const profileContextPayload =
+    payload?.profile_context && typeof payload.profile_context === 'object'
+      ? payload.profile_context
+      : undefined;
+
+  const batchPromise = Promise.all(
     batches.map(async (batchFields) => {
       const requestBody = {
         portal_domain: payload.portal_domain,
@@ -365,6 +373,9 @@ export async function callMapFields(payload, overrideConfig) {
       };
       if (pageContextPayload) {
         requestBody.page_context = pageContextPayload;
+      }
+      if (profileContextPayload) {
+        requestBody.profile_context = profileContextPayload;
       }
 
       const response = await fetchWithTimeout(
@@ -394,8 +405,22 @@ export async function callMapFields(payload, overrideConfig) {
     }),
   );
 
-  const mapped_fields = batchResults.flat();
-  return { mapped_fields };
+  let capTimer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    capTimer = setTimeout(() => {
+      reject(new Error('Request timed out after 15000ms'));
+    }, 15000);
+  });
+
+  try {
+    const batchResults = await Promise.race([batchPromise, timeoutPromise]);
+    const mapped_fields = batchResults.flat();
+    return { mapped_fields };
+  } finally {
+    if (capTimer) {
+      clearTimeout(capTimer);
+    }
+  }
 }
 
 export async function callLearnEdits(payload, overrideConfig) {

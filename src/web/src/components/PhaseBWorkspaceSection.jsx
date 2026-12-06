@@ -609,7 +609,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
       {/* Editorial Header */}
       <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="hl-eyebrow">CAREER JOB PORTAL &middot; PHASE B WORKSPACE</p>
+          <p className="hl-eyebrow">CAREER JOB PORTAL &middot; CAREER WORKSPACE</p>
           <h2 className="mt-3 text-[34px] sm:text-[44px]">
             Find jobs, tailor resumes, track offers
           </h2>

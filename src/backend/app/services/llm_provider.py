@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from abc import ABC, abstractmethod
@@ -10,8 +11,8 @@ import httpx
 
 from app.agent.state import FieldDescriptor, RetrievedChunk
 from app.core.config import get_settings
-from app.schemas.mapping import LLMFieldMappingBatch
-from app.services.guardrails import canonical_evidence_id
+from app.schemas.mapping import LLMFieldMappingBatch, LLMFieldSuggestion
+from app.services.guardrails import canonical_evidence_id, enforce_option_and_type
 
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 _ESSAY_OR_SCREENING_RE = re.compile(
@@ -146,6 +147,224 @@ def _parse_llm_json(raw_text: str) -> LLMFieldMappingBatch:
     return LLMFieldMappingBatch.model_validate_json(cleaned)
 
 
+_YEARS_EXP_RE = re.compile(
+    r"\b(?:years?\s+of\s+.*experience|how\s+many\s+years|total\s+experience)\b",
+    re.IGNORECASE,
+)
+_EXPECTED_CTC_RE = re.compile(
+    r"\b(?:expected|desired)\s+(?:annual\s+)?(?:ctc|salary|compensation|pay)\b",
+    re.IGNORECASE,
+)
+_NOTICE_PERIOD_RE = re.compile(r"\bnotice\s+period\b", re.IGNORECASE)
+_VISA_SPONSORSHIP_RE = re.compile(
+    r"\b(?:visa\s*sponsorship|require(?:s)?\s+(?:now\s+or\s+in\s+the\s+future\s+)?(?:visa\s+|work\s+|employment\s+)?sponsorship)\b",
+    re.IGNORECASE,
+)
+_RELOCATE_RE = re.compile(r"\b(?:willing\s+to\s+relocate|relocat(?:e|ion))\b", re.IGNORECASE)
+_WORK_MODE_RE = re.compile(
+    r"\b(?:work\s+mode|preferred\s+work\s+(?:mode|arrangement)|hybrid|remote)\b",
+    re.IGNORECASE,
+)
+_CHUNK_YEARS_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)\b", re.IGNORECASE)
+
+
+def _find_fact_value(
+    approved_facts: list[dict[str, Any]] | None,
+    candidate_keys: set[str],
+) -> tuple[str | None, str | None]:
+    for fact in approved_facts or []:
+        fkey = str(fact.get("fact_key") or "").strip().lower()
+        flabel = str(fact.get("fact_label") or "").strip().lower()
+        fval = str(fact.get("fact_value") or "").strip()
+        fid = str(fact.get("fact_id") or "").strip()
+        if not fval or not fid:
+            continue
+        if fkey in candidate_keys or any(k.replace("_", " ") in flabel for k in candidate_keys):
+            return fval, f"fact_{fid}"
+    return None, None
+
+
+def _build_deterministic_grounded_batch(
+    fields: list[FieldDescriptor],
+    evidence_map: dict[str, list[RetrievedChunk]],
+    candidate_summary: dict[str, Any],
+    approved_facts: list[dict[str, Any]] | None = None,
+    page_context: dict[str, str] | None = None,
+) -> LLMFieldMappingBatch:
+    """Grounded deterministic fallback citing only explicit evidence IDs (zero fabrication)."""
+    suggestions: list[LLMFieldSuggestion] = []
+    summary = candidate_summary or {}
+
+    for field in fields:
+        label = (field.label_text or "").strip()
+        ftype = (field.field_type or "text").strip().lower()
+        chunks = evidence_map.get(field.field_uid) or []
+
+        # 1. Years of experience / tech stack questions
+        if _YEARS_EXP_RE.search(label):
+            raw_years = summary.get("total_experience_years")
+            ev_id: str | None = "candidate_profile" if raw_years else None
+            if not raw_years:
+                raw_years, ev_id = _find_fact_value(
+                    approved_facts,
+                    {"total_experience_years", "years_of_experience", "experience_years"},
+                )
+            if not raw_years and chunks:
+                for ch in chunks:
+                    ymatch = _CHUNK_YEARS_RE.search(ch.content_text)
+                    if ymatch:
+                        raw_years = ymatch.group(1)
+                        ev_id = canonical_evidence_id(ch.chunk_id)
+                        break
+
+            if raw_years and ev_id:
+                val_str = f"{raw_years} years" if str(raw_years).replace(".", "", 1).isdigit() else str(raw_years)
+                enforced, valid = enforce_option_and_type(val_str, ftype, field.options)
+                if valid and enforced:
+                    suggestions.append(
+                        LLMFieldSuggestion(
+                            field_uid=field.field_uid,
+                            proposed_value=enforced,
+                            confidence_score=0.88,
+                            supporting_evidence_id=ev_id,
+                        )
+                    )
+                    continue
+
+        # 2. Expected CTC
+        if _EXPECTED_CTC_RE.search(label):
+            ctc_val = summary.get("expected_ctc")
+            ev_id = "candidate_profile" if ctc_val else None
+            if not ctc_val:
+                ctc_val, ev_id = _find_fact_value(
+                    approved_facts,
+                    {"expected_ctc", "expected_annual_ctc", "expected_salary"},
+                )
+            if ctc_val and ev_id:
+                suggestions.append(
+                    LLMFieldSuggestion(
+                        field_uid=field.field_uid,
+                        proposed_value=str(ctc_val),
+                        confidence_score=0.88,
+                        supporting_evidence_id=ev_id,
+                    )
+                )
+                continue
+
+        # 3. Notice Period
+        if _NOTICE_PERIOD_RE.search(label):
+            notice_val = summary.get("notice_period_days")
+            ev_id = "candidate_profile" if notice_val is not None else None
+            if notice_val is None:
+                notice_val, ev_id = _find_fact_value(
+                    approved_facts,
+                    {"notice_period_days", "notice_period"},
+                )
+            if notice_val is not None and ev_id:
+                enforced, valid = enforce_option_and_type(str(notice_val), ftype, field.options)
+                if valid and enforced:
+                    suggestions.append(
+                        LLMFieldSuggestion(
+                            field_uid=field.field_uid,
+                            proposed_value=enforced,
+                            confidence_score=0.88,
+                            supporting_evidence_id=ev_id,
+                        )
+                    )
+                    continue
+
+        # 4. Visa Sponsorship
+        if _VISA_SPONSORSHIP_RE.search(label):
+            spon_val = summary.get("requires_visa_sponsorship")
+            ev_id = "candidate_profile" if spon_val is not None else None
+            if spon_val is None:
+                spon_val, ev_id = _find_fact_value(
+                    approved_facts,
+                    {"visa_sponsorship", "requires_visa_sponsorship", "sponsorship_required"},
+                )
+            if spon_val is not None and ev_id:
+                norm_spon = (
+                    "Yes"
+                    if spon_val is True or str(spon_val).strip().lower() in {"yes", "true", "1"}
+                    else "No"
+                )
+                enforced, valid = enforce_option_and_type(norm_spon, ftype, field.options)
+                if valid and enforced:
+                    suggestions.append(
+                        LLMFieldSuggestion(
+                            field_uid=field.field_uid,
+                            proposed_value=enforced,
+                            confidence_score=0.88,
+                            supporting_evidence_id=ev_id,
+                        )
+                    )
+                    continue
+
+        # 5. Willing to relocate
+        if _RELOCATE_RE.search(label):
+            reloc_val = summary.get("willing_to_relocate")
+            ev_id = "candidate_profile" if reloc_val is not None else None
+            if reloc_val is not None and ev_id:
+                norm_reloc = (
+                    "Yes"
+                    if reloc_val is True or str(reloc_val).strip().lower() in {"yes", "true", "1"}
+                    else "No"
+                )
+                enforced, valid = enforce_option_and_type(norm_reloc, ftype, field.options)
+                if valid and enforced:
+                    suggestions.append(
+                        LLMFieldSuggestion(
+                            field_uid=field.field_uid,
+                            proposed_value=enforced,
+                            confidence_score=0.86,
+                            supporting_evidence_id=ev_id,
+                        )
+                    )
+                    continue
+
+        # 6. Work mode preference
+        if _WORK_MODE_RE.search(label):
+            wm_val = summary.get("work_mode_preference")
+            ev_id = "candidate_profile" if wm_val else None
+            if not wm_val:
+                wm_val, ev_id = _find_fact_value(
+                    approved_facts,
+                    {"work_mode_preference", "work_mode", "work_arrangement"},
+                )
+            if wm_val and ev_id:
+                enforced, valid = enforce_option_and_type(str(wm_val), ftype, field.options)
+                if valid and enforced:
+                    suggestions.append(
+                        LLMFieldSuggestion(
+                            field_uid=field.field_uid,
+                            proposed_value=enforced,
+                            confidence_score=0.86,
+                            supporting_evidence_id=ev_id,
+                        )
+                    )
+                    continue
+
+        # 7. Open-ended screening/architecture essays -> grounded Ghost-Text Draft from top chunk
+        if ftype == "textarea" and chunks:
+            top_chunk = chunks[0]
+            clean_chunk_txt = " ".join(top_chunk.content_text.split()).strip()
+            if len(clean_chunk_txt) >= 20:
+                company_hint = ""
+                if isinstance(page_context, dict) and page_context.get("company_name"):
+                    company_hint = f" Relevant to {page_context['company_name']}: "
+                draft = f"{company_hint}{clean_chunk_txt}"[:420].strip()
+                suggestions.append(
+                    LLMFieldSuggestion(
+                        field_uid=field.field_uid,
+                        proposed_value=draft,
+                        confidence_score=0.72,
+                        supporting_evidence_id=canonical_evidence_id(top_chunk.chunk_id),
+                    )
+                )
+
+    return LLMFieldMappingBatch(suggestions=suggestions)
+
+
 class BaseLLMProvider(ABC):
     """Server-side pluggable Micro-LLM provider interface."""
 
@@ -246,12 +465,47 @@ class GeminiFlashProvider(BaseLLMProvider):
             if _batch_needs_essay_model(fields) and self._essay_model_id
             else self._model_id
         )
+        candidate_models: list[str] = []
+        for m in (preferred_model, self._model_id, "gemini-2.5-flash", "gemini-2.0-flash"):
+            clean_m = (m or "").strip()
+            if clean_m and clean_m not in candidate_models:
+                candidate_models.append(clean_m)
+
+        async def _try_models() -> LLMResponse:
+            last_exc: Exception | None = None
+            for model_name in candidate_models:
+                try:
+                    return await self._invoke_model(model_name, system_prompt, user_prompt)
+                except httpx.HTTPStatusError as exc:
+                    last_exc = exc
+                    if exc.response.status_code in {400, 404}:
+                        continue
+                    raise
+                except (httpx.HTTPError, ValueError, TimeoutError, OSError) as exc:
+                    last_exc = exc
+                    continue
+            if last_exc is not None:
+                raise last_exc
+            raise RuntimeError("No Gemini model candidates available")
+
         try:
-            return await self._invoke_model(preferred_model, system_prompt, user_prompt)
-        except (httpx.HTTPError, ValueError, TimeoutError, OSError):
-            if preferred_model != self._model_id:
-                return await self._invoke_model(self._model_id, system_prompt, user_prompt)
-            raise
+            budget = min(float(self._timeout), 10.0)
+            return await asyncio.wait_for(_try_models(), timeout=budget)
+        except (httpx.HTTPError, ValueError, RuntimeError, TimeoutError, asyncio.TimeoutError, OSError):
+            fallback_batch = _build_deterministic_grounded_batch(
+                fields,
+                evidence_map,
+                candidate_summary,
+                approved_facts=approved_facts,
+                page_context=page_context,
+            )
+            return LLMResponse(
+                batch=fallback_batch,
+                provider_name="gemini-fallback",
+                model_id="deterministic-grounded",
+                input_tokens=0,
+                output_tokens=0,
+            )
 
 
 class OllamaProvider(BaseLLMProvider):
@@ -327,10 +581,17 @@ class FallbackNoopProvider(BaseLLMProvider):
         approved_facts: list[dict[str, Any]] | None = None,
         page_context: dict[str, str] | None = None,
     ) -> LLMResponse:
+        batch = _build_deterministic_grounded_batch(
+            fields,
+            evidence_map,
+            candidate_summary,
+            approved_facts=approved_facts,
+            page_context=page_context,
+        )
         return LLMResponse(
-            batch=LLMFieldMappingBatch(suggestions=[]),
+            batch=batch,
             provider_name="noop",
-            model_id="none",
+            model_id="deterministic-grounded" if batch.suggestions else "none",
             input_tokens=0,
             output_tokens=0,
         )

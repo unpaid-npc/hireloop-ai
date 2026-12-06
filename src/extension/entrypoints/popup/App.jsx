@@ -161,13 +161,33 @@ async function fetchAutofillSourceMode() {
     const res = await browser.runtime.sendMessage({
       type: 'HIRELOOP_GET_AUTOFILL_SOURCE_MODE',
     });
-    if (res && res.ok && res.mode === 'vault_plus_site_memory') {
-      return 'vault_plus_site_memory';
+    if (res && res.ok && res.mode === 'vault_only') {
+      return 'vault_only';
     }
-    return 'vault_only';
+    return 'vault_plus_site_memory';
   } catch {
-    return 'vault_only';
+    return 'vault_plus_site_memory';
   }
+}
+
+async function fetchActiveAutofillContext() {
+  try {
+    const res = await browser.runtime.sendMessage({
+      type: 'HIRELOOP_GET_AUTOFILL_CONTEXT',
+    });
+    if (res && res.ok) {
+      return {
+        activeSource: res.activeSource || 'none',
+        profile: res.profile || null,
+        workExperiences: Array.isArray(res.workExperiences)
+          ? res.workExperiences
+          : [],
+      };
+    }
+  } catch {
+    // Ignore
+  }
+  return { activeSource: 'none', profile: null, workExperiences: [] };
 }
 
 async function fetchSyncedDocumentsFromBg() {
@@ -252,7 +272,10 @@ export default function App() {
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
   const [simulateGhostOnLocalhost, setSimulateGhostOnLocalhost] =
     useState(false);
-  const [autofillSourceMode, setAutofillSourceMode] = useState('vault_only');
+  const [autofillSourceMode, setAutofillSourceMode] = useState(
+    'vault_plus_site_memory',
+  );
+  const [activeSource, setActiveSource] = useState('none');
   const [busyAction, setBusyAction] = useState(null);
   const [autoFillSummary, setAutoFillSummary] = useState(null);
   const [pipelineResult, setPipelineResult] = useState(null);
@@ -266,13 +289,20 @@ export default function App() {
 
   async function reloadStoredProfile() {
     try {
-      const stored = await browser.storage.local.get([
-        STORAGE_KEY_PROFILE,
-        STORAGE_KEY_WORK_EXPERIENCES,
+      const [stored, ctx] = await Promise.all([
+        browser.storage.local.get([
+          STORAGE_KEY_PROFILE,
+          STORAGE_KEY_WORK_EXPERIENCES,
+        ]),
+        fetchActiveAutofillContext(),
       ]);
-      const rawProfile = stored[STORAGE_KEY_PROFILE];
-      const rawWork = stored[STORAGE_KEY_WORK_EXPERIENCES];
+      const rawProfile = ctx.profile || stored[STORAGE_KEY_PROFILE];
+      const rawWork =
+        ctx.workExperiences?.length > 0
+          ? ctx.workExperiences
+          : stored[STORAGE_KEY_WORK_EXPERIENCES];
       setProfile(normalizeLocalProfile(rawProfile));
+      setActiveSource(ctx.activeSource || 'none');
       setWorkCount(
         Array.isArray(rawWork)
           ? rawWork.length
@@ -354,6 +384,8 @@ export default function App() {
 
     return {
       ok: true,
+      mode: res.mode || 'vault',
+      stagedLocally: Boolean(res.stagedLocally),
       document: res.document,
       pendingCount:
         typeof res.pendingCount === 'number'
@@ -380,14 +412,19 @@ export default function App() {
       fetchHealth(),
       fetchSyncedDocumentsFromBg(),
       fetchAutofillSourceMode(),
-    ]).then(([stored, docs, batches, cfg, healthRes, syncedRes, sourceMode]) => {
+      fetchActiveAutofillContext(),
+    ]).then(([stored, docs, batches, cfg, healthRes, syncedRes, sourceMode, ctx]) => {
       if (!active) return;
-      const rawProfile = stored[STORAGE_KEY_PROFILE];
-      const rawWork = stored[STORAGE_KEY_WORK_EXPERIENCES];
+      const rawProfile = ctx.profile || stored[STORAGE_KEY_PROFILE];
+      const rawWork =
+        ctx.workExperiences?.length > 0
+          ? ctx.workExperiences
+          : stored[STORAGE_KEY_WORK_EXPERIENCES];
       const savedMode = stored[STORAGE_KEY_POPUP_MODE];
       const normalizedProfile = normalizeLocalProfile(rawProfile);
       setPopupMode(savedMode === 'advanced' ? 'advanced' : 'normal');
       setAutofillSourceMode(sourceMode);
+      setActiveSource(ctx.activeSource || 'none');
       setProfile(normalizedProfile);
       setWorkCount(
         Array.isArray(rawWork)
@@ -735,6 +772,7 @@ export default function App() {
       }
 
       setProfile(syntheticProfile);
+      setActiveSource('local_synthetic');
       setWorkCount(DEFAULT_SYNTHETIC_WORK_EXPERIENCES.length);
       setDocuments(await fetchDocumentMetaList());
       setNoticeMessage('Synthetic profile, 2 roles & 2 PDFs ready locally');
@@ -765,6 +803,7 @@ export default function App() {
       });
 
       setProfile(null);
+      setActiveSource('none');
       setWorkCount(0);
       setDocuments([]);
       setNoticeMessage('Cleared local profile and PDFs');
@@ -1125,6 +1164,7 @@ export default function App() {
             <NormalModeView
               health={health}
               syncedState={syncedState}
+              activeSource={activeSource}
               localPdfCount={documents.length}
               isRefreshingDocs={isRefreshingDocs}
               autoFillSummary={autoFillSummary}
@@ -1151,6 +1191,7 @@ export default function App() {
             showConfig={showConfig}
             setShowConfig={setShowConfig}
             profile={profile}
+            activeSource={activeSource}
             workCount={workCount}
             documents={documents}
             syncedState={syncedState}

@@ -102,6 +102,7 @@ export default function AdvancedModeView({
   showConfig,
   setShowConfig,
   profile,
+  activeSource = 'none',
   workCount,
   documents,
   syncedState,
@@ -400,9 +401,30 @@ export default function AdvancedModeView({
       {/* 2. Candidate Profile (Local) */}
       <section className="hl-key-card rounded-[20px] p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[9.5px] tracking-[0.06em] text-hl-muted uppercase">
-            Candidate Profile (Local)
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-[9.5px] tracking-[0.06em] text-hl-muted uppercase">
+              Active Autofill Source
+            </span>
+            <span
+              className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-medium ${
+                activeSource === 'live_vault' || activeSource === 'local_uploaded'
+                  ? 'border-[#16a34a]/50 bg-[#dcfce7] text-[#14532d]'
+                  : activeSource === 'local_synthetic' || activeSource === 'mock_vault'
+                    ? 'border-[#2563eb]/40 bg-[#dbeafe] text-[#1e3a8a]'
+                    : 'border-[#d97706]/50 bg-[#fef3c7] text-[#78350f]'
+              }`}
+            >
+              {activeSource === 'live_vault'
+                ? 'Live Vault'
+                : activeSource === 'local_synthetic'
+                  ? 'Local Synthetic Fallback'
+                  : activeSource === 'local_uploaded'
+                    ? 'Local Profile'
+                    : activeSource === 'mock_vault'
+                      ? 'Contract Mock v1.1'
+                      : 'None'}
+            </span>
+          </div>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -613,18 +635,18 @@ export default function AdvancedModeView({
             </label>
             <select
               id="hl-autofill-source-mode"
-              value={autofillSourceMode || 'vault_only'}
+              value={autofillSourceMode || 'vault_plus_site_memory'}
               disabled={isBusy}
               onChange={(event) =>
                 onChangeAutofillSourceMode?.(event.target.value)
               }
               className="mt-1 w-full rounded-[12px] border border-hl-border bg-hl-canvas px-2.5 py-1.5 text-[11.5px] text-hl-ink disabled:opacity-50"
             >
-              <option value="vault_only">
-                Document Vault Only (Recommended)
-              </option>
               <option value="vault_plus_site_memory">
-                Vault + Same-Site Memory
+                Vault + Self-Learning Memory (Recommended)
+              </option>
+              <option value="vault_only">
+                Document Vault Only (Strict)
               </option>
             </select>
           </div>

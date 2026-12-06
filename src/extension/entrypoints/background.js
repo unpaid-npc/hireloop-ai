@@ -60,6 +60,7 @@ const STORAGE_KEY_POPUP_MODE = 'popupMode';
 const STORAGE_KEY_LINK_STATE = 'hireloop_extension_link_state';
 const STORAGE_KEY_MOCK_VAULT_OVERRIDE = 'hireloop_mock_vault_override';
 const STORAGE_KEY_DOMAIN_MEMORY = 'hireloop_domain_memory_cache';
+const STORAGE_KEY_SOURCE_MODE_MIGRATED_V2 = 'hireloop_source_mode_v2_migrated';
 const MAX_DOMAIN_MEMORY_ENTRIES = 250;
 const DEFAULT_DEV_AUTH_TOKEN = 'dev-token-cand_01_aarav';
 const CONTENT_SCRIPT_FILE = 'content-scripts/content.js';
@@ -144,16 +145,25 @@ async function readDomainMemoryMap() {
 }
 
 function normalizeAutofillSourceMode(rawMode) {
-  return rawMode === AUTOFILL_SOURCE_MODES.VAULT_PLUS_SITE_MEMORY
-    ? AUTOFILL_SOURCE_MODES.VAULT_PLUS_SITE_MEMORY
-    : DEFAULT_AUTOFILL_SOURCE_MODE;
+  return rawMode === AUTOFILL_SOURCE_MODES.VAULT_ONLY
+    ? AUTOFILL_SOURCE_MODES.VAULT_ONLY
+    : AUTOFILL_SOURCE_MODES.VAULT_PLUS_SITE_MEMORY;
 }
 
 async function readAutofillSourceMode() {
   try {
-    const stored = await browser.storage.local.get(
+    const stored = await browser.storage.local.get([
       STORAGE_KEY_AUTOFILL_SOURCE_MODE,
-    );
+      STORAGE_KEY_SOURCE_MODE_MIGRATED_V2,
+    ]);
+    if (!stored[STORAGE_KEY_SOURCE_MODE_MIGRATED_V2]) {
+      const nextMode = AUTOFILL_SOURCE_MODES.VAULT_PLUS_SITE_MEMORY;
+      await browser.storage.local.set({
+        [STORAGE_KEY_AUTOFILL_SOURCE_MODE]: nextMode,
+        [STORAGE_KEY_SOURCE_MODE_MIGRATED_V2]: true,
+      });
+      return nextMode;
+    }
     return normalizeAutofillSourceMode(
       stored[STORAGE_KEY_AUTOFILL_SOURCE_MODE],
     );
@@ -166,7 +176,9 @@ function normalizeDomainMemoryLabel(rawLabel) {
   return String(rawLabel || '')
     .trim()
     .toLowerCase()
+    .replace(/[*?:()"'“”‘’]+/g, ' ')
     .replace(/\s+/g, ' ')
+    .trim()
     .slice(0, 300);
 }
 
@@ -466,7 +478,6 @@ async function performLinkCodeExchange(rawLinkCode) {
     });
 
     if (updatedConfig.apiMode !== 'mock') {
-      await clearSyntheticProfileIfPresent();
       await hydrateLiveProfileFromAccountAndFacts(updatedConfig, nextLinkState);
     }
 
@@ -749,6 +760,7 @@ async function ensureDefaultPopupSettings() {
     const stored = await browser.storage.local.get([
       STORAGE_KEY_POPUP_MODE,
       STORAGE_KEY_AUTOFILL_SOURCE_MODE,
+      STORAGE_KEY_SOURCE_MODE_MIGRATED_V2,
     ]);
     const updates = {};
     const mode = stored[STORAGE_KEY_POPUP_MODE];
@@ -756,7 +768,11 @@ async function ensureDefaultPopupSettings() {
       updates[STORAGE_KEY_POPUP_MODE] = 'normal';
     }
     const sourceMode = stored[STORAGE_KEY_AUTOFILL_SOURCE_MODE];
-    if (
+    if (!stored[STORAGE_KEY_SOURCE_MODE_MIGRATED_V2]) {
+      updates[STORAGE_KEY_AUTOFILL_SOURCE_MODE] =
+        AUTOFILL_SOURCE_MODES.VAULT_PLUS_SITE_MEMORY;
+      updates[STORAGE_KEY_SOURCE_MODE_MIGRATED_V2] = true;
+    } else if (
       sourceMode !== AUTOFILL_SOURCE_MODES.VAULT_ONLY &&
       sourceMode !== AUTOFILL_SOURCE_MODES.VAULT_PLUS_SITE_MEMORY
     ) {
@@ -1208,9 +1224,9 @@ async function hydrateLiveProfileFromAccountAndFacts(
       return rawExisting;
     }
 
-    // Upgrade 1: For linked accounts, Document Vault approved facts are the ONLY
-    // source of truth for autofill — NEVER merge login-account name/email from
-    // /api/v1/profile/me or synthetic fixtures.
+    // Primary source: approved Document Vault facts.
+    // Fallback: when Vault has 0 approved facts, preserve any locally loaded
+    // synthetic or uploaded profile so autofill never dead-ends at 0 fields.
     const facts = Array.isArray(prefetchedFacts)
       ? prefetchedFacts
       : await fetchApprovedFactsSafely();
@@ -1220,11 +1236,14 @@ async function hydrateLiveProfileFromAccountAndFacts(
     });
 
     if (!vaultProfile) {
-      await browser.storage.local.remove([
-        STORAGE_KEY_PROFILE,
-        STORAGE_KEY_WORK_EXPERIENCES,
-      ]);
-      return null;
+      if (rawExisting && rawExisting.source === 'document_vault') {
+        await browser.storage.local.remove([
+          STORAGE_KEY_PROFILE,
+          STORAGE_KEY_WORK_EXPERIENCES,
+        ]);
+        return null;
+      }
+      return rawExisting;
     }
 
     await browser.storage.local.set({
@@ -1356,15 +1375,17 @@ export default defineBackground(() => {
               return;
             }
 
-            // Linked real account: allow non-synthetic staged files (e.g. Phase B tailored PDF),
-            // but NEVER override with dummy Candidate_1_Resume.pdf.
+            // Linked account with empty Vault: seamlessly fall back to local IndexedDB PDFs
+            // (including synthetic staged PDFs so DataTransfer attachment works immediately).
             const localDoc = await getDocumentData(message.doc_type);
-            if (localDoc && !isSyntheticStagedFilename(localDoc.file_name)) {
+            if (localDoc) {
               sendResponse({
                 ok: true,
                 document: {
                   ...localDoc,
-                  source_label: 'Local Staged PDF',
+                  source_label: isSyntheticStagedFilename(localDoc.file_name)
+                    ? 'Local Synthetic PDF'
+                    : 'Local Staged PDF',
                 },
               });
               return;
@@ -1810,30 +1831,46 @@ export default defineBackground(() => {
               fetchApprovedFactsSafely(),
             ]);
 
-          let profile = null;
-          let workExperiences = [];
-          if (linkState.extensionLinked && config.apiMode !== 'mock') {
-            profile = await hydrateLiveProfileFromAccountAndFacts(
+          const stored = await browser.storage.local.get([
+            STORAGE_KEY_PROFILE,
+            STORAGE_KEY_WORK_EXPERIENCES,
+          ]);
+          const localProfile =
+            typeof stored[STORAGE_KEY_PROFILE] === 'object' &&
+            stored[STORAGE_KEY_PROFILE] !== null
+              ? stored[STORAGE_KEY_PROFILE]
+              : null;
+          const localWork = Array.isArray(stored[STORAGE_KEY_WORK_EXPERIENCES])
+            ? stored[STORAGE_KEY_WORK_EXPERIENCES]
+            : [];
+
+          let profile = localProfile;
+          let workExperiences = localWork;
+          let activeSource = 'none';
+
+          if (config.apiMode === 'mock') {
+            activeSource = 'mock_vault';
+          } else if (linkState.extensionLinked) {
+            const hydrated = await hydrateLiveProfileFromAccountAndFacts(
               config,
               linkState,
               approvedFacts,
             );
-            workExperiences = [];
-          } else {
-            const stored = await browser.storage.local.get([
-              STORAGE_KEY_PROFILE,
-              STORAGE_KEY_WORK_EXPERIENCES,
-            ]);
-            profile =
-              typeof stored[STORAGE_KEY_PROFILE] === 'object' &&
-              stored[STORAGE_KEY_PROFILE] !== null
-                ? stored[STORAGE_KEY_PROFILE]
-                : null;
-            workExperiences = Array.isArray(
-              stored[STORAGE_KEY_WORK_EXPERIENCES],
-            )
-              ? stored[STORAGE_KEY_WORK_EXPERIENCES]
-              : [];
+            if (hydrated && hydrated.source === 'document_vault') {
+              profile = hydrated;
+              workExperiences = [];
+              activeSource = 'live_vault';
+            } else if (localProfile) {
+              profile = localProfile;
+              workExperiences = localWork;
+              activeSource = isSyntheticProfileObject(localProfile)
+                ? 'local_synthetic'
+                : 'local_uploaded';
+            }
+          } else if (localProfile) {
+            activeSource = isSyntheticProfileObject(localProfile)
+              ? 'local_synthetic'
+              : 'local_uploaded';
           }
 
           sendResponse({
@@ -1842,6 +1879,7 @@ export default defineBackground(() => {
             autofillSourceMode,
             profile,
             workExperiences,
+            activeSource,
             linked: linkState.extensionLinked,
           });
         } catch (error) {
@@ -1851,6 +1889,7 @@ export default defineBackground(() => {
             autofillSourceMode: DEFAULT_AUTOFILL_SOURCE_MODE,
             profile: null,
             workExperiences: [],
+            activeSource: 'none',
             error:
               error instanceof Error
                 ? error.message
@@ -2060,29 +2099,35 @@ export default defineBackground(() => {
 
     if (isMessageWithType(message, 'HIRELOOP_UPLOAD_VAULT_DOCUMENT')) {
       (async () => {
-        try {
-          const config = await getApiConfig();
-          const payload = message.payload || {};
-          const uploadRes = await uploadVaultDocument(config, payload);
+        const config = await getApiConfig();
+        const payload = message.payload || {};
+        const cleanName =
+          typeof payload.file_name === 'string' ? payload.file_name.trim() : '';
+        const isPdf = cleanName.toLowerCase().endsWith('.pdf');
+        const docCategory = payload.doc_category || 'personal_record';
 
-          if (
-            payload.doc_category === 'resume' &&
-            typeof payload.file_name === 'string' &&
-            payload.file_name.trim().toLowerCase().endsWith('.pdf') &&
-            typeof payload.base64_data === 'string'
-          ) {
-            try {
-              const bytes = base64ToUint8Array(payload.base64_data);
-              const buffer = bytes.buffer.slice(
-                bytes.byteOffset,
-                bytes.byteOffset + bytes.byteLength,
-              );
-              await saveDocument('resume', payload.file_name.trim(), buffer);
-            } catch {
-              // Best-effort IndexedDB staging
-            }
+        // Always stage PDF resumes & cover letters into IndexedDB for immediate DataTransfer attachment
+        let stagedLocally = false;
+        if (
+          isPdf &&
+          (docCategory === 'resume' || docCategory === 'cover_letter') &&
+          typeof payload.base64_data === 'string'
+        ) {
+          try {
+            const bytes = base64ToUint8Array(payload.base64_data);
+            const buffer = bytes.buffer.slice(
+              bytes.byteOffset,
+              bytes.byteOffset + bytes.byteLength,
+            );
+            await saveDocument(docCategory, cleanName, buffer);
+            stagedLocally = true;
+          } catch {
+            // Best-effort IndexedDB staging
           }
+        }
 
+        try {
+          const uploadRes = await uploadVaultDocument(config, payload);
           const origin = await resolveActiveWebAppOrigin(null, config);
           const vaultUrl = `${origin}/#vault`;
           const pendingFacts = Array.isArray(uploadRes.pending_facts)
@@ -2091,12 +2136,57 @@ export default defineBackground(() => {
 
           sendResponse({
             ok: true,
+            mode: 'vault',
+            stagedLocally,
             document: uploadRes.document,
             pending_facts: pendingFacts,
             pendingCount: pendingFacts.length,
             vaultUrl,
           });
         } catch (error) {
+          // Local extraction fallback for resume PDFs when Vault upload fails or is offline
+          if (isPdf && docCategory === 'resume' && typeof payload.base64_data === 'string') {
+            try {
+              const resumeRes = await callUploadResume(
+                'resume',
+                cleanName,
+                payload.base64_data,
+                config,
+              );
+              const { profile } = await persistSyncedProfile(
+                resumeRes.profile,
+                resumeRes.work_experiences,
+              );
+              if (profile) {
+                sendResponse({
+                  ok: true,
+                  mode: 'local_fallback',
+                  stagedLocally: true,
+                  document: { filename: cleanName },
+                  pending_facts: [],
+                  pendingCount: 0,
+                  vaultUrl: null,
+                });
+                return;
+              }
+            } catch {
+              // Fall through to stagedLocally / error response
+            }
+          }
+
+          if (stagedLocally) {
+            sendResponse({
+              ok: true,
+              mode: 'local_fallback',
+              stagedLocally: true,
+              document: { filename: cleanName },
+              pending_facts: [],
+              pendingCount: 0,
+              vaultUrl: null,
+            });
+            return;
+          }
+
           sendResponse({
             ok: false,
             error:
@@ -2112,6 +2202,7 @@ export default defineBackground(() => {
     // --- FastAPI v1 Endpoints (Module E6) ---
     if (isMessageWithType(message, 'HIRELOOP_API_MAP_FIELDS')) {
       (async () => {
+        let timerId = null;
         try {
           const sourceMode = await readAutofillSourceMode();
           const effectivePayload = {
@@ -2119,8 +2210,18 @@ export default defineBackground(() => {
           };
           if (sourceMode === AUTOFILL_SOURCE_MODES.VAULT_ONLY) {
             effectivePayload.use_learned_qa = false;
+          } else if (effectivePayload.use_learned_qa === undefined) {
+            effectivePayload.use_learned_qa = true;
           }
-          const data = await callMapFields(effectivePayload);
+          const timeoutGuard = new Promise((_, reject) => {
+            timerId = setTimeout(() => {
+              reject(new Error('Background /api/v1/map-fields timed out after 15000ms'));
+            }, 15000);
+          });
+          const data = await Promise.race([
+            callMapFields(effectivePayload),
+            timeoutGuard,
+          ]);
           sendResponse({ ok: true, data });
         } catch (error) {
           const errorMessage =
@@ -2129,6 +2230,10 @@ export default defineBackground(() => {
               : 'Backend mapping request failed';
           console.warn('[HireLoop] /api/v1/map-fields offline/error:', error);
           sendResponse({ ok: false, offline: true, error: errorMessage });
+        } finally {
+          if (timerId) {
+            clearTimeout(timerId);
+          }
         }
       })();
       return true;
@@ -2213,14 +2318,16 @@ export default defineBackground(() => {
               linkState,
               approvedFacts,
             );
-            sendResponse({
-              ok: true,
-              profile: vaultProfile,
-              work_experiences_count: 0,
-              source: 'document_vault',
-              approved_facts_count: approvedFacts.length,
-            });
-            return;
+            if (vaultProfile && vaultProfile.source === 'document_vault') {
+              sendResponse({
+                ok: true,
+                profile: vaultProfile,
+                work_experiences_count: 0,
+                source: 'document_vault',
+                approved_facts_count: approvedFacts.length,
+              });
+              return;
+            }
           }
 
           const payload = await callSyncProfile();

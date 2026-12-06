@@ -21,6 +21,7 @@ export const DEFAULT_SYNTHETIC_PROFILE = {
   portfolio_url: 'https://aarav-synthetic.example.dev',
   current_company: 'FinTech Corp',
   current_title: 'Senior Backend Engineer',
+  total_experience_years: 6,
 };
 
 export const DEFAULT_SYNTHETIC_WORK_EXPERIENCES = [

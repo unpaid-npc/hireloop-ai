@@ -75,6 +75,7 @@ export default function SyncedDocumentsCard({
         return;
       }
       setUploadSuccess({
+        mode: res.mode || 'vault',
         pendingCount: res.pendingCount ?? 0,
         filename: res.document?.filename || file.name,
       });
@@ -253,26 +254,40 @@ export default function SyncedDocumentsCard({
 
           {uploadSuccess && (
             <div className="rounded-[12px] border border-[#34c77b]/60 bg-[#a7fccd]/35 px-2.5 py-2 text-[11px] leading-snug text-[#125835]">
-              <div className="flex items-start gap-1.5">
-                <CheckCircle2
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <span>
-                  Uploaded! {uploadSuccess.pendingCount} extracted fact
-                  {uploadSuccess.pendingCount === 1 ? '' : 's'} ready to review
-                  in Document Vault
-                </span>
-              </div>
-              {typeof onOpenVault === 'function' && (
-                <button
-                  type="button"
-                  onClick={onOpenVault}
-                  className="mt-1.5 inline-flex cursor-pointer items-center gap-1 font-mono text-[10px] font-medium text-[#125835] underline"
-                >
-                  <span>Review &amp; Approve in Vault</span>
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </button>
+              {uploadSuccess.mode === 'local_fallback' ? (
+                <div className="flex items-start gap-1.5">
+                  <CheckCircle2
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Saved {uploadSuccess.filename} locally for immediate autofill!
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-start gap-1.5">
+                    <CheckCircle2
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Uploaded! {uploadSuccess.pendingCount} extracted fact
+                      {uploadSuccess.pendingCount === 1 ? '' : 's'} ready to review
+                      in Document Vault
+                    </span>
+                  </div>
+                  {typeof onOpenVault === 'function' && (
+                    <button
+                      type="button"
+                      onClick={onOpenVault}
+                      className="mt-1.5 inline-flex cursor-pointer items-center gap-1 font-mono text-[10px] font-medium text-[#125835] underline"
+                    >
+                      <span>Review &amp; Approve in Vault</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}

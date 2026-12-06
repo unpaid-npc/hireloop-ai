@@ -95,6 +95,12 @@ def normalize_label(text: str) -> str:
     return _WHITESPACE_RE.sub(" ", text.strip().lower())
 
 
+def normalize_label_loose(text: str) -> str:
+    """Lowercase, strip punctuation/symbols, and collapse whitespace for fuzzy matching."""
+    cleaned = re.sub(r"[^a-z0-9\s]+", " ", (text or "").lower())
+    return _WHITESPACE_RE.sub(" ", cleaned).strip()
+
+
 def compute_label_hash(text: str) -> str:
     """Return SHA-256 hex digest of the normalized label text."""
     return hashlib.sha256(normalize_label(text).encode("utf-8")).hexdigest()
@@ -221,23 +227,27 @@ class EmbeddingService:
             "x-goog-api-key": settings.gemini_api_key.strip(),
         }
 
-        vectors: list[list[float]] = []
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            for text in texts:
-                payload = {
-                    "model": f"models/{model}",
-                    "content": {"parts": [{"text": text}]},
-                    "outputDimensionality": EMBEDDING_DIM,
-                }
-                response = await client.post(url, headers=headers, json=payload)
-                response.raise_for_status()
-                body = response.json()
-                values = body["embedding"]["values"]
-                if not isinstance(values, list) or len(values) != EMBEDDING_DIM:
-                    raise ValueError("Unexpected Gemini embedding dimension")
-                vectors.append([float(v) for v in values])
+        async def _embed_one(client: httpx.AsyncClient, text: str) -> list[float]:
+            payload = {
+                "model": f"models/{model}",
+                "content": {"parts": [{"text": text}]},
+                "outputDimensionality": EMBEDDING_DIM,
+            }
+            response = await client.post(url, headers=headers, json=payload)
+            response.raise_for_status()
+            body = response.json()
+            values = body["embedding"]["values"]
+            if not isinstance(values, list) or len(values) != EMBEDDING_DIM:
+                raise ValueError("Unexpected Gemini embedding dimension")
+            return [float(v) for v in values]
 
-        return vectors
+        async def _run_all() -> list[list[float]]:
+            async with httpx.AsyncClient(timeout=4.0) as client:
+                return list(
+                    await asyncio.gather(*(_embed_one(client, text) for text in texts))
+                )
+
+        return await asyncio.wait_for(_run_all(), timeout=4.5)
 
     async def embed_texts(
         self,
@@ -259,7 +269,7 @@ class EmbeddingService:
             try:
                 vectors = await self._encode_gemini(texts)
                 return vectors, "gemini"
-            except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            except (httpx.HTTPError, KeyError, TypeError, ValueError, TimeoutError, asyncio.TimeoutError):
                 pass
 
         return [_local_hash_embed(text) for text in texts], "local-hash"

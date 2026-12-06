@@ -1,4 +1,4 @@
-# HireLoop AI — Phase B Security, Privacy & Guardrails Architecture
+# HireLoop AI — Security, Privacy & Guardrails Architecture
 
 This document defines the mandatory security architecture, tenant isolation guarantees, privacy controls, AI guardrails, and repository hygiene rules across both **`unpaid-npc/hireloop-ai`** (`src/extension/`, `src/web/`, `src/backend/`, `docs/`, `test-data/`) and **`unpaid-npc/hireloop-career-engine`**.
 

@@ -181,14 +181,22 @@ export function readControlValue(el, fieldType) {
 
     if (inputType === 'radio') {
       const uid = el.getAttribute?.('data-hl-uid');
-      const radios =
-        uid && typeof document !== 'undefined'
-          ? Array.from(
-              document.querySelectorAll(
-                `input[type="radio"][data-hl-uid="${escapeCssValue(uid)}"]`,
-              ),
-            )
-          : [el];
+      let radios = [el];
+      if (uid) {
+        const deepRadios = queryDeepAllByFieldUid(uid);
+        if (deepRadios.length > 0) {
+          radios = deepRadios;
+        } else if (typeof document !== 'undefined') {
+          const docRadios = Array.from(
+            document.querySelectorAll(
+              `input[type="radio"][data-hl-uid="${escapeCssValue(uid)}"]`,
+            ),
+          );
+          if (docRadios.length > 0) {
+            radios = docRadios;
+          }
+        }
+      }
       const checked = radios.find((r) => r.checked);
       return checked ? getRadioLabelText(checked) : '';
     }
@@ -346,6 +354,7 @@ export class SelfLearningTracker {
     } else {
       const cappedValue = trimmedCurrent.slice(0, MAX_EDIT_VALUE_LENGTH).trim();
       this.pendingEdits.set(fieldUid, {
+        field_uid: fieldUid,
         label_text: field.label_text,
         field_type: field.field_type,
         initial_ai_value: initialVal.length > 0 ? initialVal : null,
@@ -379,6 +388,21 @@ export class SelfLearningTracker {
 
   getPendingEdits() {
     return Array.from(this.pendingEdits.values());
+  }
+
+  clearPendingForUids(fieldUids) {
+    if (!Array.isArray(fieldUids) || fieldUids.length === 0) {
+      return;
+    }
+    for (const uid of fieldUids) {
+      const entry = this.trackedFields.get(uid);
+      if (entry) {
+        const current = readControlValue(entry.element, entry.field.field_type);
+        this.initialSnapshot.set(uid, current.trim());
+      }
+      this.pendingEdits.delete(uid);
+    }
+    this.emitIfChanged();
   }
 
   clearPending() {

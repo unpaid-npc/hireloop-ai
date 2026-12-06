@@ -17,8 +17,32 @@ const UPLOAD_CATEGORIES = [
   { value: 'other', label: 'Other' },
 ];
 
+const ACTIVE_SOURCE_BADGE = {
+  live_vault: {
+    label: 'Live Vault',
+    className: 'border-[#16a34a]/50 bg-[#dcfce7] text-[#14532d]',
+  },
+  mock_vault: {
+    label: 'Contract Mock v1.1',
+    className: 'border-[#2563eb]/40 bg-[#dbeafe] text-[#1e3a8a]',
+  },
+  local_synthetic: {
+    label: 'Local Synthetic Fallback',
+    className: 'border-[#2563eb]/40 bg-[#dbeafe] text-[#1e3a8a]',
+  },
+  local_uploaded: {
+    label: 'Local Profile',
+    className: 'border-[#16a34a]/50 bg-[#dcfce7] text-[#14532d]',
+  },
+  none: {
+    label: 'No Source',
+    className: 'border-[#d97706]/50 bg-[#fef3c7] text-[#78350f]',
+  },
+};
+
 export default function NormalModeView({
   syncedState,
+  activeSource = 'none',
   localPdfCount,
   autoFillSummary,
   noticeMessage,
@@ -26,6 +50,7 @@ export default function NormalModeView({
   onOpenVault,
   onUploadVaultDocument,
 }) {
+  const sourceBadge = ACTIVE_SOURCE_BADGE[activeSource] || ACTIVE_SOURCE_BADGE.none;
   const [uploadCategory, setUploadCategory] = useState('personal_record');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(null);
@@ -53,6 +78,7 @@ export default function NormalModeView({
         return;
       }
       setUploadSuccess({
+        mode: res.mode || 'vault',
         pendingCount: res.pendingCount ?? 0,
         filename: res.document?.filename || file.name,
       });
@@ -77,10 +103,17 @@ export default function NormalModeView({
       {/* Document Vault Sync Card */}
       <section className="hl-key-card-tint rounded-[22px] p-3.5">
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="font-mono text-[9.5px] tracking-[0.08em] text-hl-muted uppercase">
-              DOCUMENT VAULT
-            </p>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-mono text-[9.5px] tracking-[0.08em] text-hl-muted uppercase">
+                DOCUMENT VAULT
+              </p>
+              <span
+                className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-medium ${sourceBadge.className}`}
+              >
+                {sourceBadge.label}
+              </span>
+            </div>
             <div className="mt-1 flex items-center gap-1.5">
               <FileText
                 className="h-3.5 w-3.5 shrink-0 text-hl-ink"
@@ -149,19 +182,27 @@ export default function NormalModeView({
 
             {uploadSuccess && (
               <div className="rounded-[12px] border border-[#34c77b]/60 bg-[#a7fccd]/45 px-2.5 py-2 text-[11px] leading-snug text-[#125835]">
-                <p>
-                  Uploaded! {uploadSuccess.pendingCount} extracted fact
-                  {uploadSuccess.pendingCount === 1 ? '' : 's'} ready to review
-                  in Document Vault
-                </p>
-                <button
-                  type="button"
-                  onClick={onOpenVault}
-                  className="mt-1 inline-flex cursor-pointer items-center gap-1 font-mono text-[10px] font-medium text-[#125835] underline"
-                >
-                  <span>Review &amp; Approve in Vault</span>
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </button>
+                {uploadSuccess.mode === 'local_fallback' ? (
+                  <p>
+                    Saved {uploadSuccess.filename} locally for immediate PDF &amp; profile autofill!
+                  </p>
+                ) : (
+                  <>
+                    <p>
+                      Uploaded! {uploadSuccess.pendingCount} extracted fact
+                      {uploadSuccess.pendingCount === 1 ? '' : 's'} ready to review
+                      in Document Vault
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onOpenVault}
+                      className="mt-1 inline-flex cursor-pointer items-center gap-1 font-mono text-[10px] font-medium text-[#125835] underline"
+                    >
+                      <span>Review &amp; Approve in Vault</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </>
+                )}
               </div>
             )}
 

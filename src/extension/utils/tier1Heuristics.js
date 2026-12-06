@@ -2466,33 +2466,13 @@ function normalizeMemoryLookupLabel(rawLabel) {
   return String(rawLabel ?? '')
     .trim()
     .toLowerCase()
+    .replace(/[*?:()"'“”‘’]+/g, ' ')
     .replace(/\s+/g, ' ')
+    .trim()
     .slice(0, 300);
 }
 
-function lookupSavedDomainMemory(savedDomainMemory, labelText) {
-  if (!savedDomainMemory) {
-    return '';
-  }
-  const norm = normalizeMemoryLookupLabel(labelText);
-  if (!norm) {
-    return '';
-  }
-  let rawEntry = null;
-  if (Array.isArray(savedDomainMemory)) {
-    const matched = savedDomainMemory.find(
-      (item) =>
-        item &&
-        normalizeMemoryLookupLabel(item.field_label ?? item.label_text ?? '') === norm,
-    );
-    if (matched) {
-      rawEntry = matched.answer_value ?? matched.user_edited_value ?? matched.value ?? '';
-    }
-  } else if (savedDomainMemory instanceof Map) {
-    rawEntry = savedDomainMemory.get(norm);
-  } else if (typeof savedDomainMemory === 'object') {
-    rawEntry = savedDomainMemory[norm];
-  }
+function extractMemoryEntryValue(rawEntry) {
   if (typeof rawEntry === 'string') {
     return rawEntry.trim();
   }
@@ -2503,6 +2483,80 @@ function lookupSavedDomainMemory(savedDomainMemory, labelText) {
     }
   }
   return '';
+}
+
+function computeTokenJaccard(a, b) {
+  const tokensA = new Set(a.split(' ').filter((t) => t.length > 1));
+  const tokensB = new Set(b.split(' ').filter((t) => t.length > 1));
+  if (tokensA.size === 0 || tokensB.size === 0) {
+    return 0;
+  }
+  let intersection = 0;
+  for (const t of tokensA) {
+    if (tokensB.has(t)) {
+      intersection += 1;
+    }
+  }
+  const union = tokensA.size + tokensB.size - intersection;
+  return union > 0 ? intersection / union : 0;
+}
+
+function lookupSavedDomainMemory(savedDomainMemory, labelText) {
+  if (!savedDomainMemory) {
+    return '';
+  }
+  const norm = normalizeMemoryLookupLabel(labelText);
+  if (!norm) {
+    return '';
+  }
+
+  const candidates = [];
+  if (Array.isArray(savedDomainMemory)) {
+    for (const item of savedDomainMemory) {
+      if (!item || typeof item !== 'object') continue;
+      const itemNorm = normalizeMemoryLookupLabel(
+        item.normalized_label ?? item.field_label ?? item.label_text ?? '',
+      );
+      const val = extractMemoryEntryValue(item);
+      if (itemNorm && val) {
+        candidates.push([itemNorm, val]);
+      }
+    }
+  } else if (savedDomainMemory instanceof Map) {
+    for (const [k, v] of savedDomainMemory.entries()) {
+      const itemNorm = normalizeMemoryLookupLabel(
+        (v && typeof v === 'object' ? v.normalized_label || v.label_text : '') || k,
+      );
+      const val = extractMemoryEntryValue(v);
+      if (itemNorm && val) {
+        candidates.push([itemNorm, val]);
+      }
+    }
+  } else if (typeof savedDomainMemory === 'object') {
+    for (const [k, v] of Object.entries(savedDomainMemory)) {
+      const itemNorm = normalizeMemoryLookupLabel(k);
+      const val = extractMemoryEntryValue(v);
+      if (itemNorm && val) {
+        candidates.push([itemNorm, val]);
+      }
+    }
+  }
+
+  const exact = candidates.find(([itemNorm]) => itemNorm === norm);
+  if (exact) {
+    return exact[1];
+  }
+
+  let bestScore = 0;
+  let bestVal = '';
+  for (const [itemNorm, val] of candidates) {
+    const score = computeTokenJaccard(norm, itemNorm);
+    if (score >= 0.85 && score > bestScore) {
+      bestScore = score;
+      bestVal = val;
+    }
+  }
+  return bestVal;
 }
 
 function resolveOptionSubsetConflict(distinctCandidates, field) {

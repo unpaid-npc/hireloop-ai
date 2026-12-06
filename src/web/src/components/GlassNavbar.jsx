@@ -143,8 +143,8 @@ export default function GlassNavbar({
           <div className="mx-auto flex max-w-[1432px] items-center justify-between gap-3 px-5 py-2.5 sm:px-10">
             <div className="flex flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-center sm:justify-center">
               <p className="font-mono text-[12px] leading-[1.3] tracking-[-0.02em] text-[#f6f3f1] sm:text-[13px]">
-                HireLoop AI Phase B is live &mdash; Real-time Vault sync &amp;
-                verified PDF tailoring.
+                HireLoop AI is Live &mdash; Real-time Vault sync &amp; verified
+                PDF tailoring.
               </p>
               <button
                 type="button"

@@ -285,6 +285,193 @@ def test_4_upsert_overwrite_and_strict_tenant_isolation() -> None:
     asyncio.run(_verify_upsert_and_isolation())
 
 
+def test_7_greenhouse_learn_edits_recalls_all_question_types_at_high_confidence() -> None:
+    headers = {"Authorization": "Bearer dev-token-cand_01_aarav"}
+    app.dependency_overrides[get_llm_provider_dep] = lambda: ExplodingLLMProvider()
+
+    with TestClient(app) as client:
+        learn_res = client.post(
+            "/api/v1/learn-edits",
+            headers=headers,
+            json={
+                "portal_domain": "127.0.0.1",
+                "edits": [
+                    {
+                        "label_text": "What is your expected annual compensation (CTC)?",
+                        "field_type": "text",
+                        "initial_ai_value": None,
+                        "final_user_value": "24 LPA",
+                    },
+                    {
+                        "label_text": "Current Notice Period (Days)",
+                        "field_type": "number",
+                        "initial_ai_value": None,
+                        "final_user_value": "30",
+                    },
+                    {
+                        "label_text": "Do you require visa sponsorship?",
+                        "field_type": "radio",
+                        "initial_ai_value": None,
+                        "final_user_value": "No",
+                    },
+                    {
+                        "label_text": "How many years of production experience do you have with Python and FastAPI?",
+                        "field_type": "select",
+                        "initial_ai_value": None,
+                        "final_user_value": "5+ years",
+                    },
+                ],
+            },
+        )
+        assert learn_res.status_code == 200
+        assert learn_res.json()["saved_count"] == 4
+
+        map_res = client.post(
+            "/api/v1/map-fields",
+            headers=headers,
+            json={
+                "portal_domain": "127.0.0.1",
+                "use_learned_qa": True,
+                "fields": [
+                    {
+                        "field_uid": "f_ctc",
+                        "label_text": "What is your expected annual compensation (CTC)?*",
+                        "field_type": "text",
+                    },
+                    {
+                        "field_uid": "f_notice",
+                        "label_text": "Current Notice Period (Days)",
+                        "field_type": "number",
+                    },
+                    {
+                        "field_uid": "f_visa",
+                        "label_text": "Do you require visa sponsorship?*",
+                        "field_type": "radio",
+                        "options": ["Yes", "No"],
+                    },
+                    {
+                        "field_uid": "f_exp",
+                        "label_text": "How many years of production experience do you have with Python and FastAPI?*",
+                        "field_type": "select",
+                        "options": ["0-1 years", "1-3 years", "3-5 years", "5+ years"],
+                    },
+                ],
+            },
+        )
+        assert map_res.status_code == 200
+        mapped = {item["field_uid"]: item for item in map_res.json()["mapped_fields"]}
+        assert mapped["f_ctc"]["proposed_value"] == "24 LPA"
+        assert mapped["f_ctc"]["action"] == "AUTO_FILL"
+        assert mapped["f_ctc"]["tier_used"] == "TIER_2_VECTOR"
+        assert mapped["f_ctc"]["confidence_score"] >= 0.90
+
+        assert mapped["f_notice"]["proposed_value"] == "30"
+        assert mapped["f_notice"]["action"] == "AUTO_FILL"
+        assert mapped["f_notice"]["confidence_score"] >= 0.90
+
+        assert mapped["f_visa"]["proposed_value"] == "No"
+        assert mapped["f_visa"]["action"] == "AUTO_FILL"
+        assert mapped["f_visa"]["confidence_score"] >= 0.90
+
+        assert mapped["f_exp"]["proposed_value"] == "5+ years"
+        assert mapped["f_exp"]["action"] == "AUTO_FILL"
+        assert mapped["f_exp"]["confidence_score"] >= 0.90
+
+
+def test_8_label_fallback_recalls_even_without_embeddings_and_profile_context_grounds_tier3() -> None:
+    headers = {"Authorization": "Bearer dev-token-cand_01_aarav"}
+
+    async def _seed_null_embedding_qa() -> None:
+        from app.db.base import init_db_tables
+        from app.db.repository import save_learned_qa, upsert_candidate_profile
+        from app.services.embeddings import compute_label_hash
+
+        await init_db_tables()
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            await upsert_candidate_profile(
+                session,
+                candidate_id="cand_01_aarav",
+                profile_data={"first_name": "Aarav", "last_name": "Sharma"},
+            )
+            await save_learned_qa(
+                session,
+                candidate_id="cand_01_aarav",
+                portal_domain="127.0.0.1",
+                label_text="Expected Annual CTC",
+                normalized_label_hash=compute_label_hash("Expected Annual CTC"),
+                field_type="text",
+                answer_value="28 LPA",
+                category="REUSABLE_FACT",
+                embedding=None,
+            )
+
+    asyncio.run(_seed_null_embedding_qa())
+
+    from app.services.llm_provider import FallbackNoopProvider
+
+    app.dependency_overrides[get_llm_provider_dep] = lambda: FallbackNoopProvider()
+
+    with TestClient(app) as client:
+        res = client.post(
+            "/api/v1/map-fields",
+            headers=headers,
+            json={
+                "portal_domain": "127.0.0.1",
+                "use_learned_qa": True,
+                "profile_context": {
+                    "total_experience_years": 6,
+                    "work_experiences": [
+                        {
+                            "company_name": "FinTech Corp",
+                            "job_title": "Senior Backend Engineer",
+                            "start_date": "01/2023",
+                            "end_date": "Present",
+                            "summary_text": "Built Python FastAPI microservices and pgvector search pipelines serving 2M+ requests/day.",
+                        }
+                    ],
+                },
+                "fields": [
+                    {
+                        "field_uid": "f_ctc",
+                        "label_text": "Expected Annual CTC",
+                        "field_type": "text",
+                    },
+                    {
+                        "field_uid": "f_years",
+                        "label_text": "How many years of production experience do you have with Python and FastAPI?",
+                        "field_type": "select",
+                        "options": ["0-1 years", "1-3 years", "3-5 years", "5+ years"],
+                    },
+                    {
+                        "field_uid": "f_essay",
+                        "label_text": "Describe a complex distributed backend system you architected in production.",
+                        "field_type": "textarea",
+                    },
+                    {
+                        "field_uid": "f_pw",
+                        "label_text": "Create Portal Password",
+                        "field_type": "password",
+                    },
+                ],
+            },
+        )
+        assert res.status_code == 200
+        mapped = {item["field_uid"]: item for item in res.json()["mapped_fields"]}
+        assert mapped["f_ctc"]["proposed_value"] == "28 LPA"
+        assert mapped["f_ctc"]["tier_used"] == "TIER_2_VECTOR"
+        assert mapped["f_ctc"]["confidence_score"] >= 0.90
+
+        assert mapped["f_years"]["proposed_value"] == "5+ years"
+        assert mapped["f_years"]["action"] == "AUTO_FILL"
+
+        assert mapped["f_essay"]["action"] == "GHOST_TEXT"
+        assert "FinTech Corp" in (mapped["f_essay"]["proposed_value"] or "")
+
+        assert mapped["f_pw"]["tier_used"] == "GUARDRAIL_BLOCK"
+        assert mapped["f_pw"]["proposed_value"] is None
+
+
 def test_5_logging_keeps_token_telemetry_unredacted_while_redacting_secrets() -> None:
     payload = {
         "input_tokens": 320,

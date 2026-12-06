@@ -7,6 +7,7 @@ import {
   computeFormScanMetrics,
   markElementAmber,
   markElementAutoFilled,
+  markElementEdited,
   markElementProtected,
   markFileAttached,
   renderReviewDrawerContent,
@@ -54,6 +55,7 @@ import { isHireLoopAppOrigin } from '@/utils/webBridgeProtocol';
 
 const WIDGET_HOST_ID = 'hireloop-widget-host';
 const MAP_FIELDS_BATCH_SIZE = 25;
+const MAP_FIELDS_CLIENT_TIMEOUT_MS = 16000;
 
 const WIDGET_STYLES = `
   :host {
@@ -321,9 +323,9 @@ async function fetchAutofillContextFromBackground() {
           : [],
         approvedFacts: Array.isArray(res.approvedFacts) ? res.approvedFacts : [],
         autofillSourceMode:
-          res.autofillSourceMode === AUTOFILL_SOURCE_MODES.VAULT_PLUS_SITE_MEMORY
-            ? AUTOFILL_SOURCE_MODES.VAULT_PLUS_SITE_MEMORY
-            : AUTOFILL_SOURCE_MODES.VAULT_ONLY,
+          res.autofillSourceMode === AUTOFILL_SOURCE_MODES.VAULT_ONLY
+            ? AUTOFILL_SOURCE_MODES.VAULT_ONLY
+            : AUTOFILL_SOURCE_MODES.VAULT_PLUS_SITE_MEMORY,
       };
     }
   } catch {
@@ -339,7 +341,7 @@ async function fetchAutofillContextFromBackground() {
     profile,
     workExperiences,
     approvedFacts,
-    autofillSourceMode: AUTOFILL_SOURCE_MODES.VAULT_ONLY,
+    autofillSourceMode: AUTOFILL_SOURCE_MODES.VAULT_PLUS_SITE_MEMORY,
   };
 }
 
@@ -438,11 +440,47 @@ function extractPageContext() {
   }
 }
 
+function buildBackendProfileContext(profile, workExperiences) {
+  const ctx = {};
+  if (profile && typeof profile === 'object') {
+    const safeKeys = [
+      'total_experience_years',
+      'city',
+      'state',
+      'country',
+      'current_company',
+      'current_title',
+      'expected_ctc',
+      'notice_period_days',
+      'requires_visa_sponsorship',
+      'willing_to_relocate',
+      'work_mode_preference',
+      'work_authorization',
+    ];
+    for (const k of safeKeys) {
+      if (profile[k] !== undefined && profile[k] !== null && String(profile[k]).trim() !== '') {
+        ctx[k] = profile[k];
+      }
+    }
+  }
+  if (Array.isArray(workExperiences) && workExperiences.length > 0) {
+    ctx.work_experiences = workExperiences.slice(0, 6).map((exp) => ({
+      company_name: String(exp.company_name || '').slice(0, 100),
+      job_title: String(exp.job_title || '').slice(0, 100),
+      start_date: String(exp.start_date || '').slice(0, 32),
+      end_date: String(exp.end_date || '').slice(0, 32),
+      summary_text: String(exp.summary_text || '').slice(0, 500),
+    }));
+  }
+  return Object.keys(ctx).length > 0 ? ctx : null;
+}
+
 async function requestBackendFieldMapping(
   portalDomain,
   fields,
   pageContext = null,
-  useLearnedQa = false,
+  useLearnedQa = true,
+  profileContext = null,
 ) {
   const safeFields = Array.isArray(fields)
     ? fields.filter((field) => !isSensitiveFieldDescriptor(field))
@@ -467,7 +505,8 @@ async function requestBackendFieldMapping(
     );
   }
 
-  const settled = await Promise.allSettled(
+  let timerId = null;
+  const sendPromise = Promise.allSettled(
     batches.map((batch) => {
       const payload = {
         portal_domain: portalDomain,
@@ -477,12 +516,36 @@ async function requestBackendFieldMapping(
       if (pageContext && typeof pageContext === 'object') {
         payload.page_context = pageContext;
       }
+      if (profileContext && typeof profileContext === 'object') {
+        payload.profile_context = profileContext;
+      }
       return browser.runtime.sendMessage({
         type: 'HIRELOOP_API_MAP_FIELDS',
         payload,
       });
     }),
   );
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timerId = window.setTimeout(() => {
+      reject(new Error('AI mapping timed out after 16s'));
+    }, MAP_FIELDS_CLIENT_TIMEOUT_MS);
+  });
+
+  let settled;
+  try {
+    settled = await Promise.race([sendPromise, timeoutPromise]);
+  } catch (err) {
+    return {
+      ok: false,
+      offline: true,
+      error: err instanceof Error ? err.message : 'Backend mapping timed out',
+    };
+  } finally {
+    if (timerId !== null) {
+      window.clearTimeout(timerId);
+    }
+  }
 
   const allMapped = [];
   let anyBatchSucceeded = false;
@@ -552,15 +615,68 @@ function resolveComboboxTargetValue(field, profile, experiences, isLocalhost) {
 }
 
 function buildBackendBadgeNote(mapped) {
-  const pct = Math.round(mapped.confidence_score * 100);
+  const tier = String(mapped?.tier_used || '').toUpperCase();
   if (mapped.action === 'NEEDS_USER_INPUT') {
-    return mapped.tier_used
-      ? `Manual Needed (${mapped.tier_used})`
-      : 'Manual Input Needed';
+    if (tier === 'GUARDRAIL_BLOCK') {
+      return 'Blocked · Legal/Sensitive';
+    }
+    return 'Needs Input';
   }
-  return mapped.tier_used
-    ? `${mapped.tier_used} · ${pct}%`
-    : `Backend ${pct}%`;
+  if (tier.includes('TIER_2') || mapped?.source_type === 'learned_memory') {
+    return 'Tier 2 · Memory';
+  }
+  if (tier.includes('TIER_1') || mapped?.source_type === 'profile') {
+    return 'Tier 1 · Profile';
+  }
+  if (mapped?.source_type === 'document_fact') {
+    return 'Tier 1 · Vault';
+  }
+  return 'Tier 3 · AI';
+}
+
+function resolveTier1BadgeLabel(evaluated) {
+  if (!evaluated) {
+    return 'Tier 1 · Profile';
+  }
+  if (evaluated.source_type === 'learned_memory') {
+    return 'Tier 2 · Memory';
+  }
+  if (evaluated.source_type === 'document_fact') {
+    return 'Tier 1 · Vault';
+  }
+  return 'Tier 1 · Profile';
+}
+
+function resolveProtectedVisualTarget(el) {
+  if (!el) {
+    return null;
+  }
+  const type = String(el.getAttribute?.('type') || el.type || '').toLowerCase();
+  if (type === 'checkbox' || type === 'radio') {
+    const row = el.closest?.('.checkbox-row, .radio-group, .field');
+    if (row) {
+      return row;
+    }
+  }
+  return el;
+}
+
+function markVisiblePasswordInputsProtected() {
+  try {
+    const pwInputs = document.querySelectorAll('input[type="password"]');
+    for (const pw of Array.from(pwInputs)) {
+      if (pw.closest?.('[data-hireloop-ui]')) {
+        continue;
+      }
+      const rect = pw.getBoundingClientRect?.();
+      if (!rect || (rect.width === 0 && rect.height === 0)) {
+        continue;
+      }
+      markElementProtected(pw, 'Blocked · Password');
+    }
+  } catch {
+    // Best-effort visual protection marking
+  }
 }
 
 function buildManualFallbackFacts(profile, approvedFacts) {
@@ -639,7 +755,7 @@ export default defineContentScript({
     window.__hireloopContentInitialized = true;
     const isTopFrame = shouldMountFloatingWidget(window);
     let subframePendingCount = 0;
-    let activeAutofillSourceMode = AUTOFILL_SOURCE_MODES.VAULT_ONLY;
+    let activeAutofillSourceMode = AUTOFILL_SOURCE_MODES.VAULT_PLUS_SITE_MEMORY;
     console.log(
       `[HireLoop] Content script attached (${isTopFrame ? 'top-frame' : 'iframe'})`,
     );
@@ -654,6 +770,8 @@ export default defineContentScript({
     let drawerEl = null;
     let isDrawerOpen = false;
     let pendingEdits = [];
+    let selectedEditUids = new Set();
+    let baseHighlightByUid = new Map();
     let progressListeners = [];
     let lastDistilledFields = [];
     let lastSkippedSensitiveCount = 0;
@@ -680,6 +798,8 @@ export default defineContentScript({
       },
       reviewItems: [],
       manualFacts: [],
+      pendingEdits: [],
+      selectedEditUids: new Set(),
       scanMetrics: null,
     };
 
@@ -798,7 +918,9 @@ export default defineContentScript({
           }
 
           if (hasValue && currentItem.status !== 'Filled') {
-            markElementAutoFilled(el);
+            if (!pendingEdits.some((e) => e.field_uid === field.field_uid)) {
+              markElementAutoFilled(el, currentItem.source_label || 'User Input');
+            }
             const updatedItems = [...reviewState.reviewItems];
             updatedItems[idx] = {
               ...currentItem,
@@ -823,7 +945,7 @@ export default defineContentScript({
             reviewState = { ...reviewState, reviewItems: updatedItems };
             syncReviewDrawerUi();
           } else if (!hasValue && currentItem.status === 'Filled') {
-            markElementAmber(el);
+            markElementAmber(el, 'Needs Input');
             const updatedItems = [...reviewState.reviewItems];
             updatedItems[idx] = {
               ...currentItem,
@@ -907,7 +1029,7 @@ export default defineContentScript({
             if (!filled) {
               return;
             }
-            markElementAutoFilled(targetEl);
+            markElementAutoFilled(targetEl, 'Tier 3 · AI');
             reviewState = {
               ...reviewState,
               reviewItems: reviewState.reviewItems.map((item) =>
@@ -938,7 +1060,7 @@ export default defineContentScript({
               }
               const targetEl = queryDeepByFieldUid(item.field_uid);
               if (targetEl && setReactSafeInputValue(targetEl, item.proposed_value)) {
-                markElementAutoFilled(targetEl);
+                markElementAutoFilled(targetEl, 'Tier 3 · AI');
                 extraFilled += 1;
                 return {
                   ...item,
@@ -968,7 +1090,7 @@ export default defineContentScript({
             if (!filled) {
               return;
             }
-            markElementAutoFilled(targetEl);
+            markElementAutoFilled(targetEl, chosenAlt.source_label || 'Tier 1 · Vault');
 
             let resolvedFromConflict = false;
             reviewState = {
@@ -1001,12 +1123,80 @@ export default defineContentScript({
 
             recomputeAndSyncLiveMetrics();
           },
+          onTogglePendingEdit: (uid, checked) => {
+            const next = new Set(selectedEditUids);
+            if (checked) {
+              next.add(uid);
+            } else {
+              next.delete(uid);
+            }
+            selectedEditUids = next;
+            reviewState = { ...reviewState, selectedEditUids: next };
+            syncReviewDrawerUi();
+          },
+          onSaveSelectedEdits: (uids) => {
+            handleSavePendingEdits(uids);
+          },
+          onDismissPendingEdits: () => {
+            tracker.clearPending();
+            subframePendingCount = 0;
+            updateLearnConfirmationBar([]);
+            browser.runtime
+              .sendMessage({
+                type: 'HIRELOOP_COORDINATE_SUBFRAMES',
+                payload: { type: 'HIRELOOP_DISMISS_SUBFRAME_EDITS' },
+              })
+              .catch(() => {});
+            setWidgetStatus('Manual edits dismissed');
+          },
         });
       }
     }
 
     function updateLearnConfirmationBar(edits) {
+      const prevEditUids = new Set(
+        pendingEdits.map((e) => e.field_uid).filter(Boolean),
+      );
       pendingEdits = edits;
+
+      const nextEditUids = new Set(
+        edits.map((e) => e.field_uid).filter(Boolean),
+      );
+      const nextSelected = new Set();
+      for (const e of edits) {
+        const key = e.field_uid || e.label_text;
+        if (
+          selectedEditUids.size === 0 ||
+          selectedEditUids.has(key) ||
+          !prevEditUids.has(e.field_uid)
+        ) {
+          nextSelected.add(key);
+        }
+      }
+      selectedEditUids = nextSelected;
+
+      // Update visual badges for edited / reverted fields
+      for (const e of edits) {
+        if (!e.field_uid) continue;
+        const el = queryDeepByFieldUid(e.field_uid);
+        if (el) {
+          markElementEdited(el, 'Edited · Click Save to Memory');
+        }
+      }
+      for (const oldUid of prevEditUids) {
+        if (!nextEditUids.has(oldUid)) {
+          const el = queryDeepByFieldUid(oldUid);
+          const base = baseHighlightByUid.get(oldUid);
+          if (el && base) {
+            if (base.kind === 'green') {
+              markElementAutoFilled(el, base.label);
+            } else if (base.kind === 'amber') {
+              markElementAmber(el, base.label);
+            }
+          }
+        }
+      }
+
       if (!isTopFrame) {
         browser.runtime
           .sendMessage({
@@ -1016,6 +1206,14 @@ export default defineContentScript({
           .catch(() => {});
         return;
       }
+
+      reviewState = {
+        ...reviewState,
+        pendingEdits: [...edits],
+        selectedEditUids: nextSelected,
+      };
+      syncReviewDrawerUi();
+
       if (!learnBarEl || !learnTextEl) {
         return;
       }
@@ -1023,19 +1221,37 @@ export default defineContentScript({
       const totalCount = edits.length + subframePendingCount;
       if (totalCount === 0) {
         learnBarEl.classList.remove('visible');
+        if (saveMemoryBtnEl) {
+          saveMemoryBtnEl.textContent = 'Save to Memory';
+        }
         return;
       }
 
       learnTextEl.textContent = `${totalCount} manual edit(s) ready to learn`;
+      if (saveMemoryBtnEl) {
+        saveMemoryBtnEl.textContent = `Save to Memory (${totalCount})`;
+      }
       learnBarEl.classList.add('visible');
     }
 
-    async function handleSavePendingEdits() {
+    async function handleSavePendingEdits(selectedUids = null) {
       tracker.flushAllTrackedFields();
-      const editsToSave = tracker.getPendingEdits();
-      const hasSubframePending = isTopFrame && subframePendingCount > 0;
+      const allPending = tracker.getPendingEdits();
+      const selectedFilter =
+        Array.isArray(selectedUids) && selectedUids.length > 0
+          ? new Set(selectedUids)
+          : null;
+      const editsToSave = selectedFilter
+        ? allPending.filter((e) =>
+            selectedFilter.has(e.field_uid || e.label_text),
+          )
+        : allPending;
+      const hasSubframePending =
+        isTopFrame && subframePendingCount > 0 && !selectedFilter;
       if (editsToSave.length === 0 && !hasSubframePending) {
-        updateLearnConfirmationBar([]);
+        if (!selectedFilter) {
+          updateLearnConfirmationBar([]);
+        }
         return;
       }
 
@@ -1049,11 +1265,12 @@ export default defineContentScript({
         let queuedOffline = 0;
 
         if (editsToSave.length > 0) {
+          const apiEdits = editsToSave.map(({ field_uid: _uid, ...rest }) => rest);
           const res = await browser.runtime.sendMessage({
             type: 'HIRELOOP_API_LEARN_EDITS',
             payload: {
               portal_domain: tracker.getPortalDomain(),
-              edits: editsToSave,
+              edits: apiEdits,
             },
           });
 
@@ -1062,7 +1279,25 @@ export default defineContentScript({
             return;
           }
 
-          tracker.clearPending();
+          const savedUids = editsToSave
+            .map((e) => e.field_uid)
+            .filter(Boolean);
+          for (const uid of savedUids) {
+            baseHighlightByUid.set(uid, {
+              kind: 'green',
+              label: 'Tier 2 · Memory',
+            });
+            const el = queryDeepByFieldUid(uid);
+            if (el) {
+              markElementAutoFilled(el, 'Tier 2 · Memory');
+            }
+          }
+
+          if (selectedFilter) {
+            tracker.clearPendingForUids(savedUids);
+          } else {
+            tracker.clearPending();
+          }
           if (res.mode === 'SYNCED') {
             totalSaved += Number(res.response?.saved_count || editsToSave.length);
           } else {
@@ -1084,7 +1319,7 @@ export default defineContentScript({
 
         if (queuedOffline > 0 && totalSaved === 0) {
           setWidgetStatus(
-            `Backend offline — queued ${queuedOffline} locally`,
+            `Saved ${queuedOffline} to local memory (backend offline)`,
           );
         } else {
           setWidgetStatus(`Saved ${totalSaved} to memory`);
@@ -1095,7 +1330,11 @@ export default defineContentScript({
       } finally {
         if (saveMemoryBtnEl) {
           saveMemoryBtnEl.disabled = false;
-          saveMemoryBtnEl.textContent = 'Save to Memory';
+          const remainingCount = tracker.getPendingEdits().length + subframePendingCount;
+          saveMemoryBtnEl.textContent =
+            remainingCount > 0
+              ? `Save to Memory (${remainingCount})`
+              : 'Save to Memory';
         }
       }
     }
@@ -1105,6 +1344,8 @@ export default defineContentScript({
       stopProgressTracking();
       lastDistilledFields = [];
       lastSkippedSensitiveCount = 0;
+      baseHighlightByUid.clear();
+      selectedEditUids.clear();
       updateLearnConfirmationBar([]);
       clearConfidenceUi();
       liveCounts = {
@@ -1118,6 +1359,8 @@ export default defineContentScript({
       reviewState = {
         ...reviewState,
         reviewItems: [],
+        pendingEdits: [],
+        selectedEditUids: new Set(),
         scanMetrics: null,
       };
       isDrawerOpen = false;
@@ -1165,7 +1408,10 @@ export default defineContentScript({
         const targetEl = queryDeepByFieldUid(field.field_uid);
 
         if (decision === 'GUARDRAIL_BLOCK' || isSensitiveFieldDescriptor(field)) {
-          markElementProtected(targetEl);
+          markElementProtected(
+            resolveProtectedVisualTarget(targetEl),
+            'Blocked · Legal/Sensitive',
+          );
           reviewItems.push({
             field_uid: field.field_uid,
             label_text: field.label_text,
@@ -1228,6 +1474,16 @@ export default defineContentScript({
         manualFacts,
         scanMetrics,
       };
+      markVisiblePasswordInputsProtected();
+      if (autofillSourceMode !== AUTOFILL_SOURCE_MODES.VAULT_ONLY) {
+        const initialSnapshot = captureFieldSnapshot(distillResult.fields);
+        tracker.startTracking(
+          distillResult.portal_domain,
+          distillResult.fields,
+          initialSnapshot,
+          updateLearnConfirmationBar,
+        );
+      }
       isDrawerOpen = true;
       startProgressTracking(distillResult.fields);
       renderLiveCountStatus();
@@ -1247,6 +1503,7 @@ export default defineContentScript({
       clearConfidenceUi();
 
       const portalHost = window.location.hostname || 'localhost';
+      baseHighlightByUid.clear();
       const ctx = await fetchAutofillContextFromBackground();
       const profile = ctx.profile;
       const workExperiences = ctx.workExperiences;
@@ -1410,6 +1667,7 @@ export default defineContentScript({
 
         if (decision === 'TIER_1_MATCH') {
           let outcome = 'SKIPPED';
+          const badgeLabel = resolveTier1BadgeLabel(evaluated);
           if (
             (field.field_type === 'combobox' ||
               (targetEl && isReactSelectInput(targetEl))) &&
@@ -1422,17 +1680,25 @@ export default defineContentScript({
               field.label_text,
             );
             outcome = comboOk ? 'AUTO_FILL' : 'SKIPPED';
+            if (comboOk) {
+              markElementAutoFilled(targetEl, badgeLabel);
+            }
           } else {
             outcome = applyFieldResolution({
               field_uid: field.field_uid,
               proposed_value: evaluated.proposed_value ?? null,
               confidence_score: evaluated.confidence_score ?? 0.98,
               action: 'AUTO_FILL',
+              badge_note: badgeLabel,
             });
           }
 
           if (outcome === 'AUTO_FILL') {
             auto_filled_count += 1;
+            baseHighlightByUid.set(field.field_uid, {
+              kind: 'green',
+              label: badgeLabel,
+            });
             if (
               field.field_type === 'select' ||
               field.field_type === 'combobox'
@@ -1443,7 +1709,7 @@ export default defineContentScript({
               field_uid: field.field_uid,
               label_text: field.label_text,
               proposed_value: evaluated.proposed_value,
-              source_label: evaluated.source_label || 'Local Profile',
+              source_label: evaluated.source_label || badgeLabel,
               status: 'Filled',
               conflict_warning: null,
               alternatives: [],
@@ -1457,16 +1723,21 @@ export default defineContentScript({
               field,
               targetEl,
               proposed_value: evaluated.proposed_value,
-              source_label: evaluated.source_label || 'Local Profile',
+              source_label: evaluated.source_label || badgeLabel,
+              badge_label: badgeLabel,
             });
           } else {
-            markElementAmber(targetEl);
+            markElementAmber(targetEl, 'Needs Input');
+            baseHighlightByUid.set(field.field_uid, {
+              kind: 'amber',
+              label: 'Needs Input',
+            });
             manual_amber_count += 1;
             upsertReviewItem({
               field_uid: field.field_uid,
               label_text: field.label_text,
               proposed_value: evaluated.proposed_value,
-              source_label: evaluated.source_label || 'Local Profile',
+              source_label: evaluated.source_label || badgeLabel,
               status: 'Missing',
               conflict_warning: null,
               alternatives: [],
@@ -1503,7 +1774,10 @@ export default defineContentScript({
         }
 
         if (decision === 'GUARDRAIL_BLOCK') {
-          markElementProtected(targetEl);
+          markElementProtected(
+            resolveProtectedVisualTarget(targetEl),
+            'Blocked · Legal/Sensitive',
+          );
           protected_skipped_count += 1;
           upsertReviewItem({
             field_uid: field.field_uid,
@@ -1636,7 +1910,7 @@ export default defineContentScript({
 
             const storedDoc = await fetchStoredDocument(docType);
             if (!storedDoc) {
-              markElementAmber(visualTarget, 'Upload File in Vault or Popup');
+              markElementAmber(visualTarget, 'Needs Input · Upload PDF');
               file_pending_count += 1;
               upsertReviewItem({
                 field_uid: fileField.field_uid,
@@ -1670,7 +1944,7 @@ export default defineContentScript({
                 alternatives: [],
               });
             } else {
-              markElementAmber(visualTarget, 'Upload File in Vault or Popup');
+              markElementAmber(visualTarget, 'Needs Input · Upload PDF');
               file_pending_count += 1;
               upsertReviewItem({
                 field_uid: fileField.field_uid,
@@ -1762,6 +2036,8 @@ export default defineContentScript({
           pageGuard,
           reviewItems: [...reviewItems],
           manualFacts,
+          pendingEdits: [],
+          selectedEditUids: new Set(),
           scanMetrics: phase1Metrics,
         };
         const fileNote =
@@ -1774,207 +2050,330 @@ export default defineContentScript({
         syncReviewDrawerUi();
       }
 
-      // --- PHASE 2 (Parallel Background AI): /api/v1/map-fields with Page Context ---
-      if (unresolvedForBackend.length > 0 && !useLocalGhostPreview) {
-        const pageContext = extractPageContext();
-        const backendRes = await requestBackendFieldMapping(
-          distillResult.portal_domain,
-          unresolvedForBackend,
-          pageContext,
-          !isVaultOnlyMode,
-        );
+      // --- PHASE 2 (Parallel Background AI): /api/v1/map-fields with Page & Profile Context ---
+      try {
+        if (unresolvedForBackend.length > 0 && !useLocalGhostPreview) {
+          const pageContext = extractPageContext();
+          const profileContext = buildBackendProfileContext(profile, workExperiences);
+          const backendRes = await requestBackendFieldMapping(
+            distillResult.portal_domain,
+            unresolvedForBackend,
+            pageContext,
+            !isVaultOnlyMode,
+            profileContext,
+          );
 
-        if (backendRes.ok) {
-          backend_status = 'ONLINE';
-          const mappedByUid = new Map();
-          for (const mapped of backendRes.data.mapped_fields) {
-            mappedByUid.set(mapped.field_uid, mapped);
-          }
-
-          for (const field of unresolvedForBackend) {
-            // Guardrail #4 defense-in-depth
-            if (isSensitiveFieldDescriptor(field)) {
-              markElementProtected(queryDeepByFieldUid(field.field_uid));
-              protected_skipped_count += 1;
-              upsertReviewItem({
-                field_uid: field.field_uid,
-                label_text: field.label_text,
-                proposed_value: null,
-                source_label: 'Guardrail #4 — Protected (Skipped)',
-                status: 'Protected',
-                conflict_warning: null,
-                alternatives: [],
-              });
-              continue;
+          if (backendRes.ok) {
+            backend_status = 'ONLINE';
+            const mappedByUid = new Map();
+            for (const mapped of backendRes.data.mapped_fields) {
+              mappedByUid.set(mapped.field_uid, mapped);
             }
 
-            const mapped = mappedByUid.get(field.field_uid);
-            if (!mapped) {
-              const outcome = applyFieldResolution({
-                field_uid: field.field_uid,
-                proposed_value: null,
-                confidence_score: 0.2,
-                action: 'NEEDS_USER_INPUT',
-              });
-              if (outcome === 'NEEDS_USER_INPUT') {
-                manual_amber_count += 1;
+            for (const field of unresolvedForBackend) {
+              // Guardrail #4 defense-in-depth
+              if (isSensitiveFieldDescriptor(field)) {
+                markElementProtected(
+                  resolveProtectedVisualTarget(queryDeepByFieldUid(field.field_uid)),
+                  'Blocked · Legal/Sensitive',
+                );
+                protected_skipped_count += 1;
+                upsertReviewItem({
+                  field_uid: field.field_uid,
+                  label_text: field.label_text,
+                  proposed_value: null,
+                  source_label: 'Guardrail #4 — Protected (Skipped)',
+                  status: 'Protected',
+                  conflict_warning: null,
+                  alternatives: [],
+                });
+                continue;
               }
-              upsertReviewItem({
-                field_uid: field.field_uid,
-                label_text: field.label_text,
-                proposed_value: null,
-                source_label: null,
-                status: 'Missing',
-                conflict_warning: null,
-                alternatives: [],
-              });
-              continue;
-            }
 
-            let effectiveProposedValue = mapped.proposed_value;
-            if (
-              effectiveProposedValue &&
-              String(field.field_type || '').toLowerCase() === 'number'
-            ) {
-              effectiveProposedValue = normalizeNumericInputValue(
-                effectiveProposedValue,
-              );
-            }
-
-            const semanticCompatible =
-              !effectiveProposedValue ||
-              isValueSemanticallyCompatibleWithField(
-                field,
-                effectiveProposedValue,
-                mapped.tier_used || mapped.source_type || '',
-              );
-
-            if (!semanticCompatible || (mapped.proposed_value && !effectiveProposedValue)) {
-              const outcome = applyFieldResolution({
-                field_uid: field.field_uid,
-                proposed_value: null,
-                confidence_score: 0.2,
-                action: 'NEEDS_USER_INPUT',
-              });
-              if (outcome === 'NEEDS_USER_INPUT') {
-                manual_amber_count += 1;
+              const mapped = mappedByUid.get(field.field_uid);
+              if (!mapped) {
+                const outcome = applyFieldResolution({
+                  field_uid: field.field_uid,
+                  proposed_value: null,
+                  confidence_score: 0.2,
+                  action: 'NEEDS_USER_INPUT',
+                  badge_note: 'Needs Input',
+                });
+                if (outcome === 'NEEDS_USER_INPUT') {
+                  manual_amber_count += 1;
+                  baseHighlightByUid.set(field.field_uid, {
+                    kind: 'amber',
+                    label: 'Needs Input',
+                  });
+                }
+                upsertReviewItem({
+                  field_uid: field.field_uid,
+                  label_text: field.label_text,
+                  proposed_value: null,
+                  source_label: null,
+                  status: 'Missing',
+                  conflict_warning: null,
+                  alternatives: [],
+                });
+                continue;
               }
-              upsertReviewItem({
-                field_uid: field.field_uid,
-                label_text: field.label_text,
-                proposed_value: null,
-                source_label: null,
-                status: 'Missing',
-                conflict_warning: null,
-                alternatives: [],
+
+              let effectiveProposedValue = mapped.proposed_value;
+              if (
+                effectiveProposedValue &&
+                String(field.field_type || '').toLowerCase() === 'number'
+              ) {
+                effectiveProposedValue = normalizeNumericInputValue(
+                  effectiveProposedValue,
+                );
+              }
+
+              const semanticCompatible =
+                !effectiveProposedValue ||
+                isValueSemanticallyCompatibleWithField(
+                  field,
+                  effectiveProposedValue,
+                  mapped.tier_used || mapped.source_type || '',
+                );
+
+              if (!semanticCompatible || (mapped.proposed_value && !effectiveProposedValue)) {
+                const outcome = applyFieldResolution({
+                  field_uid: field.field_uid,
+                  proposed_value: null,
+                  confidence_score: 0.2,
+                  action: 'NEEDS_USER_INPUT',
+                  badge_note: 'Needs Input',
+                });
+                if (outcome === 'NEEDS_USER_INPUT') {
+                  manual_amber_count += 1;
+                  baseHighlightByUid.set(field.field_uid, {
+                    kind: 'amber',
+                    label: 'Needs Input',
+                  });
+                }
+                upsertReviewItem({
+                  field_uid: field.field_uid,
+                  label_text: field.label_text,
+                  proposed_value: null,
+                  source_label: null,
+                  status: 'Missing',
+                  conflict_warning: null,
+                  alternatives: [],
+                });
+                continue;
+              }
+
+              const hasBackendConflict =
+                Boolean(mapped.conflict_warning) &&
+                Array.isArray(mapped.alternatives) &&
+                mapped.alternatives.length > 0;
+              const effectiveAction = hasBackendConflict
+                ? 'GHOST_TEXT'
+                : mapped.action;
+              const effectiveConfidence = hasBackendConflict
+                ? Math.min(0.75, Math.max(0.55, mapped.confidence_score || 0.65))
+                : mapped.confidence_score;
+              const badgeNote = buildBackendBadgeNote({
+                ...mapped,
+                action: effectiveAction,
+                confidence_score: effectiveConfidence,
               });
-              continue;
-            }
 
-            const hasBackendConflict =
-              Boolean(mapped.conflict_warning) &&
-              Array.isArray(mapped.alternatives) &&
-              mapped.alternatives.length > 0;
-            const effectiveAction = hasBackendConflict
-              ? 'GHOST_TEXT'
-              : mapped.action;
-            const effectiveConfidence = hasBackendConflict
-              ? Math.min(0.75, Math.max(0.55, mapped.confidence_score || 0.65))
-              : mapped.confidence_score;
+              let outcome = 'SKIPPED';
+              const mappedEl = queryDeepByFieldUid(field.field_uid);
+              if (
+                effectiveAction === 'AUTO_FILL' &&
+                effectiveConfidence >= 0.8 &&
+                effectiveProposedValue &&
+                mappedEl &&
+                (field.field_type === 'combobox' || isReactSelectInput(mappedEl))
+              ) {
+                const comboFilled = await fillAsyncCombobox(
+                  mappedEl,
+                  effectiveProposedValue,
+                  field.label_text,
+                );
+                outcome = comboFilled ? 'AUTO_FILL' : 'NEEDS_USER_INPUT';
+                if (comboFilled) {
+                  markElementAutoFilled(mappedEl, badgeNote);
+                } else {
+                  markElementAmber(mappedEl, 'Needs Input');
+                }
+              } else {
+                outcome = applyFieldResolution(
+                  {
+                    field_uid: mapped.field_uid,
+                    proposed_value: effectiveProposedValue,
+                    confidence_score: effectiveConfidence,
+                    action: effectiveAction,
+                    conflict_warning: mapped.conflict_warning,
+                    badge_note: badgeNote,
+                  },
+                  { onGhostAccepted: handleGhostAccepted },
+                );
+              }
 
-            let outcome = 'SKIPPED';
-            const mappedEl = queryDeepByFieldUid(field.field_uid);
-            if (
-              effectiveAction === 'AUTO_FILL' &&
-              effectiveConfidence >= 0.8 &&
-              effectiveProposedValue &&
-              mappedEl &&
-              (field.field_type === 'combobox' || isReactSelectInput(mappedEl))
-            ) {
-              const comboFilled = await fillAsyncCombobox(
-                mappedEl,
-                effectiveProposedValue,
-                field.label_text,
-              );
-              outcome = comboFilled ? 'AUTO_FILL' : 'NEEDS_USER_INPUT';
-            } else {
-              outcome = applyFieldResolution(
-                {
-                  field_uid: mapped.field_uid,
+              const sourceLabel = mapped.source_label || badgeNote;
+
+              if (outcome === 'AUTO_FILL') {
+                auto_filled_count += 1;
+                backend_mapped_count += 1;
+                baseHighlightByUid.set(field.field_uid, {
+                  kind: 'green',
+                  label: badgeNote,
+                });
+                upsertReviewItem({
+                  field_uid: field.field_uid,
+                  label_text: field.label_text,
                   proposed_value: effectiveProposedValue,
-                  confidence_score: effectiveConfidence,
-                  action: effectiveAction,
-                  conflict_warning: mapped.conflict_warning,
+                  source_label: sourceLabel,
+                  status: 'Filled',
+                  conflict_warning: null,
+                  alternatives: [],
+                });
+              } else if (outcome === 'GHOST_TEXT') {
+                ghost_text_count += 1;
+                backend_mapped_count += 1;
+                if (hasBackendConflict) {
+                  conflict_count += 1;
+                }
+                upsertReviewItem({
+                  field_uid: field.field_uid,
+                  label_text: field.label_text,
+                  proposed_value: effectiveProposedValue,
+                  source_label: sourceLabel,
+                  status: hasBackendConflict ? 'Conflict' : 'Review / Ghost',
+                  conflict_warning: mapped.conflict_warning || null,
+                  alternatives: mapped.alternatives || [],
+                });
+              } else if (outcome === 'NEEDS_USER_INPUT') {
+                if (mapped.source_type === 'guardrail' || mapped.tier_used === 'GUARDRAIL_BLOCK') {
+                  markElementProtected(
+                    resolveProtectedVisualTarget(queryDeepByFieldUid(field.field_uid)),
+                    'Blocked · Legal/Sensitive',
+                  );
+                  protected_skipped_count += 1;
+                } else {
+                  manual_amber_count += 1;
+                  baseHighlightByUid.set(field.field_uid, {
+                    kind: 'amber',
+                    label: 'Needs Input',
+                  });
+                }
+                upsertReviewItem({
+                  field_uid: field.field_uid,
+                  label_text: field.label_text,
+                  proposed_value: null,
+                  source_label:
+                    mapped.source_type === 'guardrail' || mapped.tier_used === 'GUARDRAIL_BLOCK'
+                      ? 'Guardrail #4 — Protected (Skipped)'
+                      : null,
+                  status:
+                    mapped.source_type === 'guardrail' || mapped.tier_used === 'GUARDRAIL_BLOCK'
+                      ? 'Protected'
+                      : 'Missing',
+                  conflict_warning: null,
+                  alternatives: [],
+                });
+              }
+            }
+          } else {
+            // Graceful offline / timeout degradation
+            backend_status = 'OFFLINE';
+            for (const field of unresolvedForBackend) {
+              const outcome = applyFieldResolution({
+                field_uid: field.field_uid,
+                proposed_value: null,
+                confidence_score: 0.2,
+                action: 'NEEDS_USER_INPUT',
+                badge_note: 'Needs Input',
+              });
+              if (outcome === 'NEEDS_USER_INPUT') {
+                manual_amber_count += 1;
+                baseHighlightByUid.set(field.field_uid, {
+                  kind: 'amber',
+                  label: 'Needs Input',
+                });
+              }
+              upsertReviewItem({
+                field_uid: field.field_uid,
+                label_text: field.label_text,
+                proposed_value: null,
+                source_label: null,
+                status: 'Missing',
+                conflict_warning: null,
+                alternatives: [],
+              });
+            }
+          }
+        } else if (unresolvedForBackend.length > 0 && useLocalGhostPreview) {
+          backend_status = 'SKIPPED';
+          for (const field of unresolvedForBackend) {
+            if (/notice period/i.test(field.label_text)) {
+              const outcome = applyFieldResolution(
+                {
+                  field_uid: field.field_uid,
+                  proposed_value: '30',
+                  confidence_score: 0.68,
+                  action: 'GHOST_TEXT',
+                  badge_note: 'Local Demo 0.68',
                 },
                 { onGhostAccepted: handleGhostAccepted },
               );
-            }
-
-            const sourceLabel =
-              mapped.source_label || buildBackendBadgeNote(mapped);
-
-            if (outcome === 'AUTO_FILL') {
-              auto_filled_count += 1;
-              backend_mapped_count += 1;
-              upsertReviewItem({
-                field_uid: field.field_uid,
-                label_text: field.label_text,
-                proposed_value: effectiveProposedValue,
-                source_label: sourceLabel,
-                status: 'Filled',
-                conflict_warning: null,
-                alternatives: [],
-              });
-            } else if (outcome === 'GHOST_TEXT') {
-              ghost_text_count += 1;
-              backend_mapped_count += 1;
-              if (hasBackendConflict) {
-                conflict_count += 1;
+              if (outcome === 'GHOST_TEXT') {
+                ghost_text_count += 1;
               }
               upsertReviewItem({
                 field_uid: field.field_uid,
                 label_text: field.label_text,
-                proposed_value: effectiveProposedValue,
-                source_label: sourceLabel,
-                status: hasBackendConflict ? 'Conflict' : 'Review / Ghost',
-                conflict_warning: mapped.conflict_warning || null,
-                alternatives: mapped.alternatives || [],
+                proposed_value: '30',
+                source_label: 'Local Demo Ghost Preview',
+                status: 'Review / Ghost',
+                conflict_warning: null,
+                alternatives: [],
               });
-            } else if (outcome === 'NEEDS_USER_INPUT') {
-              if (mapped.source_type === 'guardrail') {
-                markElementProtected(queryDeepByFieldUid(field.field_uid));
-                protected_skipped_count += 1;
-              } else {
-                manual_amber_count += 1;
+              continue;
+            }
+
+            if (/python.*fastapi/i.test(field.label_text)) {
+              const outcome = applyFieldResolution(
+                {
+                  field_uid: field.field_uid,
+                  proposed_value: '5+ years',
+                  confidence_score: 0.72,
+                  action: 'GHOST_TEXT',
+                  badge_note: 'Local Demo 0.72',
+                },
+                { onGhostAccepted: handleGhostAccepted },
+              );
+              if (outcome === 'GHOST_TEXT') {
+                ghost_text_count += 1;
               }
               upsertReviewItem({
                 field_uid: field.field_uid,
                 label_text: field.label_text,
-                proposed_value: null,
-                source_label:
-                  mapped.source_type === 'guardrail'
-                    ? 'Guardrail #4 — Protected (Skipped)'
-                    : null,
-                status:
-                  mapped.source_type === 'guardrail' ? 'Protected' : 'Missing',
+                proposed_value: '5+ years',
+                source_label: 'Local Demo Ghost Preview',
+                status: 'Review / Ghost',
                 conflict_warning: null,
                 alternatives: [],
               });
+              continue;
             }
-          }
-        } else {
-          // Graceful offline degradation
-          backend_status = 'OFFLINE';
-          for (const field of unresolvedForBackend) {
+
             const outcome = applyFieldResolution({
               field_uid: field.field_uid,
               proposed_value: null,
               confidence_score: 0.2,
               action: 'NEEDS_USER_INPUT',
-              badge_note: 'Manual / Backend Offline',
+              badge_note: 'Needs Input',
             });
             if (outcome === 'NEEDS_USER_INPUT') {
               manual_amber_count += 1;
+              baseHighlightByUid.set(field.field_uid, {
+                kind: 'amber',
+                label: 'Needs Input',
+              });
             }
             upsertReviewItem({
               field_uid: field.field_uid,
@@ -1987,129 +2386,93 @@ export default defineContentScript({
             });
           }
         }
-      } else if (unresolvedForBackend.length > 0 && useLocalGhostPreview) {
-        backend_status = 'SKIPPED';
+      } catch (phase2Err) {
+        console.warn('[HireLoop] Phase 2 AI mapping failed safely:', phase2Err);
+        backend_status = 'OFFLINE';
         for (const field of unresolvedForBackend) {
-          if (/notice period/i.test(field.label_text)) {
-            const outcome = applyFieldResolution(
-              {
-                field_uid: field.field_uid,
-                proposed_value: '30',
-                confidence_score: 0.68,
-                action: 'GHOST_TEXT',
-                badge_note: 'Local Demo 0.68',
-              },
-              { onGhostAccepted: handleGhostAccepted },
-            );
-            if (outcome === 'GHOST_TEXT') {
-              ghost_text_count += 1;
+          const alreadyTracked = reviewItems.some(
+            (item) => item.field_uid === field.field_uid,
+          );
+          if (!alreadyTracked) {
+            const outcome = applyFieldResolution({
+              field_uid: field.field_uid,
+              proposed_value: null,
+              confidence_score: 0.2,
+              action: 'NEEDS_USER_INPUT',
+              badge_note: 'Needs Input',
+            });
+            if (outcome === 'NEEDS_USER_INPUT') {
+              manual_amber_count += 1;
+              baseHighlightByUid.set(field.field_uid, {
+                kind: 'amber',
+                label: 'Needs Input',
+              });
             }
             upsertReviewItem({
               field_uid: field.field_uid,
               label_text: field.label_text,
-              proposed_value: '30',
-              source_label: 'Local Demo Ghost Preview',
-              status: 'Review / Ghost',
+              proposed_value: null,
+              source_label: null,
+              status: 'Missing',
               conflict_warning: null,
               alternatives: [],
             });
-            continue;
           }
-
-          if (/python.*fastapi/i.test(field.label_text)) {
-            const outcome = applyFieldResolution(
-              {
-                field_uid: field.field_uid,
-                proposed_value: '5+ years',
-                confidence_score: 0.72,
-                action: 'GHOST_TEXT',
-                badge_note: 'Local Demo 0.72',
-              },
-              { onGhostAccepted: handleGhostAccepted },
-            );
-            if (outcome === 'GHOST_TEXT') {
-              ghost_text_count += 1;
-            }
-            upsertReviewItem({
-              field_uid: field.field_uid,
-              label_text: field.label_text,
-              proposed_value: '5+ years',
-              source_label: 'Local Demo Ghost Preview',
-              status: 'Review / Ghost',
-              conflict_warning: null,
-              alternatives: [],
-            });
-            continue;
-          }
-
-          const outcome = applyFieldResolution({
-            field_uid: field.field_uid,
-            proposed_value: null,
-            confidence_score: 0.2,
-            action: 'NEEDS_USER_INPUT',
-            badge_note: 'Manual / Backend Pending',
-          });
-          if (outcome === 'NEEDS_USER_INPUT') {
-            manual_amber_count += 1;
-          }
-          upsertReviewItem({
-            field_uid: field.field_uid,
-            label_text: field.label_text,
-            proposed_value: null,
-            source_label: null,
-            status: 'Missing',
-            conflict_warning: null,
-            alternatives: [],
-          });
         }
-      }
+      } finally {
+        markVisiblePasswordInputsProtected();
 
-      // Capture post-fill snapshot & start confirmation-gated self-learning tracker
-      // ONLY when the user explicitly opted into Vault + Same-Site Memory mode.
-      if (!isVaultOnlyMode) {
-        const initialSnapshot = captureFieldSnapshot(distillResult.fields);
-        tracker.startTracking(
-          distillResult.portal_domain,
+        // Capture post-fill snapshot & start confirmation-gated self-learning tracker
+        // whenever self-learning memory is enabled (default).
+        if (!isVaultOnlyMode) {
+          const initialSnapshot = captureFieldSnapshot(distillResult.fields);
+          tracker.startTracking(
+            distillResult.portal_domain,
+            distillResult.fields,
+            initialSnapshot,
+            updateLearnConfirmationBar,
+          );
+        } else {
+          tracker.stopTracking();
+          subframePendingCount = 0;
+          updateLearnConfirmationBar([]);
+        }
+
+        const scanMetrics = computeFormScanMetrics(
           distillResult.fields,
-          initialSnapshot,
-          updateLearnConfirmationBar,
+          reviewItems,
+          lastSkippedSensitiveCount,
         );
-      } else {
-        tracker.stopTracking();
-        subframePendingCount = 0;
-        updateLearnConfirmationBar([]);
+
+        liveCounts = {
+          green: auto_filled_count,
+          ghost: ghost_text_count,
+          amber: manual_amber_count,
+          protectedCount: scanMetrics.progress.protectedSkipped,
+          files: files_attached_count,
+          repeaters: repeaters_filled_count,
+        };
+
+        reviewState = {
+          adapter,
+          pageGuard,
+          reviewItems,
+          manualFacts,
+          pendingEdits: tracker.getPendingEdits(),
+          selectedEditUids,
+          scanMetrics,
+        };
+        startProgressTracking(distillResult.fields);
+        renderLiveCountStatus();
+
+        // Auto-expand Review Drawer when cross-source conflicts or Ghost-Text suggestions need visibility
+        if (conflict_count > 0 || ghost_text_count > 0) {
+          isDrawerOpen = true;
+        }
+        syncReviewDrawerUi();
       }
 
-      const scanMetrics = computeFormScanMetrics(
-        distillResult.fields,
-        reviewItems,
-        lastSkippedSensitiveCount,
-      );
-
-      liveCounts = {
-        green: auto_filled_count,
-        ghost: ghost_text_count,
-        amber: manual_amber_count,
-        protectedCount: scanMetrics.progress.protectedSkipped,
-        files: files_attached_count,
-        repeaters: repeaters_filled_count,
-      };
-
-      reviewState = {
-        adapter,
-        pageGuard,
-        reviewItems,
-        manualFacts,
-        scanMetrics,
-      };
-      startProgressTracking(distillResult.fields);
-      renderLiveCountStatus();
-
-      // Auto-expand Review Drawer when cross-source conflicts or Ghost-Text suggestions need visibility
-      if (conflict_count > 0 || ghost_text_count > 0) {
-        isDrawerOpen = true;
-      }
-      syncReviewDrawerUi();
+      const scanMetrics = reviewState.scanMetrics;
 
       const summary = {
         auto_filled_count,

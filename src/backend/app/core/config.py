@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     max_fields_per_request: int = 30
     embedding_provider: Literal["auto", "bge-m3", "gemini", "local-hash"] = "auto"
     gemini_embedding_model: str = "gemini-embedding-001"
-    qa_similarity_threshold: float = 0.86
+    qa_similarity_threshold: float = 0.82
     top_k_resume_chunks: int = 3
     jwt_secret: str = "replace_with_random_32_byte_hex"
     rate_limit_per_min: int = 60

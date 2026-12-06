@@ -23,15 +23,15 @@ const OVERLAY_STYLES = `
     position: fixed;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     max-width: 340px;
-    padding: 4px 10px;
+    padding: 2px 8px;
     border-radius: 9999px;
-    font-size: 10.5px;
-    font-weight: 500;
+    font-size: 10px;
+    font-weight: 600;
     line-height: 1.3;
     white-space: nowrap;
-    box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
     z-index: 2147483645;
   }
 
@@ -42,43 +42,50 @@ const OVERLAY_STYLES = `
 
   .hl-pill-ghost {
     pointer-events: auto;
-    background: #cfdaf5;
-    color: #242424;
-    border: 1px solid #2b59d1;
+    background: #dbeafe;
+    color: #1e3a8a;
+    border: 1.5px solid #2563eb;
   }
 
   .hl-pill-accept {
     appearance: none;
-    border: 1px solid #2b59d1;
-    background: #2b59d1;
+    border: 1px solid #2563eb;
+    background: #2563eb;
     color: #ffffff;
     border-radius: 100px;
-    padding: 2px 8px;
+    padding: 1px 7px;
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 9.5px;
-    font-weight: 500;
+    font-weight: 600;
     text-transform: uppercase;
     cursor: pointer;
     flex-shrink: 0;
   }
 
   .hl-pill-accept:hover {
-    background: #2149b3;
-    border-color: #2149b3;
+    background: #1d4ed8;
+    border-color: #1d4ed8;
   }
 
   .hl-pill-amber {
     pointer-events: none;
-    background: #f6f3f1;
-    color: #593d00;
-    border: 1px solid #f5b324;
+    background: #fef3c7;
+    color: #78350f;
+    border: 1.5px solid #d97706;
   }
 
   .hl-pill-green {
     pointer-events: none;
-    background: #f6f3f1;
-    color: #125835;
-    border: 1px solid #34c77b;
+    background: #dcfce7;
+    color: #14532d;
+    border: 1.5px solid #16a34a;
+  }
+
+  .hl-pill-edited {
+    pointer-events: none;
+    background: #f3e8ff;
+    color: #5b21b6;
+    border: 1.5px solid #7c3aed;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -646,6 +653,60 @@ export const REVIEW_DRAWER_STYLES = `
     background: #2149b3;
     border-color: #2149b3;
   }
+
+  .hl-learn-drawer-card {
+    background: rgba(243, 232, 255, 0.55);
+    border: 1px solid #7c3aed;
+    border-radius: 14px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .hl-learn-edit-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 5px 7px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid #cecac8;
+    cursor: pointer;
+  }
+
+  .hl-learn-edit-check {
+    margin-top: 2px;
+    accent-color: #7c3aed;
+    flex-shrink: 0;
+  }
+
+  .hl-learn-edit-meta {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .hl-learn-edit-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #242424;
+    word-break: break-word;
+  }
+
+  .hl-learn-edit-val {
+    font-size: 10.5px;
+    color: #5b21b6;
+    word-break: break-word;
+  }
+
+  .hl-learn-drawer-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+  }
 `;
 
 const savedStyles = new Map();
@@ -785,6 +846,8 @@ function rememberOriginalStyles(el) {
     return;
   }
   savedStyles.set(el, {
+    border: el.style.border,
+    borderRadius: el.style.borderRadius,
     outline: el.style.outline,
     outlineOffset: el.style.outlineOffset,
     boxShadow: el.style.boxShadow,
@@ -796,25 +859,51 @@ function rememberOriginalStyles(el) {
 function applySoftGreenStyle(el) {
   if (!el) return;
   rememberOriginalStyles(el);
-  el.style.outline = '1.5px solid #34C77B';
+  el.style.border = '2px solid #16a34a';
+  el.style.outline = 'none';
   el.style.outlineOffset = '0px';
-  el.style.boxShadow = '0 0 0 2px rgba(52, 199, 123, 0.14)';
+  el.style.backgroundColor = 'rgba(22, 163, 74, 0.06)';
+  el.style.boxShadow = '0 0 0 2px rgba(22, 163, 74, 0.16)';
 }
 
 function applyGhostStyle(el) {
   if (!el) return;
   rememberOriginalStyles(el);
-  el.style.outline = '1.5px dashed #2B59D1';
+  el.style.border = '2px dashed #2563eb';
+  el.style.outline = 'none';
   el.style.outlineOffset = '0px';
-  el.style.boxShadow = '0 0 0 2px rgba(43, 89, 209, 0.12)';
+  el.style.backgroundColor = 'rgba(37, 99, 235, 0.06)';
+  el.style.boxShadow = '0 0 0 2px rgba(37, 99, 235, 0.14)';
 }
 
 function applyAmberStyle(el) {
   if (!el) return;
   rememberOriginalStyles(el);
-  el.style.outline = '1.5px solid rgba(245, 179, 36, 0.85)';
+  el.style.border = '2px solid #d97706';
+  el.style.outline = 'none';
   el.style.outlineOffset = '0px';
-  el.style.boxShadow = '0 0 0 2px rgba(245, 179, 36, 0.12)';
+  el.style.backgroundColor = 'rgba(217, 119, 6, 0.07)';
+  el.style.boxShadow = '0 0 0 2px rgba(217, 119, 6, 0.15)';
+}
+
+function applyEditedStyle(el) {
+  if (!el) return;
+  rememberOriginalStyles(el);
+  el.style.border = '2px solid #7c3aed';
+  el.style.outline = 'none';
+  el.style.outlineOffset = '0px';
+  el.style.backgroundColor = 'rgba(124, 58, 237, 0.06)';
+  el.style.boxShadow = '0 0 0 2px rgba(124, 58, 237, 0.15)';
+}
+
+function createStaticStatusPill(className, text) {
+  const pill = document.createElement('div');
+  pill.className = className;
+  const span = document.createElement('span');
+  span.className = 'hl-pill-text';
+  span.textContent = text;
+  pill.appendChild(span);
+  return pill;
 }
 
 function mountFloatingPill(target, pill) {
@@ -828,6 +917,7 @@ function mountFloatingPill(target, pill) {
   activePills.add(record);
   bindPositionListeners();
   positionPill(record);
+  scheduleReposition();
   return record;
 }
 
@@ -870,6 +960,8 @@ export function clearElementHighlight(el) {
   const original = savedStyles.get(el);
   if (original) {
     if (el.isConnected) {
+      el.style.border = original.border;
+      el.style.borderRadius = original.borderRadius;
       el.style.outline = original.outline;
       el.style.outlineOffset = original.outlineOffset;
       el.style.boxShadow = original.boxShadow;
@@ -880,25 +972,50 @@ export function clearElementHighlight(el) {
   }
 }
 
-export function markElementAutoFilled(el) {
+export function markElementAutoFilled(el, badgeLabel = 'Tier 1 · Profile') {
   if (!el) return;
   removeOverlayForElement(el);
   applySoftGreenStyle(el);
+  const label = String(badgeLabel || 'Tier 1 · Profile').trim();
+  if (label) {
+    mountFloatingPill(el, createStaticStatusPill('hl-pill hl-pill-green', label));
+  }
 }
 
-export function markFileAttached(el) {
-  markElementAutoFilled(el);
+export function markFileAttached(el, fileName = '') {
+  if (!el) return;
+  const label = fileName ? `PDF Attached · ${fileName}` : 'PDF Attached';
+  markElementAutoFilled(el, label);
 }
 
-export function markElementAmber(el) {
+export function markElementAmber(el, badgeLabel = 'Needs Input') {
   if (!el) return;
   removeOverlayForElement(el);
   applyAmberStyle(el);
+  const label = String(badgeLabel || 'Needs Input').trim();
+  if (label) {
+    mountFloatingPill(el, createStaticStatusPill('hl-pill hl-pill-amber', label));
+  }
 }
 
-export function markElementProtected(el) {
+export function markElementProtected(el, badgeLabel = 'Blocked · Legal/Sensitive') {
   if (!el) return;
-  clearElementHighlight(el);
+  removeOverlayForElement(el);
+  applyAmberStyle(el);
+  const label = String(badgeLabel || 'Blocked · Legal/Sensitive').trim();
+  if (label) {
+    mountFloatingPill(el, createStaticStatusPill('hl-pill hl-pill-amber', label));
+  }
+}
+
+export function markElementEdited(el, badgeLabel = 'Edited · Click Save to Memory') {
+  if (!el) return;
+  removeOverlayForElement(el);
+  applyEditedStyle(el);
+  const label = String(badgeLabel || 'Edited · Click Save to Memory').trim();
+  if (label) {
+    mountFloatingPill(el, createStaticStatusPill('hl-pill hl-pill-edited', label));
+  }
 }
 
 export function clearConfidenceUi() {
@@ -910,6 +1027,8 @@ export function clearConfidenceUi() {
 
   for (const [el, original] of savedStyles.entries()) {
     if (el.isConnected) {
+      el.style.border = original.border;
+      el.style.borderRadius = original.borderRadius;
       el.style.outline = original.outline;
       el.style.outlineOffset = original.outlineOffset;
       el.style.boxShadow = original.boxShadow;
@@ -975,7 +1094,7 @@ export function applyFieldResolution(item, options) {
     if (!filled) {
       return 'SKIPPED';
     }
-    markElementAutoFilled(el);
+    markElementAutoFilled(el, item.badge_note || item.source_label || 'Tier 1 · Profile');
     return 'AUTO_FILL';
   }
 
@@ -993,11 +1112,16 @@ export function applyFieldResolution(item, options) {
     const pill = document.createElement('div');
     pill.className = 'hl-pill hl-pill-ghost';
 
+    const previewText =
+      proposedValue.length > 42
+        ? `${proposedValue.slice(0, 39)}...`
+        : proposedValue;
+
     const labelSpan = document.createElement('span');
     labelSpan.className = 'hl-pill-text';
     labelSpan.textContent = item.conflict_warning
-      ? `Conflict: "${proposedValue}" · Tab to accept`
-      : `Suggested: "${proposedValue}" · Tab to accept`;
+      ? `Conflict: "${previewText}" · Press Tab`
+      : `Suggested: "${previewText}" · Press Tab`;
 
     const acceptBtn = document.createElement('button');
     acceptBtn.type = 'button';
@@ -1007,24 +1131,13 @@ export function applyFieldResolution(item, options) {
     pill.appendChild(labelSpan);
     pill.appendChild(acceptBtn);
 
-    let pillRecord = null;
+    let pillRecord = mountFloatingPill(el, pill);
     let accepted = false;
-    let isElHovered = false;
-    let isPillHovered = false;
-    let hideTimer = null;
 
     const showGhostPill = () => {
       if (accepted || !el.isConnected) {
         return;
       }
-      if (hideTimer !== null) {
-        window.clearTimeout(hideTimer);
-        hideTimer = null;
-      }
-      if (activeGhostEl && activeGhostEl !== el) {
-        ghostEntries.get(activeGhostEl)?.hideNow?.();
-      }
-      activeGhostEl = el;
       if (!pillRecord) {
         pillRecord = mountFloatingPill(el, pill);
       } else {
@@ -1033,33 +1146,10 @@ export function applyFieldResolution(item, options) {
     };
 
     const hideGhostPillNow = () => {
-      if (hideTimer !== null) {
-        window.clearTimeout(hideTimer);
-        hideTimer = null;
-      }
+      // Keep Ghost-Text badge visible so user always sees Suggested value + Accept CTA
       if (pillRecord) {
-        removeFloatingPill(pillRecord);
-        pillRecord = null;
+        positionPill(pillRecord);
       }
-      if (activeGhostEl === el) {
-        activeGhostEl = null;
-      }
-    };
-
-    const scheduleHideGhostPill = () => {
-      if (hideTimer !== null) {
-        window.clearTimeout(hideTimer);
-      }
-      hideTimer = window.setTimeout(() => {
-        hideTimer = null;
-        if (
-          !isElHovered &&
-          !isPillHovered &&
-          document.activeElement !== el
-        ) {
-          hideGhostPillNow();
-        }
-      }, 90);
     };
 
     const handleTabKey = (event) => {
@@ -1072,44 +1162,17 @@ export function applyFieldResolution(item, options) {
     const handleFocus = () => {
       showGhostPill();
     };
-    const handleBlur = () => {
-      scheduleHideGhostPill();
-    };
     const handleElMouseEnter = () => {
-      isElHovered = true;
       showGhostPill();
-    };
-    const handleElMouseLeave = () => {
-      isElHovered = false;
-      scheduleHideGhostPill();
-    };
-    const handlePillMouseEnter = () => {
-      isPillHovered = true;
-      if (hideTimer !== null) {
-        window.clearTimeout(hideTimer);
-        hideTimer = null;
-      }
-    };
-    const handlePillMouseLeave = () => {
-      isPillHovered = false;
-      scheduleHideGhostPill();
     };
     const handlePillMouseDown = (event) => {
       event.preventDefault();
     };
 
     const cleanup = () => {
-      if (hideTimer !== null) {
-        window.clearTimeout(hideTimer);
-        hideTimer = null;
-      }
       el.removeEventListener('keydown', handleTabKey);
       el.removeEventListener('focus', handleFocus);
-      el.removeEventListener('blur', handleBlur);
       el.removeEventListener('mouseenter', handleElMouseEnter);
-      el.removeEventListener('mouseleave', handleElMouseLeave);
-      pill.removeEventListener('mouseenter', handlePillMouseEnter);
-      pill.removeEventListener('mouseleave', handlePillMouseLeave);
       pill.removeEventListener('mousedown', handlePillMouseDown);
       if (pillRecord) {
         removeFloatingPill(pillRecord);
@@ -1131,7 +1194,7 @@ export function applyFieldResolution(item, options) {
 
       const filled = setReactSafeInputValue(el, proposedValue);
       if (filled) {
-        applySoftGreenStyle(el);
+        markElementAutoFilled(el, item.badge_note || 'Tier 3 · AI');
         options?.onGhostAccepted?.(item.field_uid, proposedValue);
       }
     };
@@ -1144,11 +1207,7 @@ export function applyFieldResolution(item, options) {
 
     el.addEventListener('keydown', handleTabKey);
     el.addEventListener('focus', handleFocus);
-    el.addEventListener('blur', handleBlur);
     el.addEventListener('mouseenter', handleElMouseEnter);
-    el.addEventListener('mouseleave', handleElMouseLeave);
-    pill.addEventListener('mouseenter', handlePillMouseEnter);
-    pill.addEventListener('mouseleave', handlePillMouseLeave);
     pill.addEventListener('mousedown', handlePillMouseDown);
 
     ghostEntries.set(el, {
@@ -1160,16 +1219,12 @@ export function applyFieldResolution(item, options) {
       cleanup,
     });
 
-    if (document.activeElement === el) {
-      showGhostPill();
-    }
-
     return 'GHOST_TEXT';
   }
 
   // Case 3: Low confidence (< 0.50) or explicit NEEDS_USER_INPUT
   if (action === 'NEEDS_USER_INPUT' || item.confidence_score < 0.5) {
-    markElementAmber(el);
+    markElementAmber(el, item.badge_note || 'Needs Input');
     return 'NEEDS_USER_INPUT';
   }
 
@@ -1511,6 +1566,8 @@ export function renderReviewDrawerContent(drawerEl, state, callbacks = {}) {
   };
   const reviewItems = Array.isArray(state.reviewItems) ? state.reviewItems : [];
   const manualFacts = Array.isArray(state.manualFacts) ? state.manualFacts : [];
+  const pendingEdits = Array.isArray(state.pendingEdits) ? state.pendingEdits : [];
+  const selectedEditUids = state.selectedEditUids instanceof Set ? state.selectedEditUids : null;
   const scanMetrics = state.scanMetrics || null;
 
   // 1. Header
@@ -1569,6 +1626,81 @@ export function renderReviewDrawerContent(drawerEl, state, callbacks = {}) {
     wizardBanner.className = 'hl-drawer-alert hl-drawer-alert-info';
     wizardBanner.textContent = adapter.multiStepNotice;
     body.appendChild(wizardBanner);
+  }
+
+  // 2B-1. Pending Manual Edits Confirmation Checklist (Save to Memory)
+  if (pendingEdits.length > 0) {
+    const learnWrap = document.createElement('div');
+    const learnHeading = document.createElement('div');
+    learnHeading.className = 'hl-drawer-section-label';
+    learnHeading.textContent = `Unsaved Manual Edits (${pendingEdits.length})`;
+    learnWrap.appendChild(learnHeading);
+
+    const learnCard = document.createElement('div');
+    learnCard.className = 'hl-learn-drawer-card';
+
+    const selectedUids = [];
+    for (const edit of pendingEdits) {
+      const uid = edit.field_uid || edit.label_text;
+      const isChecked = selectedEditUids ? selectedEditUids.has(uid) : true;
+      if (isChecked) {
+        selectedUids.push(uid);
+      }
+
+      const row = document.createElement('label');
+      row.className = 'hl-learn-edit-row';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'hl-learn-edit-check';
+      cb.checked = isChecked;
+      cb.addEventListener('change', () => {
+        callbacks.onTogglePendingEdit?.(uid, cb.checked);
+      });
+
+      const meta = document.createElement('div');
+      meta.className = 'hl-learn-edit-meta';
+
+      const lbl = document.createElement('span');
+      lbl.className = 'hl-learn-edit-label';
+      lbl.textContent = edit.label_text;
+
+      const val = document.createElement('span');
+      val.className = 'hl-learn-edit-val';
+      val.textContent = `-> ${edit.final_user_value}`;
+
+      meta.appendChild(lbl);
+      meta.appendChild(val);
+      row.appendChild(cb);
+      row.appendChild(meta);
+      learnCard.appendChild(row);
+    }
+
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'hl-learn-drawer-actions';
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'hl-accept-all-btn';
+    saveBtn.disabled = selectedUids.length === 0;
+    saveBtn.textContent = `Save to Memory (${selectedUids.length})`;
+    saveBtn.addEventListener('click', () => {
+      callbacks.onSaveSelectedEdits?.(selectedUids);
+    });
+
+    const dismissBtn = document.createElement('button');
+    dismissBtn.type = 'button';
+    dismissBtn.className = 'hl-copy-btn';
+    dismissBtn.textContent = 'Dismiss';
+    dismissBtn.addEventListener('click', () => {
+      callbacks.onDismissPendingEdits?.();
+    });
+
+    actionsRow.appendChild(saveBtn);
+    actionsRow.appendChild(dismissBtn);
+    learnCard.appendChild(actionsRow);
+    learnWrap.appendChild(learnCard);
+    body.appendChild(learnWrap);
   }
 
   // 2B-2. Form Scan Breakdown & Live Progress Overview

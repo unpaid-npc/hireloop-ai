@@ -1,6 +1,6 @@
-# HireLoop AI — Engineering Contract (v2.0 — Phase B Dual-Repo 50/50 Contract)
+# HireLoop AI — Engineering Contract (v2.0 — Dual-Repo 50/50 Contract)
 
-**Effective Version:** `v2.0` (Phase B Promotion)  
+**Effective Version:** `v2.0`  
 **Repositories Covered:**
 - **Repo 1:** `unpaid-npc/hireloop-ai` (Chrome MV3 Extension, Monad Web Workspace, FastAPI AI & Career Gateway, Mock Portals, Docs)
 - **Repo 2:** `unpaid-npc/hireloop-career-engine` (Stateless Node.js + Playwright Chromium Career Engine Microservice)
@@ -9,7 +9,7 @@
 - **Parth Lalit (`unpaid-npc`) — 50%:** Extension Lead, Web Workspace Lead, Dual-Repo Architecture, GitHub Admin & PR Reviewer
 - **Shubh Yadav (`shubhyadav4838`) — 50%:** FastAPI Backend & LangGraph AI Lead, Career Engine Optimization Lead, Database/RAG & Testing Lead
 
-> **Supersedes v1.1:** The Phase A academic Viva baseline (`v1.0-phase-a-viva`, archived with the 32/32/18/18 academic ledger) is frozen. Active Phase B engineering operates strictly under this **50/50 dual-repo contract** between Parth and Shubh. Any breaking change to folder boundaries, ports, or locked API schemas requires mutual PR approval before merging to `main`.
+> **Mutual Approval Rule:** Active engineering across both repositories operates strictly under this **50/50 dual-repo contract** between Parth and Shubh. Any breaking change to folder boundaries, ports, or locked API schemas requires mutual PR approval before merging to `dev` or `main`.
 
 ---
 
@@ -42,12 +42,12 @@ To guarantee that parallel work on `unpaid-npc/hireloop-ai` never produces merge
 
 | Area | Primary Owner | Secondary / Review |
 | :--- | :--- | :--- |
-| Gateway Contract Alignment (`INTERNAL_API_CONTRACT.md`), Extension/Web Payload Integration & E2E QA | **Parth (`unpaid-npc`)** | Shubh |
+| Gateway Contract Alignment (`docs/CAREER_ENGINE_BRIDGE.md`), Extension/Web Payload Integration & E2E QA | **Parth (`unpaid-npc`)** | Shubh |
 | Board Scanner Caching & Rate-Limit Resilience, Honesty Guard v2 (`verify-cv-facts.mjs`), PDF Pipeline Optimization & Test Suite Expansion (`9 → 30+` tests) | **Shubh (`shubhyadav4838`)** | Parth |
 
 ---
 
-## 3. Active Phase B Ports & Service Boundaries
+## 3. Active Ports & Service Boundaries
 
 ### Service Topology
 
@@ -68,12 +68,12 @@ flowchart LR
 
 ### Locked Port Table
 
-| Service | Phase B Active Port | Phase A Archive Port | Exposure / Boundary Rule |
-| :--- | :---: | :---: | :--- |
-| **Career Engine (`hireloop-career-engine`)** | **`127.0.0.1:8001`** | N/A | **INTERNAL ONLY.** Never called directly from `src/extension/` or `src/web/`. Accepts requests exclusively from FastAPI `:8002` with matching `X-Internal-Api-Key`. |
-| **FastAPI AI & Career Gateway (`src/backend/`)** | **`127.0.0.1:8002`** | `127.0.0.1:8000` | Single public/local API entrypoint for Web and Extension. Enforces Bearer JWT auth, server-derived `candidate_id`, rate limiting, and CORS (`:5174`, `:5173`, `:4174`, `:4173`, `chrome-extension://[a-z]{32}`). |
-| **Monad Web Workspace (`src/web/`)** | **`127.0.0.1:5174`** | `127.0.0.1:5173` | Vite dev server for Auth, 3-Gate Document Vault, Extension Hub, and Phase B Career Workspace. |
-| **Local Mock ATS Portals (`test-data/mock-portals/`)** | **`127.0.0.1:4174`** | `127.0.0.1:4173` | Static HTTP server (`python -m http.server 4174 --bind 127.0.0.1`) for offline ATS regression testing. |
+| Service | Local Dev Port | Exposure / Boundary Rule |
+| :--- | :---: | :--- |
+| **Career Engine (`hireloop-career-engine`)** | **`127.0.0.1:8001`** | **INTERNAL ONLY.** Never called directly from `src/extension/` or `src/web/`. Accepts requests exclusively from FastAPI `:8002` with matching `X-Internal-Api-Key`. |
+| **FastAPI AI & Career Gateway (`src/backend/`)** | **`127.0.0.1:8002`** | Single public/local API entrypoint for Web and Extension. Enforces Bearer JWT auth, server-derived `candidate_id`, rate limiting, and CORS (`:5174`, `:5173`, `:4174`, `:4173`, `chrome-extension://[a-z]{32}`). |
+| **Monad Web Workspace (`src/web/`)** | **`127.0.0.1:5174`** | Vite dev server for Auth, 3-Gate Document Vault, Extension Hub, and Career Workspace. |
+| **Local Mock ATS Portals (`test-data/mock-portals/`)** | **`127.0.0.1:4174`** | Static HTTP server (`python -m http.server 4174 --bind 127.0.0.1`) for offline ATS regression testing. |
 
 ---
 
@@ -133,11 +133,11 @@ flowchart LR
 
 ### 4.6 Career Engine Gateway Proxy & Application Tracker (`src/backend/app/routers/phase_b.py`)
 
-All Career Engine operations flow through FastAPI `/api/v1/phase-b/*` → `CareerOpsClient` (`app/services/career_ops_client.py`) → Repo 2 (`:8001/internal/*`).
+All Career Engine operations flow through FastAPI `/api/v1/phase-b/*` → `CareerOpsClient` (`app/services/career_ops_client.py`) → Repo 2 (`:8001/internal/*`). See [docs/CAREER_ENGINE_BRIDGE.md](CAREER_ENGINE_BRIDGE.md) for error mapping and timeouts.
 
 | Gateway Route (`:8002`) | Upstream Engine Route (`:8001`) | Auth & Rules |
 | :--- | :--- | :--- |
-| `GET /api/v1/phase-b/health?probe=fast\|deep` | `GET /internal/health` | Bearer JWT. Degrades gracefully (`available: false`) without impacting Phase A autofill. |
+| `GET /api/v1/phase-b/health?probe=fast\|deep` | `GET /internal/health` | Bearer JWT. Degrades gracefully (`available: false`) without impacting core autofill. |
 | `POST /api/v1/phase-b/jobs/scan` | `POST /internal/jobs/scan` | Bearer JWT + per-candidate rate limit. Zero-token multi-ATS board scan + repost clustering. |
 | `POST /api/v1/phase-b/jobs/evaluate` | `POST /internal/jobs/evaluate` | Bearer JWT + per-candidate rate limit. Posting guard + structured A–H / 1–5 fit evaluation. |
 | `POST /api/v1/phase-b/resumes/tailor` | `POST /internal/resumes/tailor` | Bearer JWT + per-candidate rate limit. **Rejects `skip_fact_check` with `400 VALIDATION_ERROR`.** Propagates Honesty Guard **`422 FACT_CHECK_BLOCKED`** verbatim with zero PDF emitted. |
@@ -147,14 +147,20 @@ All Career Engine operations flow through FastAPI `/api/v1/phase-b/*` → `Caree
 
 ---
 
-## 5. Locked Git Workflow & Repository Hygiene
+## 5. Strict `main` + `dev` Git Workflow & Repository Hygiene
 
-1. **Protected `main` Branch:** Direct pushes to `main` are prohibited on both `unpaid-npc/hireloop-ai` and `unpaid-npc/hireloop-career-engine`. All work lands via Pull Requests.
-2. **Feature Branch Naming:**
+Both **`unpaid-npc/hireloop-ai`** and **`unpaid-npc/hireloop-career-engine`** follow the exact same protected two-branch workflow:
+
+```text
+feature branch (feat/* or fix/*) ──PR──▶ dev ──Release PR──▶ main
+```
+
+1. **Never Push Directly to `main`:** `main` is the protected stable release branch on both repositories. Code reaches `main` **only** via reviewed Pull Requests from `dev`.
+2. **All Feature Branches Branch Off `dev` and PR into `dev`:**
    - Parth: `feat/parth-*`, `fix/ext-*`, `fix/web-*`
-   - Shubh: `feat/phase-b-shubh-backend`, `feat/shubh-*`, `fix/backend-*`
+   - Shubh: `feat/shubh-backend-*`, `feat/shubh-career-engine-*`, `fix/backend-*`
 3. **PR Review Rule:**
-   - Every PR into `main` requires a clean diff check, passing automated tests (`uv run ruff check` + `uv run pytest -v` for backend; `npm run test:*` + `npm run build` for extension/web; `npm test` for Career Engine), and approval from the other lead.
+   - Every PR into `dev` (and every release PR from `dev` into `main`) requires a clean diff check, passing automated tests (`uv run ruff check` + `uv run pytest -v` for backend; `npm run test:*` + `npm run build` for extension/web; `npm test` for Career Engine), and approval from the other lead.
    - PRs must stay within the author's owned directories unless explicitly coordinated as a joint PR.
 4. **Zero-Secret & Zero-Binary Commit Policy:**
    - **Never commit:** `.env`, `.env.local`, `*.db`, `*.sqlite3`, `*.pem`, API keys, OAuth secrets, SMTP passwords, `node_modules/`, `.venv/`, `.output/`, `dist/`, `_debug/`, `_design-ref/`, `.mp4` recordings, or handoff `.zip` archives.

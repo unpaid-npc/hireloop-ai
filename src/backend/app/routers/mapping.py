@@ -95,6 +95,7 @@ async def map_fields(
         portal_domain=body.portal_domain,
         fields=descriptors,
         page_context=page_ctx,
+        profile_context=body.profile_context,
         use_learned_qa=body.use_learned_qa,
     )
 
