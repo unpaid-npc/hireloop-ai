@@ -34,3 +34,5 @@ Thumbs.db
 # Local test data & npm lockfile
 test-data/Shubh Yadav.pdf
 package-lock.json
+
+.logfire/

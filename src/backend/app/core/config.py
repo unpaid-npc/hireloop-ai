@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = 8000
     database_url: str = "sqlite+aiosqlite:///./hireloop_dev.db"
+    database_url_unpooled: str | None = None
     redis_url: str = "memory://"
     llm_provider: str = "gemini"
     llm_model_id: str = "gemini-3.5-flash-lite"
@@ -34,6 +35,16 @@ class Settings(BaseSettings):
     top_k_resume_chunks: int = 3
     jwt_secret: str = "replace_with_random_32_byte_hex"
     rate_limit_per_min: int = 60
+
+    # Observability (Pydantic Logfire)
+    logfire_token: str | None = None
+    logfire_service_name: str = "hireloop-backend"
+    logfire_send_to_logfire: bool = True
+
+    # Auth (Clerk placeholders — not enforced yet)
+    clerk_enabled: bool = False
+    clerk_jwks_url: str | None = None
+    clerk_issuer: str | None = None
 
     @property
     def is_development(self) -> bool:
@@ -54,6 +65,16 @@ class Settings(BaseSettings):
             return bool(self.ollama_base_url.strip())
         key = self.gemini_api_key.strip()
         return bool(key) and not key.lower().startswith("replace_with_")
+
+    @property
+    def effective_migration_database_url(self) -> str:
+        unpooled = (self.database_url_unpooled or "").strip()
+        return unpooled if unpooled else self.database_url
+
+    @property
+    def is_logfire_token_configured(self) -> bool:
+        token = (self.logfire_token or "").strip()
+        return bool(token) and not token.lower().startswith("replace_with_")
 
 
 @lru_cache(maxsize=1)
