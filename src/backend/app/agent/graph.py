@@ -62,6 +62,7 @@ async def run_retrieval_pipeline(
     candidate_id: str,
     portal_domain: str,
     fields: list[FieldDescriptor],
+    use_learned_qa: bool = True,
 ) -> HireLoopGraphState:
     """Execute compiled LangGraph retrieval pipeline (Nodes 1 & 2) for a candidate."""
     compiled = build_retrieval_graph(
@@ -74,11 +75,15 @@ async def run_retrieval_pipeline(
         "candidate_id": candidate_id,
         "portal_domain": portal_domain,
         "fields": fields,
+        "use_learned_qa": use_learned_qa,
         "resolved_fields": {},
         "unresolved_fields": [],
         "retrieved_chunks_by_field": {},
         "allowed_evidence_ids_by_field": {},
         "candidate_summary": {},
+        "approved_facts": [],
+        "page_context": {},
+        "profile_context": {},
         "llm_usage": LLMUsageInfo(llm_called=False),
         "final_mapped_fields": [],
         "node_trace": [],
@@ -160,6 +165,9 @@ async def run_mapping_pipeline(
     candidate_id: str,
     portal_domain: str,
     fields: list[FieldDescriptor],
+    page_context: dict[str, str] | None = None,
+    profile_context: dict[str, Any] | None = None,
+    use_learned_qa: bool = True,
 ) -> HireLoopGraphState:
     """Execute full LangGraph mapping pipeline (Nodes 1 -> 2 -> [3] -> 4)."""
     compiled = build_mapping_graph(
@@ -173,11 +181,15 @@ async def run_mapping_pipeline(
         "candidate_id": candidate_id,
         "portal_domain": portal_domain,
         "fields": fields,
+        "use_learned_qa": use_learned_qa,
         "resolved_fields": {},
         "unresolved_fields": [],
         "retrieved_chunks_by_field": {},
         "allowed_evidence_ids_by_field": {},
         "candidate_summary": {},
+        "approved_facts": [],
+        "page_context": dict(page_context or {}),
+        "profile_context": dict(profile_context or {}),
         "llm_usage": LLMUsageInfo(llm_called=False),
         "final_mapped_fields": [],
         "node_trace": [],

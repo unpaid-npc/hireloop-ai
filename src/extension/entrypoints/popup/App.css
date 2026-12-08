@@ -4,40 +4,109 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background-color: #040506;
-  color: #ffffff;
+  background-color: #f6f3f1;
+  color: #242424;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Raycast signature tactile key-shadow border */
+.hl-brand-serif {
+  font-family: 'Newsreader', Georgia, Cambria, 'Times New Roman', Times, serif;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+/* Warm Parchment Hairline Card Surface (zero shadows) */
 .hl-key-card {
-  background-color: #07080a;
-  box-shadow:
-    rgba(255, 255, 255, 0.05) 0px 1px 0px 0px inset,
-    rgba(255, 255, 255, 0.16) 0px 0px 0px 1px,
-    rgba(0, 0, 0, 0.25) 0px -1px 0px 0px inset;
+  background-color: #f6f3f1;
+  border: 1px solid #cecac8;
 }
 
-/* Neutral Mist primary CTA — Raycast achromatic fill on dark canvas */
-.hl-btn-mist {
-  background-color: #e6e6e6;
-  color: #454647;
-  border-radius: 8px;
+.hl-key-card-tint {
+  background-color: rgba(207, 218, 245, 0.38);
+  border: 1px solid #cecac8;
+}
+
+/* Lake Blue Primary Pill CTA (sole blue action in popup) */
+.hl-btn-blue {
+  background-color: #2b59d1;
+  color: #ffffff;
+  border: 1px solid #2b59d1;
+  border-radius: 100px;
   font-weight: 500;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
   transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    opacity 140ms ease;
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.hl-btn-mist:hover:not(:disabled) {
-  background-color: #ffffff;
-  color: #1b1c1e;
+.hl-btn-blue:hover:not(:disabled) {
+  background-color: #2149b3;
+  border-color: #2149b3;
 }
 
-/* Subtle thin dark scrollbar for independently scrollable popup body */
+/* Off-Black Secondary Filled Pill */
+.hl-btn-black {
+  background-color: #242424;
+  color: #f6f3f1;
+  border: 1px solid #242424;
+  border-radius: 100px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  transition:
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hl-btn-black:hover:not(:disabled) {
+  background-color: #3a3a3a;
+  border-color: #3a3a3a;
+}
+
+/* Ghost Hairline Pill Control Button */
+.hl-btn-outline {
+  background-color: #f6f3f1;
+  color: #242424;
+  border: 1px solid #242424;
+  border-radius: 100px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  transition:
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hl-btn-outline:hover:not(:disabled) {
+  background-color: rgba(36, 36, 36, 0.06);
+}
+
+.hl-btn-subtle {
+  background-color: #f6f3f1;
+  color: #4e4d4d;
+  border: 1px solid #cecac8;
+  border-radius: 100px;
+  font-weight: 400;
+  transition:
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hl-btn-subtle:hover:not(:disabled) {
+  border-color: #242424;
+  color: #242424;
+}
+
+/* Subtle thin parchment scrollbar for independently scrollable popup body */
 .hl-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #2f3031 transparent;
+  scrollbar-color: #cecac8 transparent;
 }
 
 .hl-scroll::-webkit-scrollbar {
@@ -49,21 +118,21 @@
 }
 
 .hl-scroll::-webkit-scrollbar-thumb {
-  background-color: #2f3031;
+  background-color: #cecac8;
   border-radius: 9999px;
 }
 
 .hl-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: #454647;
+  background-color: #797776;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
+    animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
 }

@@ -15,10 +15,13 @@ import {
 import './App.css';
 import AdvancedModeView from './components/AdvancedModeView.jsx';
 import NormalModeView from './components/NormalModeView.jsx';
+import PhaseBPanel from './components/PhaseBPanel.jsx';
 
 const STORAGE_KEY_POPUP_MODE = 'popupMode';
-const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000';
-const DEFAULT_LANDING_PAGE_URL = 'http://127.0.0.1:5173';
+const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8002';
+const DEFAULT_LANDING_PAGE_URL = 'http://127.0.0.1:5174';
+const ALLOWED_VAULT_UPLOAD_EXTENSIONS = new Set(['.pdf', '.docx', '.txt']);
+const MAX_VAULT_UPLOAD_BYTES = 5 * 1024 * 1024;
 const FRIENDLY_OFFLINE_DOCS_MESSAGE =
   'Backend offline — start local FastAPI or enable Contract Mock v1.1 in Advanced Config.';
 const UNSUPPORTED_PAGE_HINT =
@@ -61,7 +64,7 @@ function normalizeLocalProfile(value) {
   }
   return {
     ...value,
-    full_name: displayName || DEFAULT_SYNTHETIC_PROFILE.full_name,
+    full_name: displayName,
   };
 }
 
@@ -140,7 +143,7 @@ async function fetchApiConfig() {
   }
   return {
     base_url: DEFAULT_API_BASE_URL,
-    auth_token: 'dev-token-cand_01_aarav',
+    auth_token: '',
     apiMode: 'live',
     landingPageUrl: DEFAULT_LANDING_PAGE_URL,
   };
@@ -151,6 +154,40 @@ async function fetchHealth() {
     type: 'HIRELOOP_CHECK_HEALTH',
   });
   return res?.health ?? { reachable: false, error: 'Background unavailable' };
+}
+
+async function fetchAutofillSourceMode() {
+  try {
+    const res = await browser.runtime.sendMessage({
+      type: 'HIRELOOP_GET_AUTOFILL_SOURCE_MODE',
+    });
+    if (res && res.ok && res.mode === 'vault_only') {
+      return 'vault_only';
+    }
+    return 'vault_plus_site_memory';
+  } catch {
+    return 'vault_plus_site_memory';
+  }
+}
+
+async function fetchActiveAutofillContext() {
+  try {
+    const res = await browser.runtime.sendMessage({
+      type: 'HIRELOOP_GET_AUTOFILL_CONTEXT',
+    });
+    if (res && res.ok) {
+      return {
+        activeSource: res.activeSource || 'none',
+        profile: res.profile || null,
+        workExperiences: Array.isArray(res.workExperiences)
+          ? res.workExperiences
+          : [],
+      };
+    }
+  } catch {
+    // Ignore
+  }
+  return { activeSource: 'none', profile: null, workExperiences: [] };
 }
 
 async function fetchSyncedDocumentsFromBg() {
@@ -219,13 +256,13 @@ export default function App() {
   const [queuedBatches, setQueuedBatches] = useState([]);
   const [apiConfig, setApiConfig] = useState({
     base_url: DEFAULT_API_BASE_URL,
-    auth_token: 'dev-token-cand_01_aarav',
+    auth_token: '',
     apiMode: 'live',
     landingPageUrl: DEFAULT_LANDING_PAGE_URL,
   });
   const [configDraft, setConfigDraft] = useState({
     base_url: DEFAULT_API_BASE_URL,
-    auth_token: 'dev-token-cand_01_aarav',
+    auth_token: '',
     apiMode: 'live',
     landingPageUrl: DEFAULT_LANDING_PAGE_URL,
   });
@@ -235,6 +272,10 @@ export default function App() {
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
   const [simulateGhostOnLocalhost, setSimulateGhostOnLocalhost] =
     useState(false);
+  const [autofillSourceMode, setAutofillSourceMode] = useState(
+    'vault_plus_site_memory',
+  );
+  const [activeSource, setActiveSource] = useState('none');
   const [busyAction, setBusyAction] = useState(null);
   const [autoFillSummary, setAutoFillSummary] = useState(null);
   const [pipelineResult, setPipelineResult] = useState(null);
@@ -245,6 +286,34 @@ export default function App() {
   const coverLetterInputRef = useRef(null);
   const normalTabRef = useRef(null);
   const advancedTabRef = useRef(null);
+
+  async function reloadStoredProfile() {
+    try {
+      const [stored, ctx] = await Promise.all([
+        browser.storage.local.get([
+          STORAGE_KEY_PROFILE,
+          STORAGE_KEY_WORK_EXPERIENCES,
+        ]),
+        fetchActiveAutofillContext(),
+      ]);
+      const rawProfile = ctx.profile || stored[STORAGE_KEY_PROFILE];
+      const rawWork =
+        ctx.workExperiences?.length > 0
+          ? ctx.workExperiences
+          : stored[STORAGE_KEY_WORK_EXPERIENCES];
+      setProfile(normalizeLocalProfile(rawProfile));
+      setActiveSource(ctx.activeSource || 'none');
+      setWorkCount(
+        Array.isArray(rawWork)
+          ? rawWork.length
+          : Array.isArray(rawProfile?.work_experiences)
+            ? rawProfile.work_experiences.length
+            : 0,
+      );
+    } catch {
+      // Ignore storage read errors
+    }
+  }
 
   async function refreshHealthStatus() {
     setIsCheckingHealth(true);
@@ -261,9 +330,71 @@ export default function App() {
     try {
       const synced = await fetchSyncedDocumentsFromBg();
       setSyncedState(synced);
+      await reloadStoredProfile();
     } finally {
       setIsRefreshingDocs(false);
     }
+  }
+
+  async function handleUploadVaultDocument(file, docCategory = 'personal_record') {
+    if (!file) {
+      return { ok: false, error: 'Choose a .pdf, .docx, or .txt file first.' };
+    }
+    const cleanName = typeof file.name === 'string' ? file.name.trim() : '';
+    const dotIdx = cleanName.lastIndexOf('.');
+    const ext = dotIdx >= 0 ? cleanName.slice(dotIdx).toLowerCase() : '';
+    if (!cleanName || !ALLOWED_VAULT_UPLOAD_EXTENSIONS.has(ext)) {
+      return {
+        ok: false,
+        error: 'Unsupported file type. Allowed formats: .pdf, .docx, .txt.',
+      };
+    }
+    if (file.size === 0) {
+      return { ok: false, error: 'Selected file is empty (0 bytes).' };
+    }
+    if (file.size > MAX_VAULT_UPLOAD_BYTES) {
+      return { ok: false, error: 'File exceeds the 5 MB size limit.' };
+    }
+
+    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    const base64_data = uint8ArrayToBase64(bytes);
+
+    const res = await browser.runtime.sendMessage({
+      type: 'HIRELOOP_UPLOAD_VAULT_DOCUMENT',
+      payload: {
+        file_name: cleanName,
+        mime_type: file.type || '',
+        doc_category: docCategory,
+        base64_data,
+      },
+    });
+
+    if (!res || !res.ok) {
+      return {
+        ok: false,
+        error: res?.error || 'Failed to upload document to Document Vault.',
+      };
+    }
+
+    await Promise.all([
+      refreshSyncedDocuments(),
+      fetchDocumentMetaList().then(setDocuments),
+    ]);
+
+    return {
+      ok: true,
+      mode: res.mode || 'vault',
+      stagedLocally: Boolean(res.stagedLocally),
+      document: res.document,
+      pendingCount:
+        typeof res.pendingCount === 'number'
+          ? res.pendingCount
+          : Array.isArray(res.pending_facts)
+            ? res.pending_facts.length
+            : 0,
+      vaultUrl: res.vaultUrl,
+    };
   }
 
   useEffect(() => {
@@ -280,13 +411,20 @@ export default function App() {
       fetchApiConfig(),
       fetchHealth(),
       fetchSyncedDocumentsFromBg(),
-    ]).then(([stored, docs, batches, cfg, healthRes, syncedRes]) => {
+      fetchAutofillSourceMode(),
+      fetchActiveAutofillContext(),
+    ]).then(([stored, docs, batches, cfg, healthRes, syncedRes, sourceMode, ctx]) => {
       if (!active) return;
-      const rawProfile = stored[STORAGE_KEY_PROFILE];
-      const rawWork = stored[STORAGE_KEY_WORK_EXPERIENCES];
+      const rawProfile = ctx.profile || stored[STORAGE_KEY_PROFILE];
+      const rawWork =
+        ctx.workExperiences?.length > 0
+          ? ctx.workExperiences
+          : stored[STORAGE_KEY_WORK_EXPERIENCES];
       const savedMode = stored[STORAGE_KEY_POPUP_MODE];
       const normalizedProfile = normalizeLocalProfile(rawProfile);
       setPopupMode(savedMode === 'advanced' ? 'advanced' : 'normal');
+      setAutofillSourceMode(sourceMode);
+      setActiveSource(ctx.activeSource || 'none');
       setProfile(normalizedProfile);
       setWorkCount(
         Array.isArray(rawWork)
@@ -301,6 +439,9 @@ export default function App() {
       setConfigDraft(cfg);
       setHealth(healthRes);
       setSyncedState(syncedRes);
+      if (syncedRes?.linked) {
+        reloadStoredProfile();
+      }
     });
 
     return () => {
@@ -415,6 +556,7 @@ export default function App() {
         refreshHealthStatus(),
         refreshSyncedDocuments(),
       ]);
+      await reloadStoredProfile();
       setApiConfig(freshConfig);
       setConfigDraft(freshConfig);
     } catch (error) {
@@ -441,11 +583,81 @@ export default function App() {
         refreshHealthStatus(),
         refreshSyncedDocuments(),
       ]);
+      await reloadStoredProfile();
       setApiConfig(freshConfig);
       setConfigDraft(freshConfig);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Could not unlink extension.',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleChangeAutofillSourceMode(nextMode) {
+    const normalized =
+      nextMode === 'vault_plus_site_memory'
+        ? 'vault_plus_site_memory'
+        : 'vault_only';
+    setBusyAction('source-mode');
+    setErrorMessage(null);
+    setNoticeMessage(null);
+
+    try {
+      const res = await browser.runtime.sendMessage({
+        type: 'HIRELOOP_SET_AUTOFILL_SOURCE_MODE',
+        mode: normalized,
+      });
+      if (!res || !res.ok) {
+        setErrorMessage(res?.error || 'Could not update autofill source mode');
+        return;
+      }
+      setAutofillSourceMode(res.mode);
+      setNoticeMessage(
+        res.mode === 'vault_only'
+          ? 'Autofill source set to Document Vault Only (site memory disabled)'
+          : 'Autofill source set to Vault + Same-Site Memory',
+      );
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Could not update autofill source mode',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleClearSavedSiteMemory() {
+    setBusyAction('clear-memory');
+    setErrorMessage(null);
+    setNoticeMessage(null);
+
+    try {
+      const res = await browser.runtime.sendMessage({
+        type: 'HIRELOOP_CLEAR_SAVED_SITE_MEMORY',
+      });
+      if (!res || !res.ok) {
+        setErrorMessage(res?.error || 'Failed to clear saved site memory');
+        return;
+      }
+      setQueuedBatches([]);
+      if (res.backend_cleared) {
+        setNoticeMessage(
+          `Cleared local site memory & ${res.backend_deleted_count ?? 0} backend memory item(s)`,
+        );
+      } else {
+        setNoticeMessage(
+          'Cleared local site memory (backend offline — retry when connected to clear server memory)',
+        );
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Failed to clear saved site memory',
       );
     } finally {
       setBusyAction(null);
@@ -471,9 +683,15 @@ export default function App() {
       if (typeof res.work_experiences_count === 'number') {
         setWorkCount(res.work_experiences_count);
       }
-      setNoticeMessage(
-        `Synced ${getProfileDisplayName(syncedProfile) || 'candidate profile'} from backend`,
-      );
+      if (!syncedProfile && res.source === 'document_vault') {
+        setNoticeMessage(
+          'No approved Document Vault facts yet. Approve facts in Document Vault to enable autofill.',
+        );
+      } else {
+        setNoticeMessage(
+          `Synced ${getProfileDisplayName(syncedProfile) || 'candidate profile'} from ${res.source === 'document_vault' ? 'Document Vault' : 'backend'}`,
+        );
+      }
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Profile sync failed',
@@ -489,8 +707,12 @@ export default function App() {
     setNoticeMessage(null);
 
     try {
+      const syntheticProfile = {
+        ...DEFAULT_SYNTHETIC_PROFILE,
+        is_synthetic: true,
+      };
       await browser.storage.local.set({
-        [STORAGE_KEY_PROFILE]: DEFAULT_SYNTHETIC_PROFILE,
+        [STORAGE_KEY_PROFILE]: syntheticProfile,
         [STORAGE_KEY_WORK_EXPERIENCES]: DEFAULT_SYNTHETIC_WORK_EXPERIENCES,
       });
 
@@ -549,7 +771,8 @@ export default function App() {
         setErrorMessage(coverSave.error);
       }
 
-      setProfile(DEFAULT_SYNTHETIC_PROFILE);
+      setProfile(syntheticProfile);
+      setActiveSource('local_synthetic');
       setWorkCount(DEFAULT_SYNTHETIC_WORK_EXPERIENCES.length);
       setDocuments(await fetchDocumentMetaList());
       setNoticeMessage('Synthetic profile, 2 roles & 2 PDFs ready locally');
@@ -580,6 +803,7 @@ export default function App() {
       });
 
       setProfile(null);
+      setActiveSource('none');
       setWorkCount(0);
       setDocuments([]);
       setNoticeMessage('Cleared local profile and PDFs');
@@ -824,37 +1048,52 @@ export default function App() {
 
   const isMock = apiConfig.apiMode === 'mock';
   const statusDotClass = isMock
-    ? 'bg-indigo-400'
+    ? 'bg-[#2b59d1]'
     : health?.reachable
-      ? 'bg-hl-success'
-      : 'bg-amber-400';
+      ? 'bg-[#34c77b]'
+      : 'bg-[#f5b324]';
   const statusLabel = isMock
-    ? 'Mock'
+    ? 'Demo'
     : health?.reachable
-      ? 'Online'
+      ? 'Connected'
       : 'Offline';
 
   return (
     <div className="hl-popup-shell">
-      {/* Pinned Compact Header */}
-      <header className="shrink-0 border-b border-white/[0.08] bg-hl-surface px-3.5 py-3">
+      {/* Pinned Warm Parchment Editorial Header */}
+      <header className="shrink-0 border-b border-hl-border bg-hl-canvas px-3.5 py-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span
+          <div className="flex min-w-0 items-center gap-2">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 32 32"
+              fill="none"
               aria-hidden="true"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-white/10 bg-hl-recessed"
+              className="shrink-0"
             >
-              <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-hl-coral" />
-            </span>
+              <circle cx="16" cy="6.5" r="1.4" fill="#242424" />
+              <circle cx="20.75" cy="7.77" r="1.4" fill="#242424" />
+              <circle cx="24.23" cy="11.25" r="1.4" fill="#242424" />
+              <circle cx="25.5" cy="16" r="1.4" fill="#242424" />
+              <circle cx="24.23" cy="20.75" r="1.4" fill="#242424" />
+              <circle cx="20.75" cy="24.23" r="1.4" fill="#242424" />
+              <circle cx="16" cy="25.5" r="1.4" fill="#242424" />
+              <circle cx="11.25" cy="24.23" r="1.4" fill="#242424" />
+              <circle cx="7.77" cy="20.75" r="1.4" fill="#242424" />
+              <circle cx="6.5" cy="16" r="1.4" fill="#242424" />
+              <circle cx="7.77" cy="11.25" r="1.4" fill="#242424" />
+              <circle cx="11.25" cy="7.77" r="1.4" fill="#242424" />
+            </svg>
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="truncate text-[14px] font-medium tracking-tight text-white">
-                  HireLoop AI
+                <h1 className="hl-brand-serif truncate text-[19px] text-hl-ink">
+                  hireloop
                 </h1>
                 <span
                   title={`Backend status: ${statusLabel}`}
-                  className="inline-flex items-center gap-1 rounded-[6px] bg-hl-badge px-1.5 py-0.5 font-mono text-[10px] text-hl-mist"
+                  className="inline-flex items-center gap-1 rounded-full border border-hl-border bg-hl-canvas px-2 py-0.5 font-mono text-[9.5px] tracking-[0.04em] text-hl-secondary uppercase"
                 >
                   <span
                     aria-hidden="true"
@@ -871,7 +1110,7 @@ export default function App() {
             role="tablist"
             aria-label="Popup view mode"
             onKeyDown={handleModeKeyDown}
-            className="inline-flex shrink-0 rounded-[8px] border border-hl-border bg-hl-recessed p-0.5"
+            className="inline-flex shrink-0 rounded-full border border-hl-border bg-hl-canvas p-0.5"
           >
             <button
               ref={normalTabRef}
@@ -882,10 +1121,10 @@ export default function App() {
               aria-controls="hl-popup-tabpanel"
               tabIndex={popupMode === 'normal' ? 0 : -1}
               onClick={() => handleSelectPopupMode('normal')}
-              className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-[11px] font-medium ${
+              className={`cursor-pointer rounded-full px-2.5 py-1 font-mono text-[9.5px] tracking-[0.04em] uppercase ${
                 popupMode === 'normal'
-                  ? 'bg-hl-mist text-hl-iron'
-                  : 'text-hl-secondary hover:text-white'
+                  ? 'bg-hl-ink text-hl-canvas'
+                  : 'text-hl-secondary hover:text-hl-ink'
               }`}
             >
               Normal
@@ -899,10 +1138,10 @@ export default function App() {
               aria-controls="hl-popup-tabpanel"
               tabIndex={popupMode === 'advanced' ? 0 : -1}
               onClick={() => handleSelectPopupMode('advanced')}
-              className={`cursor-pointer rounded-[6px] px-2.5 py-1 text-[11px] font-medium ${
+              className={`cursor-pointer rounded-full px-2.5 py-1 font-mono text-[9.5px] tracking-[0.04em] uppercase ${
                 popupMode === 'advanced'
-                  ? 'bg-hl-mist text-hl-iron'
-                  : 'text-hl-secondary hover:text-white'
+                  ? 'bg-hl-ink text-hl-canvas'
+                  : 'text-hl-secondary hover:text-hl-ink'
               }`}
             >
               Advanced
@@ -921,17 +1160,27 @@ export default function App() {
         className="hl-scroll min-h-0 flex-1 overflow-y-auto px-3.5 py-3"
       >
         {popupMode === 'normal' ? (
-          <NormalModeView
-            health={health}
-            syncedState={syncedState}
-            localPdfCount={documents.length}
-            isRefreshingDocs={isRefreshingDocs}
-            autoFillSummary={autoFillSummary}
-            noticeMessage={noticeMessage}
-            errorMessage={errorMessage}
-            onOpenVault={handleOpenDocumentVault}
-            onRefreshSyncedDocs={refreshSyncedDocuments}
-          />
+          <>
+            <NormalModeView
+              health={health}
+              syncedState={syncedState}
+              activeSource={activeSource}
+              localPdfCount={documents.length}
+              isRefreshingDocs={isRefreshingDocs}
+              autoFillSummary={autoFillSummary}
+              noticeMessage={noticeMessage}
+              errorMessage={errorMessage}
+              onOpenVault={handleOpenDocumentVault}
+              onRefreshSyncedDocs={refreshSyncedDocuments}
+              onUploadVaultDocument={handleUploadVaultDocument}
+            />
+            <PhaseBPanel
+              profile={profile}
+              onDocumentsUpdated={async () => {
+                setDocuments(await fetchDocumentMetaList());
+              }}
+            />
+          </>
         ) : (
           <AdvancedModeView
             health={health}
@@ -942,11 +1191,15 @@ export default function App() {
             showConfig={showConfig}
             setShowConfig={setShowConfig}
             profile={profile}
+            activeSource={activeSource}
             workCount={workCount}
             documents={documents}
             syncedState={syncedState}
             isRefreshingDocs={isRefreshingDocs}
             queuedEditsFlat={queuedEditsFlat}
+            autofillSourceMode={autofillSourceMode}
+            onChangeAutofillSourceMode={handleChangeAutofillSourceMode}
+            onClearSavedSiteMemory={handleClearSavedSiteMemory}
             simulateGhostOnLocalhost={simulateGhostOnLocalhost}
             setSimulateGhostOnLocalhost={setSimulateGhostOnLocalhost}
             busyAction={busyAction}
@@ -969,6 +1222,7 @@ export default function App() {
             onManualPdfUpload={handleManualPdfUpload}
             onRefreshSyncedDocs={refreshSyncedDocuments}
             onOpenVault={handleOpenDocumentVault}
+            onUploadVaultDocument={handleUploadVaultDocument}
             onFlushQueue={handleFlushQueue}
             onClearQueue={handleClearQueue}
             onScanOnly={handleScanOnly}
@@ -976,22 +1230,22 @@ export default function App() {
         )}
       </main>
 
-      {/* Pinned Footer Action Bar (Primary Autofill always reachable) */}
-      <footer className="shrink-0 border-t border-white/[0.08] bg-hl-surface px-3.5 py-3">
+      {/* Pinned Footer Action Bar (Sole Lake Blue Primary AUTOFILL PAGE CTA) */}
+      <footer className="shrink-0 border-t border-hl-border bg-hl-canvas px-3.5 py-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleAutoFillPage}
             disabled={isBusy}
-            className="hl-btn-mist flex flex-1 cursor-pointer items-center justify-center gap-1.5 px-3 py-2 text-[13px] disabled:cursor-wait disabled:opacity-70"
+            className="hl-btn-blue flex flex-1 cursor-pointer items-center justify-center gap-1.5 px-4 py-2.5 text-[11.5px] disabled:cursor-wait disabled:opacity-70"
           >
             {busyAction === 'autofill' ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             ) : (
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             )}
             <span>
-              {busyAction === 'autofill' ? 'Filling Page...' : 'Autofill Page'}
+              {busyAction === 'autofill' ? 'FILLING PAGE...' : 'AUTOFILL PAGE'}
             </span>
           </button>
 
@@ -999,10 +1253,10 @@ export default function App() {
             type="button"
             onClick={handleClearHighlights}
             disabled={isBusy}
-            className="flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-hl-border bg-hl-recessed px-3 py-2 text-[13px] font-medium text-hl-secondary hover:border-white/25 hover:text-white disabled:opacity-50"
+            className="hl-btn-outline flex cursor-pointer items-center justify-center gap-1.5 px-3.5 py-2.5 text-[11px] disabled:opacity-50"
           >
             <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Clear</span>
+            <span>CLEAR</span>
           </button>
         </div>
       </footer>

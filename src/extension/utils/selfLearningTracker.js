@@ -1,10 +1,10 @@
-import { queryDeepAllByFieldUid, queryDeepByFieldUid } from './domDistiller';
-import { LEGAL_AND_SENSITIVE_REGEX } from './tier1Heuristics';
+import { queryDeepAllByFieldUid, queryDeepByFieldUid } from './domDistiller.js';
+import { LEGAL_AND_SENSITIVE_REGEX } from './tier1Heuristics.js';
 
 const MAX_EDIT_VALUE_LENGTH = 500;
 
 export const OTP_AND_AUTH_SENSITIVE_REGEX =
-  /(?:otp|one-time|verification\s*code|captcha|passcode|\bpin\b)/i;
+  /(?:otp|one-time|verification\s*code|captcha|passcode|\b(?:atm|card|upi|security)\s+pin\b|\bpin\s+number\b)/i;
 
 function escapeCssValue(value) {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
@@ -33,20 +33,40 @@ function getRadioLabelText(radio) {
 }
 
 export function isExcludedFromLearning(field, el) {
-  if (field.field_type === 'file') {
+  if (field.field_type === 'file' || field.field_type === 'password') {
     return true;
   }
 
-  if (
-    LEGAL_AND_SENSITIVE_REGEX.test(field.label_text) ||
-    LEGAL_AND_SENSITIVE_REGEX.test(field.automation_id)
-  ) {
-    return true;
+  const descriptorParts = [
+    field.label_text || '',
+    field.automation_id || '',
+  ];
+
+  if (el) {
+    descriptorParts.push(
+      el.getAttribute?.('name') || '',
+      el.getAttribute?.('id') || '',
+      el.getAttribute?.('placeholder') || '',
+      el.getAttribute?.('aria-label') || '',
+    );
+
+    const autocomplete = (el.getAttribute?.('autocomplete') || '')
+      .trim()
+      .toLowerCase();
+    if (
+      autocomplete === 'one-time-code' ||
+      autocomplete === 'current-password' ||
+      autocomplete === 'new-password' ||
+      autocomplete.startsWith('cc-')
+    ) {
+      return true;
+    }
   }
 
+  const descriptor = descriptorParts.join(' ');
   if (
-    OTP_AND_AUTH_SENSITIVE_REGEX.test(field.label_text) ||
-    OTP_AND_AUTH_SENSITIVE_REGEX.test(field.automation_id)
+    LEGAL_AND_SENSITIVE_REGEX.test(descriptor) ||
+    OTP_AND_AUTH_SENSITIVE_REGEX.test(descriptor)
   ) {
     return true;
   }
@@ -59,7 +79,7 @@ export function isExcludedFromLearning(field, el) {
     return true;
   }
 
-  if (el instanceof HTMLInputElement) {
+  if (typeof HTMLInputElement !== 'undefined' && el instanceof HTMLInputElement) {
     const inputType = el.type.toLowerCase();
     if (
       inputType === 'password' ||
@@ -73,9 +93,80 @@ export function isExcludedFromLearning(field, el) {
   return false;
 }
 
+function isToggleButtonSelected(btn) {
+  if (!btn) {
+    return false;
+  }
+  if (
+    btn.getAttribute?.('aria-pressed') === 'true' ||
+    btn.getAttribute?.('aria-checked') === 'true' ||
+    btn.getAttribute?.('data-selected') === 'true' ||
+    btn.getAttribute?.('data-state') === 'checked' ||
+    btn.getAttribute?.('data-hl-selected') === 'true'
+  ) {
+    return true;
+  }
+  const cls = String(btn.getAttribute?.('class') || '');
+  return /(?:^|[\s_-])(?:active|selected|checked)(?:$|[\s_-])/i.test(cls);
+}
+
+function readReactSelectSelectedValue(el) {
+  const container = el?.closest?.(
+    '[class*="react-select"], [class*="auto-complete"], [class*="select__control"], [class*="select-shell"], [class*="-container"]',
+  );
+  if (!container || typeof container.querySelectorAll !== 'function') {
+    return '';
+  }
+
+  const multiChips = Array.from(
+    container.querySelectorAll(
+      '[class*="multi-value__label"], [class*="multiValueLabel"]',
+    ),
+  )
+    .map((node) => String(node.textContent || '').trim())
+    .filter(Boolean);
+  if (multiChips.length > 0) {
+    return Array.from(new Set(multiChips)).join(', ');
+  }
+
+  const singleValue = container.querySelector?.(
+    '[class*="single-value"], [class*="singleValue"]',
+  );
+  if (singleValue) {
+    const text = String(singleValue.textContent || '').trim();
+    if (text) {
+      return text;
+    }
+  }
+
+  return '';
+}
+
 export function readControlValue(el, fieldType) {
-  if (el instanceof HTMLInputElement) {
-    const inputType = el.type.toLowerCase();
+  if (
+    el?.getAttribute?.('data-hl-control') === 'button-toggle-group' ||
+    el?.hasAttribute?.('data-hl-toggle-option')
+  ) {
+    const buttons =
+      el.tagName === 'BUTTON'
+        ? [el]
+        : Array.from(el.querySelectorAll?.('button') || []);
+    const selected = buttons.find((btn) => isToggleButtonSelected(btn));
+    if (selected) {
+      return (
+        selected.getAttribute?.('data-hl-toggle-option') ||
+        selected.textContent ||
+        ''
+      ).trim();
+    }
+    return '';
+  }
+
+  const isInputNode =
+    (typeof HTMLInputElement !== 'undefined' && el instanceof HTMLInputElement) ||
+    el?.tagName === 'INPUT';
+  if (isInputNode) {
+    const inputType = String(el.type || 'text').toLowerCase();
     if (
       inputType === 'password' ||
       inputType === 'file' ||
@@ -89,26 +180,39 @@ export function readControlValue(el, fieldType) {
     }
 
     if (inputType === 'radio') {
-      const uid = el.getAttribute('data-hl-uid');
-      const radios = uid
-        ? Array.from(
+      const uid = el.getAttribute?.('data-hl-uid');
+      let radios = [el];
+      if (uid) {
+        const deepRadios = queryDeepAllByFieldUid(uid);
+        if (deepRadios.length > 0) {
+          radios = deepRadios;
+        } else if (typeof document !== 'undefined') {
+          const docRadios = Array.from(
             document.querySelectorAll(
               `input[type="radio"][data-hl-uid="${escapeCssValue(uid)}"]`,
             ),
-          )
-        : [el];
+          );
+          if (docRadios.length > 0) {
+            radios = docRadios;
+          }
+        }
+      }
       const checked = radios.find((r) => r.checked);
       return checked ? getRadioLabelText(checked) : '';
     }
 
+    const directValue = String(el.value || '').trim();
+    if (directValue.length > 0) {
+      return directValue;
+    }
+    return readReactSelectSelectedValue(el);
+  }
+
+  if (typeof HTMLTextAreaElement !== 'undefined' && el instanceof HTMLTextAreaElement) {
     return el.value.trim();
   }
 
-  if (el instanceof HTMLTextAreaElement) {
-    return el.value.trim();
-  }
-
-  if (el instanceof HTMLSelectElement) {
+  if (typeof HTMLSelectElement !== 'undefined' && el instanceof HTMLSelectElement) {
     if (el.value.trim().length === 0) {
       return '';
     }
@@ -183,7 +287,34 @@ export class SelfLearningTracker {
       };
 
       const targets = [el];
-      if (field.field_type === 'radio') {
+      const isButtonToggleGroup =
+        el.getAttribute?.('data-hl-control') === 'button-toggle-group';
+
+      if (isButtonToggleGroup) {
+        const toggleButtons = Array.from(el.querySelectorAll?.('button') || []);
+        for (const btn of toggleButtons) {
+          const btnClickHandler = () => {
+            for (const siblingBtn of toggleButtons) {
+              siblingBtn.setAttribute?.(
+                'data-hl-selected',
+                siblingBtn === btn ? 'true' : 'false',
+              );
+            }
+            this.evaluateField(field.field_uid);
+            if (typeof setTimeout === 'function') {
+              setTimeout(() => this.evaluateField(field.field_uid), 20);
+            }
+          };
+          btn.addEventListener('click', btnClickHandler);
+          this.listeners.push({
+            target: btn,
+            event: 'click',
+            handler: btnClickHandler,
+          });
+        }
+      }
+
+      if (field.field_type === 'radio' && !isButtonToggleGroup) {
         const radios = queryDeepAllByFieldUid(field.field_uid);
         radios.forEach((radio) => {
           if (!targets.includes(radio)) {
@@ -223,6 +354,7 @@ export class SelfLearningTracker {
     } else {
       const cappedValue = trimmedCurrent.slice(0, MAX_EDIT_VALUE_LENGTH).trim();
       this.pendingEdits.set(fieldUid, {
+        field_uid: fieldUid,
         label_text: field.label_text,
         field_type: field.field_type,
         initial_ai_value: initialVal.length > 0 ? initialVal : null,
@@ -243,12 +375,34 @@ export class SelfLearningTracker {
     this.onPendingChange?.(list);
   }
 
+  flushAllTrackedFields() {
+    for (const fieldUid of this.trackedFields.keys()) {
+      this.evaluateField(fieldUid);
+    }
+    return this.getPendingEdits();
+  }
+
   getPortalDomain() {
     return this.portalDomain;
   }
 
   getPendingEdits() {
     return Array.from(this.pendingEdits.values());
+  }
+
+  clearPendingForUids(fieldUids) {
+    if (!Array.isArray(fieldUids) || fieldUids.length === 0) {
+      return;
+    }
+    for (const uid of fieldUids) {
+      const entry = this.trackedFields.get(uid);
+      if (entry) {
+        const current = readControlValue(entry.element, entry.field.field_type);
+        this.initialSnapshot.set(uid, current.trim());
+      }
+      this.pendingEdits.delete(uid);
+    }
+    this.emitIfChanged();
   }
 
   clearPending() {

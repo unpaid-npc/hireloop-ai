@@ -1547,6 +1547,41 @@ export async function reviewDocumentFacts(
 }
 
 /**
+ * POST /api/v1/documents/{document_id}/re-extract
+ */
+export async function reExtractDocumentFacts(token, documentId, options = {}) {
+  const authToken = requireAuthToken(token);
+  const { apiMode, apiBaseUrl } = resolveRuntimeOptions(options);
+
+  if (apiMode === 'mock') {
+    const state = loadMockVaultState();
+    const doc = state.documents.find((d) => d.document_id === documentId);
+    if (!doc) {
+      throw new ApiError(404, 'not_found', 'Document not found.');
+    }
+    const existingFacts = state.facts.filter(
+      (f) => f.source_document_id === documentId,
+    );
+    recalculateDocumentCounts(state);
+    saveMockVaultState(state);
+    return {
+      document: { ...doc },
+      new_pending_facts: [],
+      total_facts_count: existingFacts.length,
+    };
+  }
+
+  return requestLiveJson(
+    apiBaseUrl,
+    `/api/v1/documents/${encodeURIComponent(documentId)}/re-extract`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${authToken}` },
+    },
+  );
+}
+
+/**
  * DELETE /api/v1/documents/{document_id}
  */
 export async function deleteDocument(token, documentId, options = {}) {

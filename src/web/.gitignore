@@ -18,6 +18,9 @@ dist-ssr
 .env.*.local
 !.env.example
 
+# Generated extension download bundle (regenerated via npm run package:extension)
+public/downloads/*.zip
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

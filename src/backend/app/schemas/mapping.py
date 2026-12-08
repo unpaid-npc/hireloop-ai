@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -17,9 +17,18 @@ class MapFieldInput(BaseModel):
     required: bool = False
 
 
+class PageContextInput(BaseModel):
+    job_title: str = Field(default="", max_length=200)
+    company_name: str = Field(default="", max_length=160)
+    job_description_excerpt: str = Field(default="", max_length=1500)
+
+
 class MapFieldsRequest(BaseModel):
     portal_domain: str = Field(..., min_length=1, max_length=255)
     fields: list[MapFieldInput] = Field(..., max_length=30)
+    page_context: PageContextInput | None = None
+    profile_context: dict[str, Any] | None = None
+    use_learned_qa: bool = True
 
 
 class MappedFieldOutput(BaseModel):
@@ -62,3 +71,8 @@ class LearnEditsResponse(BaseModel):
     saved_count: int
     skipped_sensitive_count: int
     updated_profile_fields: list[str] = Field(default_factory=list)
+
+
+class ClearLearnedMemoryResponse(BaseModel):
+    deleted_count: int
+    cleared: bool = True

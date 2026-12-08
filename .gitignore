@@ -35,4 +35,11 @@ Thumbs.db
 test-data/Shubh Yadav.pdf
 package-lock.json
 
+# Local visual reference videos & extracted frames (never commit)
+_design-ref/
+
+# Local QA debug recordings & extracted frames (never commit)
+_debug/
+
+# Local Logfire SDK credentials
 .logfire/

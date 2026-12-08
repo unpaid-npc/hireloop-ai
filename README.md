@@ -1,129 +1,95 @@
 # HireLoop AI
 
-**Human-in-the-Loop Career Page Auto-Fill Assistant, Verified Personal Document Vault & Self-Learning Chrome Extension**
+**Human-in-the-Loop Career Page Autofill Assistant, Verified Personal Document Vault, Self-Learning Chrome Extension & Career Engine**
 
-HireLoop AI helps job applicants fill out complex ATS and custom career application forms faster without sacrificing accuracy, privacy, or human control. The Chrome extension distills career-page DOM controls into compact field descriptors, matches local profile fields and user-approved personal document facts (with source attribution and conflict flagging), queries a FastAPI + LangGraph + `pgvector` backend for unresolved questions, and surfaces confidence-scored fills (`AUTO_FILL`, `GHOST_TEXT`, or `NEEDS_USER_INPUT`). Autofill is **100% user-initiated**, never clicks Submit, never bypasses CAPTCHAs or login walls, and only learns from explicitly confirmed user edits.
+HireLoop AI helps job candidates complete complex ATS and custom career application forms quickly without sacrificing accuracy, privacy, or human control:
+- **Chrome MV3 Autofill & Self-Learning (`src/extension/`):** Distills career-page DOM controls (`<400` tokens), resolves fields through a 3-tier waterfall (local profile & approved Vault facts -> learned Q&A recall -> FastAPI + LangGraph RAG), attaches resume PDFs via `DataTransfer`, renders Green/Blue/Amber confidence badges (`AUTO_FILL`, `GHOST_TEXT`, `NEEDS_USER_INPUT`), and learns edits **only** when the user clicks **`Save to Memory`**.
+- **Web Workspace & Personal Document Vault (`src/web/` + `src/backend/`):** Server-derived JWT tenant isolation, Google/GitHub OAuth + email OTP, 2-minute nonce extension pairing, human-reviewed Document Vault fact extraction (`.pdf`, `.docx`, `.txt`), and `vault_<category>` RAG indexing.
+- **Job Discovery, Role-Fit Scoring & Honesty-Guarded Tailored Resumes (`:8002` <-> `:8001`):** FastAPI proxies authenticated `/api/v1/phase-b/*` requests to the internal stateless Career Engine ([`unpaid-npc/hireloop-career-engine`](https://github.com/unpaid-npc/hireloop-career-engine)) for multi-ATS scanning, fit evaluation, Playwright Chromium PDF rendering gated by `verify-cv-facts.mjs` (`422 FACT_CHECK_BLOCKED` on any unverified claim), and tenant-scoped application tracking.
 
----
-
-## Documentation & Quick Links
-
-- **Backend Integration Guide (Start Here — Shubh):** [docs/SHUBH_HANDOFF.md](docs/SHUBH_HANDOFF.md) — Windows/PowerShell & Antigravity IDE quickstart, folder map, branch/PR workflow, live backend testing steps, and ready-to-paste Antigravity prompts.
-- **Canonical OpenAPI Contract (`v1.1.0`):** [docs/openapi.yaml](docs/openapi.yaml) & [docs/CONTRACT_PARTH_SHUBH.md](docs/CONTRACT_PARTH_SHUBH.md)
-- **Security, Privacy & Secret Hygiene:** [docs/SECURITY.md](docs/SECURITY.md)
-- **Design Tokens & UI Spec:** [docs/DESIGN.md](docs/DESIGN.md)
-- **Team Split, Checklists & Provenance Ledger:** [docs/TEAM_TASK.md](docs/TEAM_TASK.md) & [docs/WORK_ALLOCATION_AND_STATUS.md](docs/WORK_ALLOCATION_AND_STATUS.md)
-
-> **Branch Guide (`main` vs `dev`):** Active integrated code (`src/extension/`, `src/web/`, `docs/`, and `test-data/mock-portals/`) lives on **`dev`**. Create feature branches (such as `feat/backend-integration`) from `dev` and open Pull Requests into `dev`. **`main`** is the protected demo/release branch updated via PRs from `dev` only.
+Autofill is **100% user-initiated**, never clicks `Submit`, and never bypasses CAPTCHAs or login walls.
 
 ---
 
-## Current Architecture & Honest Module Status (as of Nov 24, 2026)
+## 4-Service Local Architecture
 
-| Component | Branch / Ownership | Current Status | Capabilities |
+| Service | Location / Repository | Locked Local URL | Boundary & Owner |
 | :--- | :--- | :--- | :--- |
-| **Chrome Extension (`src/extension/`)** | `dev` (Parth Lalit — 32%) | `VERIFIED_ON_DEV` | Modules E1–E6 + v1.1 Modules 1, 2, 3, 5A: Normal/Advanced popup modes, OpenAPI `v1.1.0` contract adapter + offline mock, ATS adapters (Greenhouse, Workday, Lever, Ashby, SmartRecruiters, Workable, BambooHR) + Generic multi-field fallback (open Shadow DOM, same-origin iframes, ARIA `radiogroup`/`combobox`/`listbox`), non-bypass CAPTCHA/login-wall guard with Manual Copy Fallback, approved document-fact matching with Source & Conflict Review Drawer, and origin-checked `webBridge.js` |
-| **Landing Page & Personal Vault (`src/web/`)** | `dev` (Priyanshu Half A 18% / Deepak Half B 18% assigned; drafted/verified by Parth & published onto `dev` for immediate backend integration) | `VERIFIED_LOCALLY_MOCK` (merged onto `dev` for Shubh integration; Priyanshu/Deepak onboarding, live QA & `$0` deploy pending) | Raycast dark UI (`docs/DESIGN.md`) + Module 4 Auth (Sign Up, 6-digit SMTP OTP with rate limiting, Login, provider-aware Google/GitHub OAuth setup flow) + Module 5B Extension Detection & 3-Gate Personal Document Vault (`.pdf`/`.docx`/`.txt` upload, pending-fact user review, cascade delete, auto-sync to extension). Verified under `Contract Mock v1.1`; Live mode awaits Shubh's v1.1 backend |
-| **Backend & AI (`src/backend/`)** | `src/backend/` reserved on `dev` for Shubh's PR (`feat/backend-integration` / `feat/backend-langgraph-rag`, Shubh Yadav — 32%) | `CONTRACT_SPECIFIED_PENDING_SHUBH_V1_1` (ready for Shubh's GitHub integration) | FastAPI + 5-node LangGraph + `pgvector`/SQLite backend built on Shubh's laptop; additive OpenAPI `v1.1.0` auth, extension linking, and multi-document vault contract specified in [docs/openapi.yaml](docs/openapi.yaml) and [docs/SHUBH_HANDOFF.md](docs/SHUBH_HANDOFF.md) |
+| **Career Engine** | [`unpaid-npc/hireloop-career-engine`](https://github.com/unpaid-npc/hireloop-career-engine) | `http://127.0.0.1:8001` | **INTERNAL ONLY** (`X-Internal-Api-Key` from `:8002`; zero direct browser calls). Baseline: `@unpaid-npc`; Active optimization: `@shubhyadav4838`. |
+| **FastAPI Gateway** | `src/backend/` | `http://127.0.0.1:8002` | Single authenticated REST gateway (`Authorization: Bearer <JWT>`). Owned by `@shubhyadav4838`. |
+| **Web Workspace & Vault** | `src/web/` | `http://127.0.0.1:5174` | Vite + React candidate workspace, Document Vault & tracker UI. Owned by `@unpaid-npc`. |
+| **Offline Mock Portals** | `test-data/mock-portals/` | `http://127.0.0.1:4174` | Deterministic local ATS HTML fixtures for safe E2E autofill testing. Owned by `@unpaid-npc`. |
 
-> **Scope Honesty Note:** HireLoop AI targets standard HTML/React/Angular/Shadow DOM career forms and major ATS portals, with an honest generic fallback and Manual Copy Drawer. It does **not** claim universal support across cross-origin embedded iframes, login-walled portals, or anti-bot/CAPTCHA interstitials, which it transparently flags rather than bypassing.
-
----
-
-## End-to-End Architecture & Verified Linking Data Flow
-
-```mermaid
-flowchart LR
-  Web["Landing Page & Vault<br/>(src/web/ · :5173)"]
-  Bridge["webBridge.js<br/>(Exact Origin + Fresh Nonce)"]
-  Bg["background.js<br/>(chrome.storage.local token<br/>+ apiClient.js ONLY)"]
-  Content["content.js<br/>(ATS/Generic Engine +<br/>Source/Conflict Drawer)"]
-  Api["FastAPI + LangGraph + pgvector<br/>(docs/openapi.yaml v1.1.0 · :8000)"]
-
-  Web <-- "1. PING / PONG & hl_link_ code<br/>(window.postMessage, exact origin)" --> Bridge
-  Bridge <-- "2. browser.runtime.sendMessage<br/>(sender.url verified)" --> Bg
-  Bg <-- "3. POST /auth/extension-link/exchange<br/>GET /documents, GET /facts, POST /map-fields" --> Api
-  Web <-- "Auth, OTP, OAuth & Vault REST<br/>(Authorization: Bearer JWT)" --> Api
-  Bg <-- "4. Approved facts & mapped fields<br/>(zero tokens leaked to pages)" --> Content
-```
-
-```text
-[Landing Page src/web/] <--(nonce + exact-origin postMessage)--> [webBridge.js]
-         |                                                             |
-  (Bearer Web JWT)                                       (browser.runtime.sendMessage)
-         v                                                             v
-[FastAPI Backend v1.1.0] <---(private extension_token)---> [background.js / apiClient.js]
-  (docs/openapi.yaml)                                                  |
-                                                        (approved facts + mapped fields)
-                                                                       v
-                                                     [content.js on Career Application Page]
-```
+*(Chrome Extension builds to `src/extension/.output/chrome-mv3` and loads unpacked via `chrome://extensions`.)*
 
 ---
 
-## Repository Layout
+## 60-Second Local Quickstart (Windows PowerShell)
 
-```text
-hireloop-ai/
-├── docs/
-│   ├── openapi.yaml                   # Canonical OpenAPI 3.1.0 (v1.1.0) machine-readable API contract
-│   ├── SHUBH_HANDOFF.md               # Windows/PowerShell & Antigravity IDE backend integration guide for Shubh
-│   ├── CONTRACT_PARTH_SHUBH.md        # Engineering contract, backward-compat rules & endpoint status
-│   ├── DESIGN.md                      # Raycast dark design system & UI tokens
-│   ├── SECURITY.md                    # Secret hygiene, OTP/OAuth/bridge/vault security & key rotation
-│   ├── TEAM_TASK.md                   # Approved 32/32/18/18 split, checklists & repository boundaries
-│   └── WORK_ALLOCATION_AND_STATUS.md  # Live allocation, completion snapshot & provenance ledger
-├── src/
-│   ├── web/                           # Raycast landing page, Auth & 3-Gate Document Vault (plain JS + React)
-│   ├── extension/                     # WXT MV3 Chrome extension (plain JS + React, ATS/generic form engine)
-│   └── backend/                       # FastAPI service, 5-node LangGraph & pgvector RAG (Shubh's ownership)
-├── test-data/
-│   └── mock-portals/                  # Offline Greenhouse, Workday & Generic Shadow-DOM/ARIA mock portals
-├── .gitignore
-└── README.md
+**Prerequisites:** **Python 3.13+**, **`uv`**, **Node.js `^22.13.0 || >=23.4.0`** *(do NOT use Node 20 — `:8001` requires Node 22+)*, and **Git**.
+Copy `.env.example` -> `.env` in `src/backend/` and `hireloop-career-engine/` (ensure `PORT=8002` on backend, `PORT=8001` on engine, `CAREER_OPS_INTERNAL_API_KEY` == `INTERNAL_API_KEY`, and `GEMINI_API_KEY` set in both). Never commit `.env` or local SQLite database files.
+
+```powershell
+# 1. Career Engine (:8001 — companion repo: unpaid-npc/hireloop-career-engine)
+cd ..\hireloop-career-engine
+npm install
+npm run start:api
+
+# 2. FastAPI Gateway (:8002)
+cd ..\hireloop-ai\src\backend
+uv sync
+uv run alembic upgrade head
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8002 --reload
+
+# 3. Web Workspace & Document Vault (:5174)
+cd ..\web
+npm install
+npm run dev -- --port 5174
+
+# 4. Chrome Extension (load src/extension/.output/chrome-mv3 in chrome://extensions)
+cd ..\extension
+npm install
+npm run build
+
+# 5. Offline Mock Portals (:4174)
+cd ..\..\test-data\mock-portals
+python -m http.server 4174 --bind 127.0.0.1
+```
+
+### Fast Verification Suite
+
+```powershell
+# Career Engine contract tests (in hireloop-career-engine)
+npm run test:api
+
+# FastAPI Gateway lint & pytest suite
+cd src/backend; uv run ruff check; uv run pytest
+
+# Web Workspace build, lint & contract/vault tests
+cd src/web; npm run build; npm run lint; npm run test:auth; npm run test:vault
+
+# Chrome Extension syntax check, MV3 build & unit/contract tests
+cd src/extension; npm run check; npm run build; npm run test:contract; npm run test:engine; npm run test:bridge
 ```
 
 ---
 
-## Tech Stack
+## Canonical Documentation Index
 
-- **Chrome Extension (`src/extension/`):** WXT Manifest V3, **JavaScript (ES2022) + React 18**, Tailwind CSS v4, Shadow DOM overlays & Review Drawer, IndexedDB PDF store, `DataTransfer` & `MutationObserver`, activeTab on-demand injection, origin-checked `webBridge.js`
-- **Landing Page & Document Vault (`src/web/`):** Vite, **JavaScript (ES2022) + React 18**, Tailwind CSS v4 (Raycast dark tokens in `docs/DESIGN.md`), nonce-verified `extensionBridge.js`, OpenAPI `v1.1.0` `apiAdapter.js` (Live + Contract Mock v1.1)
-- **Backend & AI (`src/backend/`):** Python 3.11+, FastAPI, SQLAlchemy 2.0 + Alembic, PostgreSQL 16 + `pgvector` (portable SQLite dev dialect), Redis/memory cache, 5-Node LangGraph + 5 Deterministic Production Guardrails, Gemini Flash / Ollama
+### Repository 1 — `unpaid-npc/hireloop-ai` (`docs/`)
 
-> **Architecture Decision Note:** Frontend modules (`src/extension/` and `src/web/`) were standardized from TypeScript (in the initial synopsis) to plain JavaScript (ES2022 + React 18) for full-team maintainability and Viva readiness across all four members.
+| Document | Purpose |
+| :--- | :--- |
+| [`docs/CONTRIBUTING_AND_WORKFLOW.md`](docs/CONTRIBUTING_AND_WORKFLOW.md) | 50-50 ownership matrix (`@unpaid-npc` & `@shubhyadav4838`), 4-branch map (`main`, `dev`, `parth-part`, `shubh-part`), conflict-free daily Git loop, release checklist, and locked ports |
+| [`docs/BACKEND_AND_ENGINE_GUIDE.md`](docs/BACKEND_AND_ENGINE_GUIDE.md) | Technical operating manual for FastAPI (`:8002`) & Career Engine (`:8001`): trust boundaries, module anatomy, `:8002` <-> `:8001` route/error mapping, safe modification rules, PowerShell setup, and optimization playbook |
+| [`docs/openapi.yaml`](docs/openapi.yaml) | Machine-readable OpenAPI 3.1.0 REST specification |
+| [`docs/SECURITY.md`](docs/SECURITY.md) | Server-derived `candidate_id` tenant isolation, 2-minute nonce extension pairing, deterministic autofill & `SENSITIVE_FACT_REGEX` guardrails, `422 FACT_CHECK_BLOCKED` Honesty Guard, and zero-secret hygiene |
+| [`docs/STATUS_AND_ROADMAP.md`](docs/STATUS_AND_ROADMAP.md) | Evidence-only capability status matrix (`Working (Local)`, `Partially Working`, `Unverified`, `Missing`) and prioritized milestone backlog |
 
----
+### Repository 2 — `unpaid-npc/hireloop-career-engine`
 
-## `$0` Development Defaults & Free-Tier Limits
-
-- **Zero Paid Services Required:** All extension tests (`test:contract`, `test:engine`, `test:bridge`) and web tests (`test:auth`, `test:vault`) run offline at `$0` using built-in Node assertions and deterministic `Contract Mock v1.1`.
-- **Database & Cache Fallback (`src/backend/`):** Defaults to local SQLite (`aiosqlite`) + in-memory cache; optionally runs on `$0` Neon PostgreSQL + `pgvector` and Upstash Redis free tiers.
-- **Email OTP Delivery (`SMTP_MODE`):** Defaults to `SMTP_MODE=console` in local backend dev (prints 6-digit OTP **strictly to backend terminal stdout** — never returned in HTTP JSON). Setting `SMTP_MODE=smtp` enables real email delivery subject to your free SMTP provider's daily cap.
-- **Optional Social OAuth (Google / GitHub):** Unconfigured by default (`google_oauth: false`, `github_oauth: false`); returns HTTP `503 provider_not_configured` with setup guidance instead of fabricating logins. Free `$0` OAuth app credentials can be added locally in untracked `src/backend/.env`.
-- **Personal Document Vault Caps:** Strictly `.pdf`, `.docx`, and `.txt` only; max **5 MB** (`5,242,880` bytes), max **15 pages** / **50,000 extracted characters**. Documents are used **exclusively for per-user information retrieval — never to train AI models**.
-
----
-
-## Team Ownership & Workload (100% Total)
-
-| Member | Share | Owned Paths & Responsibilities |
-| :--- | :---: | :--- |
-| **Parth Lalit** | **32%** | `src/extension/` (Chrome extension E1–E6 + Modules 1, 2, 3, 5A; mock portals), GitHub repository administration, PR review gatekeeper for `src/backend/` & `src/web/`, live ATS read-only tests, Dec 3 security audit, Nov 28 Milestone 1 & final release merge to `main`, 2-min backup demo video |
-| **Shubh Yadav** | **32%** | `src/backend/` (FastAPI, 5-node LangGraph, `pgvector` RAG B1–B6 + additive v1.1 auth/linking/vault upgrade via `shubh-backend-v2-handoff.zip`), local device verification & GitHub push on `feat/backend-langgraph-rag`, PR into `dev`, optional `$0` Neon/Upstash check, AI accuracy & zero-hallucination evaluation on P1/D1 data, Dec 2 code freeze, backend Viva defense |
-| **Priyanshu Shrivas** | **18%** | `src/web/` **Half A** (Raycast landing page scaffold, `GlassNavbar`, `HeroSection`, `InteractivePreview`, `FeatureGrid`, plus Module 4 Auth UI: `AuthContext`, `AuthModal`, `apiAdapter` auth flows & `npm run test:auth` — via `feat/web-landing-page`, PR reviewed by Parth) + Tasks P1–P4 (`docs/USER_GUIDE.md` via GitHub Web UI) |
-| **Deepak Goyal** | **18%** | `src/web/` **Half B** (`GuardrailsAndBenchmarks`, `SupportedPortals`, `InstallSection`, `Footer`, plus Module 5B `extensionBridge`, 3-Gate `DocumentVaultSection`, `npm run test:vault`, `npm run lint`/`build`, responsive QA, `$0` static deploy — via `feat/web-landing-page`, PR reviewed by Parth) + Tasks D1–D4 (`docs/REFERENCES_AND_OVERVIEW.md` via GitHub Web UI) |
-
----
-
-## Quick Local Prerequisites & Setup
-
-- **Node.js 20+** (for `src/web` and `src/extension`)
-- **Python 3.11+** (for `src/backend` and `verify_v1_1_contract.py`)
-- **Optional:** PostgreSQL 16 (`pgvector`) and Redis (local or `$0` Neon/Upstash free tiers)
-
-1. Copy secret-free environment templates to untracked local `.env` files:
-   - `src/extension/.env.example` → `src/extension/.env`
-   - `src/web/.env.example` → `src/web/.env.local` (defaults to `VITE_API_MODE=mock`; switch to `live` when Shubh's v1.1 backend runs)
-   - `src/backend/.env.example` → `src/backend/.env` (backend secrets live ONLY here)
-2. Review [docs/SECURITY.md](docs/SECURITY.md) — **never** commit `.env` files, **never** place secrets in client bundles, and use **100% synthetic test data only**.
+| Document | Purpose |
+| :--- | :--- |
+| [`hireloop-career-engine/README.md`](https://github.com/unpaid-npc/hireloop-career-engine/blob/dev/README.md) | Stateless Career Engine overview, Node `^22.13.0 \|\| >=23.4.0` runtime setup, and `npm run start:api` / `npm run test:api` quickstart |
+| [`hireloop-career-engine/docs/INTERNAL_API_CONTRACT.md`](https://github.com/unpaid-npc/hireloop-career-engine/blob/dev/docs/INTERNAL_API_CONTRACT.md) | Loopback `/internal/*` endpoint schemas, `X-Internal-Api-Key` constant-time auth, and `422 FACT_CHECK_BLOCKED` error payloads |
+| [`hireloop-career-engine/docs/ARCHITECTURE_AND_OPTIMIZATION.md`](https://github.com/unpaid-npc/hireloop-career-engine/blob/dev/docs/ARCHITECTURE_AND_OPTIMIZATION.md) | Internal pipeline architecture, ephemeral `os.tmpdir()` lifecycle, Playwright Chromium PDF rendering, and scaling roadmap |

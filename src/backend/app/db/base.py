@@ -145,6 +145,13 @@ async def init_db_tables() -> None:
     engine = get_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if engine.dialect.name == "sqlite":
+            cols_res = await conn.execute(text("PRAGMA table_info(candidate_documents)"))
+            col_names = {row[1] for row in cols_res.fetchall()}
+            if "file_bytes" not in col_names:
+                await conn.execute(
+                    text("ALTER TABLE candidate_documents ADD COLUMN file_bytes BLOB")
+                )
 
 
 async def check_db_connection() -> bool:

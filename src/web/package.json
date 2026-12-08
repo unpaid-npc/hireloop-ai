@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "package:extension": "node scripts/packageExtensionZip.mjs",
     "lint": "oxlint",
     "test:auth": "node scripts/verifyAuthAdapter.mjs",
     "test:vault": "node scripts/verifyDocumentVault.mjs",
+    "test:phase-b": "node scripts/verifyPhaseBWeb.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

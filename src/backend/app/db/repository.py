@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -15,7 +16,11 @@ from app.db.models import (
     ResumeSemanticChunk,
     WorkExperience,
 )
-from app.services.embeddings import cosine_similarity
+from app.services.embeddings import (
+    compute_label_hash,
+    cosine_similarity,
+    normalize_label_loose,
+)
 
 try:
     import logfire
@@ -310,18 +315,33 @@ async def list_learned_qa(
     return list(result.scalars().all())
 
 
+async def delete_learned_qa_for_candidate(
+    session: AsyncSession,
+    candidate_id: str,
+) -> int:
+    """Delete all learned Q&A vectors strictly scoped to candidate_id."""
+    cid = _require_candidate_id(candidate_id)
+    result = await session.execute(
+        delete(LearnedQaVector).where(LearnedQaVector.candidate_id == cid)
+    )
+    await session.commit()
+    return int(result.rowcount or 0)
+
+
 async def search_learned_qa(
     session: AsyncSession,
     candidate_id: str,
     query_embedding: list[float],
-    threshold: float = 0.86,
+    threshold: float = 0.82,
     limit: int = 3,
+    query_label: str = "",
     *,
     exclude_role_specific: bool = False,
 ) -> list[tuple[LearnedQaVector, float]]:
-    """Tenant-scoped semantic search over learned_qa_vectors (pgvector or SQLite cosine)."""
+    """Tenant-scoped semantic + normalized label fallback search over learned_qa_vectors."""
     cid = _require_candidate_id(candidate_id)
-    if not query_embedding or limit <= 0:
+    cleaned_query_label = (query_label or "").strip()
+    if limit <= 0 or (not query_embedding and not cleaned_query_label):
         return []
 
     with _safe_span(
@@ -334,41 +354,66 @@ async def search_learned_qa(
         bind = session.get_bind()
         dialect_name = bind.dialect.name if bind is not None else "sqlite"
 
-        filters = [
-            LearnedQaVector.candidate_id == cid,
-            LearnedQaVector.embedding.is_not(None),
-        ]
+        base_filters = [LearnedQaVector.candidate_id == cid]
         if exclude_role_specific:
-            filters.append(~LearnedQaVector.category.startswith("ROLE_SPECIFIC"))
+            base_filters.append(~LearnedQaVector.category.startswith("ROLE_SPECIFIC"))
 
-        if dialect_name == "postgresql":
-            distance_expr = LearnedQaVector.embedding.cosine_distance(query_embedding)
-            stmt = (
-                select(LearnedQaVector, (1.0 - distance_expr).label("similarity"))
-                .where(*filters)
-                .order_by(distance_expr.asc())
-                .limit(max(limit * 3, limit))
-            )
-            rows = (await session.execute(stmt)).all()
-            matches = [
-                (row[0], float(row[1]))
-                for row in rows
-                if row[1] is not None and float(row[1]) >= threshold
-            ][:limit]
-            if span is not None:
-                span.set_attribute("hit_count", len(matches))
-            return matches
+        merged_by_id: dict[int, tuple[LearnedQaVector, float]] = {}
 
-        result = await session.execute(select(LearnedQaVector).where(*filters))
-        scored: list[tuple[LearnedQaVector, float]] = []
-        for record in result.scalars().all():
-            if not record.embedding:
-                continue
-            sim = cosine_similarity(record.embedding, query_embedding)
-            if sim >= threshold:
-                scored.append((record, sim))
+        if query_embedding:
+            vec_filters = [*base_filters, LearnedQaVector.embedding.is_not(None)]
+            if dialect_name == "postgresql":
+                distance_expr = LearnedQaVector.embedding.cosine_distance(query_embedding)
+                stmt = (
+                    select(LearnedQaVector, (1.0 - distance_expr).label("similarity"))
+                    .where(*vec_filters)
+                    .order_by(distance_expr.asc())
+                    .limit(max(limit * 3, limit))
+                )
+                rows = (await session.execute(stmt)).all()
+                for row in rows:
+                    if row[1] is not None and float(row[1]) >= threshold:
+                        merged_by_id[row[0].id] = (row[0], float(row[1]))
+            else:
+                result = await session.execute(select(LearnedQaVector).where(*vec_filters))
+                for record in result.scalars().all():
+                    if not record.embedding:
+                        continue
+                    sim = cosine_similarity(record.embedding, query_embedding)
+                    if sim >= threshold:
+                        merged_by_id[record.id] = (record, sim)
 
-        scored.sort(key=lambda pair: pair[1], reverse=True)
+        if cleaned_query_label:
+            query_hash = compute_label_hash(cleaned_query_label)
+            norm_query = normalize_label_loose(cleaned_query_label)
+            query_tokens = set(norm_query.split()) if norm_query else set()
+
+            all_res = await session.execute(select(LearnedQaVector).where(*base_filters))
+            for record in all_res.scalars().all():
+                norm_rec = normalize_label_loose(record.label_text)
+                fallback_score = 0.0
+
+                if record.normalized_label_hash == query_hash or (
+                    norm_query and norm_rec == norm_query
+                ):
+                    fallback_score = 1.0
+                elif norm_query and norm_rec:
+                    seq_ratio = SequenceMatcher(None, norm_query, norm_rec).ratio()
+                    rec_tokens = set(norm_rec.split())
+                    union_len = len(query_tokens | rec_tokens)
+                    jaccard = (
+                        len(query_tokens & rec_tokens) / union_len if union_len > 0 else 0.0
+                    )
+                    fuzzy_score = max(seq_ratio, jaccard)
+                    if fuzzy_score >= 0.82:
+                        fallback_score = max(0.90, fuzzy_score)
+
+                if fallback_score >= threshold:
+                    prev = merged_by_id.get(record.id)
+                    if prev is None or fallback_score > prev[1]:
+                        merged_by_id[record.id] = (record, fallback_score)
+
+        scored = sorted(merged_by_id.values(), key=lambda pair: pair[1], reverse=True)
         matches = scored[:limit]
         if span is not None:
             span.set_attribute("hit_count", len(matches))
@@ -398,6 +443,8 @@ async def search_resume_chunks(
     candidate_id: str,
     query_embedding: list[float],
     top_k: int = 3,
+    *,
+    vault_only: bool = False,
 ) -> list[tuple[ResumeSemanticChunk, float]]:
     """Tenant-scoped Top-K semantic search over resume_semantic_chunks."""
     cid = _require_candidate_id(candidate_id)
@@ -408,18 +455,24 @@ async def search_resume_chunks(
         "db.search_resume_chunks",
         candidate_id=cid,
         top_k=top_k,
+        vault_only=vault_only,
     ) as span:
         bind = session.get_bind()
         dialect_name = bind.dialect.name if bind is not None else "sqlite"
+
+        vault_prefix = f"{cid}:vault_%"
+        filters = [
+            ResumeSemanticChunk.candidate_id == cid,
+            ResumeSemanticChunk.embedding.is_not(None),
+        ]
+        if vault_only:
+            filters.append(ResumeSemanticChunk.chunk_id.like(vault_prefix))
 
         if dialect_name == "postgresql":
             distance_expr = ResumeSemanticChunk.embedding.cosine_distance(query_embedding)
             stmt = (
                 select(ResumeSemanticChunk, (1.0 - distance_expr).label("similarity"))
-                .where(
-                    ResumeSemanticChunk.candidate_id == cid,
-                    ResumeSemanticChunk.embedding.is_not(None),
-                )
+                .where(*filters)
                 .order_by(distance_expr.asc())
                 .limit(top_k)
             )
@@ -429,12 +482,7 @@ async def search_resume_chunks(
                 span.set_attribute("hit_count", len(matches))
             return matches
 
-        result = await session.execute(
-            select(ResumeSemanticChunk).where(
-                ResumeSemanticChunk.candidate_id == cid,
-                ResumeSemanticChunk.embedding.is_not(None),
-            )
-        )
+        result = await session.execute(select(ResumeSemanticChunk).where(*filters))
         scored: list[tuple[ResumeSemanticChunk, float]] = []
         for chunk in result.scalars().all():
             if not chunk.embedding:

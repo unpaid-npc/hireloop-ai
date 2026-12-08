@@ -5,11 +5,30 @@ import {
   normalizeHealthResponse,
   normalizeMappedField,
 } from './contractAdapter';
-import { base64ToUint8Array, validatePdfBytes } from './documentStore';
+import {
+  base64ToUint8Array,
+  uint8ArrayToBase64,
+  validatePdfBytes,
+} from './documentStore';
 
 export const STORAGE_KEY_API_CONFIG = 'hireloop_api_config';
 export const STORAGE_KEY_QUEUED_EDITS = 'hireloop_queued_edits';
-export const DEFAULT_LANDING_PAGE_URL = 'http://127.0.0.1:5173';
+export const STORAGE_KEY_WEB_APP_ORIGIN = 'webAppOrigin';
+export const STORAGE_KEY_AUTOFILL_SOURCE_MODE = 'autofillSourceMode';
+export const DEFAULT_AUTOFILL_SOURCE_MODE = 'vault_plus_site_memory';
+export const DEFAULT_LANDING_PAGE_URL = 'http://127.0.0.1:5174';
+export const DEFAULT_PHASE_B_API_BASE_URL = 'http://127.0.0.1:8002';
+export const MAX_MAP_FIELDS_BATCH_SIZE = 25;
+
+const ALLOWED_VAULT_UPLOAD_EXTENSIONS = new Set(['.pdf', '.docx', '.txt']);
+const VALID_VAULT_DOC_CATEGORIES = new Set([
+  'resume',
+  'cover_letter',
+  'personal_record',
+  'academic',
+  'other',
+]);
+const MAX_VAULT_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 const DEFAULT_AUTH_TOKEN = 'dev-token-cand_01_aarav';
 const DEFAULT_API_MODE = 'live';
@@ -20,7 +39,7 @@ function getEnvDefaultBaseUrl() {
   const raw =
     typeof configured === 'string' && configured.trim().length > 0
       ? configured.trim()
-      : 'http://127.0.0.1:8000';
+      : DEFAULT_PHASE_B_API_BASE_URL;
   return raw.replace(/\/+$/, '');
 }
 
@@ -69,15 +88,28 @@ export function validateLandingPageUrl(rawUrl) {
 
 export async function getApiConfig() {
   const defaultBaseUrl = getEnvDefaultBaseUrl();
-  const stored = await browser.storage.local.get(STORAGE_KEY_API_CONFIG);
+  const stored = await browser.storage.local.get([
+    STORAGE_KEY_API_CONFIG,
+    STORAGE_KEY_WEB_APP_ORIGIN,
+  ]);
   const raw = stored[STORAGE_KEY_API_CONFIG];
+
+  let storedWebAppOrigin = null;
+  const rawWebAppOrigin = stored[STORAGE_KEY_WEB_APP_ORIGIN];
+  if (typeof rawWebAppOrigin === 'string' && rawWebAppOrigin.trim().length > 0) {
+    try {
+      storedWebAppOrigin = validateLandingPageUrl(rawWebAppOrigin);
+    } catch {
+      storedWebAppOrigin = null;
+    }
+  }
 
   if (typeof raw !== 'object' || raw === null) {
     return {
       base_url: defaultBaseUrl,
       auth_token: DEFAULT_AUTH_TOKEN,
       apiMode: DEFAULT_API_MODE,
-      landingPageUrl: DEFAULT_LANDING_PAGE_URL,
+      landingPageUrl: storedWebAppOrigin || DEFAULT_LANDING_PAGE_URL,
     };
   }
 
@@ -97,22 +129,53 @@ export async function getApiConfig() {
 
   const apiMode = normalizeApiMode(raw.apiMode ?? raw.api_mode);
 
-  let landingPageUrl = DEFAULT_LANDING_PAGE_URL;
+  let landingPageUrl = storedWebAppOrigin || DEFAULT_LANDING_PAGE_URL;
   const rawLanding = raw.landingPageUrl ?? raw.landing_page_url;
   if (typeof rawLanding === 'string' && rawLanding.trim().length > 0) {
     try {
       landingPageUrl = validateLandingPageUrl(rawLanding);
     } catch {
-      landingPageUrl = DEFAULT_LANDING_PAGE_URL;
+      landingPageUrl = storedWebAppOrigin || DEFAULT_LANDING_PAGE_URL;
     }
   }
 
-  return {
+  let needsPersist = false;
+  if (
+    storedWebAppOrigin &&
+    /^http:\/\/(?:127\.0\.0\.1|localhost):5173$/i.test(landingPageUrl)
+  ) {
+    landingPageUrl = storedWebAppOrigin;
+    needsPersist = true;
+  }
+
+  const isPhaseBOrigin =
+    /^http:\/\/(?:127\.0\.0\.1|localhost):5174$/i.test(storedWebAppOrigin || '') ||
+    /^http:\/\/(?:127\.0\.0\.1|localhost):5174$/i.test(landingPageUrl);
+
+  if (
+    isPhaseBOrigin &&
+    /^http:\/\/(?:127\.0\.0\.1|localhost):8000$/i.test(baseUrl)
+  ) {
+    baseUrl = DEFAULT_PHASE_B_API_BASE_URL;
+    needsPersist = true;
+  }
+
+  const config = {
     base_url: baseUrl,
     auth_token: authToken,
     apiMode,
     landingPageUrl,
   };
+
+  if (needsPersist) {
+    try {
+      await browser.storage.local.set({ [STORAGE_KEY_API_CONFIG]: config });
+    } catch {
+      // Best-effort migration persistence
+    }
+  }
+
+  return config;
 }
 
 export async function saveApiConfig(input) {
@@ -189,7 +252,10 @@ export async function fetchWithTimeout(
       signal: controller.signal,
     });
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
+    if (
+      (error instanceof DOMException && error.name === 'AbortError') ||
+      (error && typeof error === 'object' && error.name === 'AbortError')
+    ) {
       throw new Error(`Request timed out after ${timeoutMs}ms`);
     }
     throw error;
@@ -272,28 +338,89 @@ export async function callMapFields(payload, overrideConfig) {
     };
   }
 
-  const response = await fetchWithTimeout(
-    `${config.base_url}/api/v1/map-fields`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.auth_token}`,
-      },
-      body: JSON.stringify(payload),
-    },
-    12000,
-  );
-
-  if (!response.ok) {
-    throw new Error(await readErrorDetail(response));
+  const allFields = Array.isArray(payload?.fields) ? payload.fields : [];
+  if (allFields.length === 0) {
+    return { mapped_fields: [] };
   }
 
-  const body = await response.json();
-  const rawList = Array.isArray(body.mapped_fields) ? body.mapped_fields : [];
-  const mapped_fields = rawList.map(normalizeMappedField).filter(Boolean);
+  const batches = [];
+  for (let i = 0; i < allFields.length; i += MAX_MAP_FIELDS_BATCH_SIZE) {
+    batches.push(allFields.slice(i, i + MAX_MAP_FIELDS_BATCH_SIZE));
+  }
 
-  return { mapped_fields };
+  const pageContextPayload =
+    payload?.page_context && typeof payload.page_context === 'object'
+      ? {
+          job_title: String(payload.page_context.job_title || '').slice(0, 160),
+          company_name: String(payload.page_context.company_name || '').slice(0, 120),
+          job_description_excerpt: String(
+            payload.page_context.job_description_excerpt || '',
+          ).slice(0, 1200),
+        }
+      : undefined;
+
+  const profileContextPayload =
+    payload?.profile_context && typeof payload.profile_context === 'object'
+      ? payload.profile_context
+      : undefined;
+
+  const batchPromise = Promise.all(
+    batches.map(async (batchFields) => {
+      const requestBody = {
+        portal_domain: payload.portal_domain,
+        fields: batchFields,
+        use_learned_qa: payload?.use_learned_qa !== false,
+      };
+      if (pageContextPayload) {
+        requestBody.page_context = pageContextPayload;
+      }
+      if (profileContextPayload) {
+        requestBody.profile_context = profileContextPayload;
+      }
+
+      const response = await fetchWithTimeout(
+        `${config.base_url}/api/v1/map-fields`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${config.auth_token}`,
+          },
+          body: JSON.stringify(requestBody),
+        },
+        15000,
+      );
+
+      if (!response.ok) {
+        const err = new Error(await readErrorDetail(response));
+        err.httpStatus = response.status;
+        throw err;
+      }
+
+      const body = await response.json();
+      const rawList = Array.isArray(body.mapped_fields)
+        ? body.mapped_fields
+        : [];
+      return rawList.map(normalizeMappedField).filter(Boolean);
+    }),
+  );
+
+  let capTimer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    capTimer = setTimeout(() => {
+      reject(new Error('Request timed out after 15000ms'));
+    }, 15000);
+  });
+
+  try {
+    const batchResults = await Promise.race([batchPromise, timeoutPromise]);
+    const mapped_fields = batchResults.flat();
+    return { mapped_fields };
+  } finally {
+    if (capTimer) {
+      clearTimeout(capTimer);
+    }
+  }
 }
 
 export async function callLearnEdits(payload, overrideConfig) {
@@ -303,43 +430,107 @@ export async function callLearnEdits(payload, overrideConfig) {
     return mock.learnEdits(payload);
   }
 
+  const allEdits = Array.isArray(payload?.edits) ? payload.edits : [];
+  if (allEdits.length === 0) {
+    return {
+      saved_count: 0,
+      skipped_sensitive_count: 0,
+      updated_profile_fields: [],
+    };
+  }
+
+  let totalSaved = 0;
+  let totalSkipped = 0;
+  const updatedProfileFields = new Set();
+
+  for (let i = 0; i < allEdits.length; i += MAX_MAP_FIELDS_BATCH_SIZE) {
+    const batchEdits = allEdits.slice(i, i + MAX_MAP_FIELDS_BATCH_SIZE);
+    const response = await fetchWithTimeout(
+      `${config.base_url}/api/v1/learn-edits`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${config.auth_token}`,
+        },
+        body: JSON.stringify({
+          portal_domain: payload.portal_domain,
+          edits: batchEdits,
+        }),
+      },
+      DEFAULT_TIMEOUT_MS,
+    );
+
+    if (!response.ok) {
+      const err = new Error(await readErrorDetail(response));
+      err.httpStatus = response.status;
+      throw err;
+    }
+
+    const body = await response.json();
+    const savedCount =
+      typeof body.saved_count === 'number'
+        ? body.saved_count
+        : typeof body.learned_count === 'number'
+          ? body.learned_count
+          : batchEdits.length;
+    const skippedCount =
+      typeof body.skipped_sensitive_count === 'number'
+        ? body.skipped_sensitive_count
+        : typeof body.skipped_count === 'number'
+          ? body.skipped_count
+          : 0;
+
+    totalSaved += savedCount;
+    totalSkipped += skippedCount;
+    if (Array.isArray(body.updated_profile_fields)) {
+      for (const f of body.updated_profile_fields) {
+        updatedProfileFields.add(f);
+      }
+    }
+  }
+
+  return {
+    saved_count: totalSaved,
+    skipped_sensitive_count: totalSkipped,
+    updated_profile_fields: Array.from(updatedProfileFields),
+  };
+}
+
+/**
+ * Deletes all tenant-scoped learned website Q&A rows on the backend (`DELETE /api/v1/learned-memory`).
+ */
+export async function callClearLearnedMemory(overrideConfig) {
+  const config = await resolveConfig(overrideConfig);
+  if (config.apiMode === 'mock') {
+    return { ok: true, supported: true, deleted_count: 0, cleared: true };
+  }
+
   const response = await fetchWithTimeout(
-    `${config.base_url}/api/v1/learn-edits`,
+    `${config.base_url}/api/v1/learned-memory`,
     {
-      method: 'POST',
+      method: 'DELETE',
       headers: {
-        'Content-Type': 'application/json',
         Authorization: `Bearer ${config.auth_token}`,
       },
-      body: JSON.stringify(payload),
     },
     DEFAULT_TIMEOUT_MS,
   );
+
+  if (response.status === 404 || response.status === 501) {
+    return { ok: true, supported: false, deleted_count: 0, cleared: false };
+  }
 
   if (!response.ok) {
     throw new Error(await readErrorDetail(response));
   }
 
   const body = await response.json();
-  const savedCount =
-    typeof body.saved_count === 'number'
-      ? body.saved_count
-      : typeof body.learned_count === 'number'
-        ? body.learned_count
-        : payload.edits.length;
-  const skippedCount =
-    typeof body.skipped_sensitive_count === 'number'
-      ? body.skipped_sensitive_count
-      : typeof body.skipped_count === 'number'
-        ? body.skipped_count
-        : 0;
-
   return {
-    saved_count: savedCount,
-    skipped_sensitive_count: skippedCount,
-    updated_profile_fields: Array.isArray(body.updated_profile_fields)
-      ? body.updated_profile_fields
-      : [],
+    ok: true,
+    supported: true,
+    deleted_count: Number(body?.deleted_count || 0),
+    cleared: body?.cleared !== false,
   };
 }
 
@@ -584,6 +775,192 @@ export async function fetchApprovedFacts(config) {
     ok: true,
     supported: true,
     facts: normalizeApprovedFacts(body),
+  };
+}
+
+function inferVaultMimeType(ext, providedMime) {
+  if (typeof providedMime === 'string' && providedMime.trim().length > 0) {
+    return providedMime.trim();
+  }
+  if (ext === '.pdf') {
+    return 'application/pdf';
+  }
+  if (ext === '.docx') {
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  }
+  return 'text/plain';
+}
+
+/**
+ * Uploads a document (.pdf, .docx, .txt) to the Document Vault (`POST /api/v1/documents/upload`)
+ * using the linked extension Bearer token so extracted facts enter review in the Vault.
+ */
+export async function uploadVaultDocument(
+  overrideConfig,
+  {
+    file_name,
+    mime_type = '',
+    doc_category = 'personal_record',
+    base64_data,
+  } = {},
+) {
+  const resolved = await resolveConfig(overrideConfig);
+  const cleanName = typeof file_name === 'string' ? file_name.trim() : '';
+  const dotIdx = cleanName.lastIndexOf('.');
+  const ext = dotIdx >= 0 ? cleanName.slice(dotIdx).toLowerCase() : '';
+
+  if (!cleanName || !ALLOWED_VAULT_UPLOAD_EXTENSIONS.has(ext)) {
+    throw new Error(
+      'Unsupported file type. Allowed formats: .pdf, .docx, .txt.',
+    );
+  }
+
+  if (typeof base64_data !== 'string' || !base64_data.trim()) {
+    throw new Error('Selected file is empty (0 bytes).');
+  }
+
+  const bytes = base64ToUint8Array(base64_data);
+  if (bytes.byteLength === 0) {
+    throw new Error('Selected file is empty (0 bytes).');
+  }
+  if (bytes.byteLength > MAX_VAULT_UPLOAD_BYTES) {
+    throw new Error('File exceeds the 5 MB size limit.');
+  }
+
+  if (ext === '.pdf') {
+    validatePdfBytes(bytes);
+  }
+
+  const category = VALID_VAULT_DOC_CATEGORIES.has(doc_category)
+    ? doc_category
+    : 'personal_record';
+
+  if (resolved.apiMode === 'mock') {
+    const nowId = Date.now();
+    return {
+      ok: true,
+      document: {
+        document_id: `doc_mock_${nowId}`,
+        filename: cleanName,
+        mime_type: inferVaultMimeType(ext, mime_type),
+        doc_category: category,
+        size_bytes: bytes.byteLength,
+        status: 'pending_review',
+        uploaded_at: new Date().toISOString(),
+        pending_facts_count: 2,
+        approved_facts_count: 0,
+      },
+      pending_facts: [
+        {
+          fact_id: `fact_mock_${nowId}_1`,
+          fact_key: 'document_upload',
+          fact_label: 'Uploaded Document',
+          fact_value: cleanName,
+          approval_status: 'pending_review',
+        },
+        {
+          fact_id: `fact_mock_${nowId}_2`,
+          fact_key: 'category',
+          fact_label: 'Category',
+          fact_value: category,
+          approval_status: 'pending_review',
+        },
+      ],
+    };
+  }
+
+  const safeBytes = new Uint8Array(bytes.byteLength);
+  safeBytes.set(bytes);
+  const blob = new Blob([safeBytes], {
+    type: inferVaultMimeType(ext, mime_type),
+  });
+
+  const formData = new FormData();
+  formData.append('file', blob, cleanName);
+  formData.append('doc_category', category);
+
+  const response = await fetchWithTimeout(
+    `${resolved.base_url}/api/v1/documents/upload`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resolved.auth_token}`,
+      },
+      body: formData,
+    },
+    20000,
+  );
+
+  if (!response.ok) {
+    const err = new Error(await readErrorDetail(response));
+    err.httpStatus = response.status;
+    throw err;
+  }
+
+  const body = await response.json();
+  return {
+    ok: true,
+    document: body.document || null,
+    pending_facts: Array.isArray(body.pending_facts) ? body.pending_facts : [],
+  };
+}
+
+/**
+ * Downloads raw bytes for a tenant-owned Vault document (`GET /api/v1/documents/{document_id}/download`).
+ */
+export async function downloadVaultDocument(overrideConfig, documentId) {
+  const resolved = await resolveConfig(overrideConfig);
+  const cleanId = typeof documentId === 'string' ? documentId.trim() : '';
+  if (!cleanId) {
+    return { ok: false, status: 400, error: 'Missing document_id' };
+  }
+
+  if (resolved.apiMode === 'mock') {
+    return { ok: false, status: 404, error: 'Vault binary download unavailable in mock mode' };
+  }
+
+  const response = await fetchWithTimeout(
+    `${resolved.base_url}/api/v1/documents/${encodeURIComponent(cleanId)}/download`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${resolved.auth_token}`,
+      },
+    },
+    20000,
+  );
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      status: response.status,
+      error: await readErrorDetail(response),
+    };
+  }
+
+  const arrayBuffer = await response.arrayBuffer();
+  if (
+    arrayBuffer.byteLength === 0 ||
+    arrayBuffer.byteLength > MAX_VAULT_UPLOAD_BYTES
+  ) {
+    return {
+      ok: false,
+      status: 422,
+      error: 'Downloaded document is empty or exceeds the 5 MB limit.',
+    };
+  }
+
+  const rawContentType = response.headers.get('content-type') || '';
+  const mimeType = rawContentType.split(';')[0].trim() || 'application/octet-stream';
+  const headerFileName = (response.headers.get('x-document-filename') || '').trim();
+
+  return {
+    ok: true,
+    status: response.status,
+    base64_data: uint8ArrayToBase64(new Uint8Array(arrayBuffer)),
+    mime_type: mimeType,
+    file_name: headerFileName || null,
+    size_bytes: arrayBuffer.byteLength,
   };
 }
 
