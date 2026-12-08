@@ -1379,8 +1379,10 @@ export async function uploadDocument(
           : 'text/plain';
 
     let pendingFacts = [];
+    let mockExtractedText = '';
     if (validation.extension === '.txt') {
       const text = await readTextFromFileLike(file);
+      mockExtractedText = String(text || '').slice(0, MAX_EXTRACTED_CHARS);
       pendingFacts = extractPendingFactsFromPlainText(
         text,
         documentId,
@@ -1406,6 +1408,7 @@ export async function uploadDocument(
       uploaded_at: new Date(nowMs).toISOString(),
       pending_facts_count: pendingFacts.length,
       approved_facts_count: 0,
+      ...(mockExtractedText ? { extracted_text: mockExtractedText } : {}),
     };
 
     state.documents.unshift(docRecord);
@@ -1428,6 +1431,79 @@ export async function uploadDocument(
     headers: { Authorization: `Bearer ${authToken}` },
     body: formData,
   });
+}
+
+function buildMockDocumentText(doc, facts) {
+  if (doc.doc_category === 'resume' || /resume|cv/i.test(doc.filename || '')) {
+    return [
+      '# Aarav Sharma',
+      'Email: aarav.synthetic@example.com',
+      '',
+      '## Summary',
+      'Senior Backend Engineer with 6 years of experience in Python and FastAPI microservices.',
+      '',
+      '## Work Experience',
+      '### FinStack Labs — Bengaluru, India',
+      '**Senior Backend Engineer** · Feb 2022 – Present',
+      '- Built Python and FastAPI microservices in production.',
+      '- Reduced API latency 40% across 12 FastAPI microservices.',
+      '',
+      '## Education',
+      '- B.Tech Computer Science, GLA University (2020)',
+      '',
+      '## Skills',
+      '- Backend: Python, FastAPI, PostgreSQL',
+    ].join('\n');
+  }
+
+  const relatedFacts = Array.isArray(facts)
+    ? facts.filter((f) => f.source_document_id === doc.document_id)
+    : [];
+  const lines = [`# ${doc.filename || 'Document'}`];
+  for (const fact of relatedFacts) {
+    lines.push(`${fact.fact_label}: ${fact.fact_value}`);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * GET /api/v1/documents/{document_id}/text
+ */
+export async function getDocumentText(token, documentId, options = {}) {
+  const authToken = requireAuthToken(token);
+  const cleanId = typeof documentId === 'string' ? documentId.trim() : '';
+  if (!cleanId) {
+    throw new ApiError(404, 'not_found', 'Document not found.');
+  }
+  const { apiMode, apiBaseUrl } = resolveRuntimeOptions(options);
+
+  if (apiMode !== 'live') {
+    const state = loadMockVaultState();
+    const doc = state.documents.find((d) => d.document_id === cleanId);
+    if (!doc) {
+      throw new ApiError(404, 'not_found', 'Document not found.');
+    }
+    const extractedText =
+      typeof doc.extracted_text === 'string' && doc.extracted_text.length > 0
+        ? doc.extracted_text
+        : buildMockDocumentText(doc, state.facts);
+    return {
+      document_id: doc.document_id,
+      filename: doc.filename,
+      doc_category: doc.doc_category,
+      extracted_text: extractedText,
+      char_count: extractedText.length,
+    };
+  }
+
+  return requestLiveJson(
+    apiBaseUrl,
+    `/api/v1/documents/${encodeURIComponent(cleanId)}/text`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${authToken}` },
+    },
+  );
 }
 
 /**

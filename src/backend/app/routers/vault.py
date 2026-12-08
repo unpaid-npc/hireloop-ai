@@ -481,6 +481,32 @@ async def download_document(
     )
 
 
+@router.get("/api/v1/documents/{document_id}/text")
+async def get_document_text(
+    document_id: str,
+    candidate_id: Annotated[str, Depends(get_current_candidate_id)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Any:
+    doc_res = await session.execute(
+        select(CandidateDocument).where(
+            CandidateDocument.document_id == document_id,
+            CandidateDocument.candidate_id == candidate_id,
+        )
+    )
+    doc = doc_res.scalar_one_or_none()
+    if doc is None:
+        return _err(status.HTTP_404_NOT_FOUND, "not_found", "Document not found.")
+
+    extracted = doc.extracted_text or ""
+    return {
+        "document_id": doc.document_id,
+        "filename": doc.filename,
+        "doc_category": doc.doc_category,
+        "extracted_text": extracted,
+        "char_count": len(extracted),
+    }
+
+
 @router.get("/api/v1/documents/{document_id}/facts")
 async def get_document_facts(
     document_id: str,

@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Compass,
   Download,
+  ExternalLink,
   FileCheck2,
   FolderLock,
   Info,
@@ -18,10 +19,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '../context/useAuth.js';
-import { listApprovedFacts, listDocuments } from '../services/apiAdapter.js';
+import {
+  getDocumentText,
+  listApprovedFacts,
+  listDocuments,
+} from '../services/apiAdapter.js';
 import {
   APPLICATION_STATUSES,
   DEFAULT_PHASE_B_DEV_TOKEN,
@@ -54,6 +59,8 @@ const STATUS_LABELS = Object.freeze({
   withdrawn: 'Withdrawn',
 });
 
+const SAMPLE_SOURCE_ID = '__sample__';
+
 const SAMPLE_RESUME_TEXT = [
   '# Aarav Sharma',
   'Email: aarav.synthetic@example.com',
@@ -74,10 +81,217 @@ const SAMPLE_RESUME_TEXT = [
   '- Backend: Python, FastAPI',
 ].join('\n');
 
+const SAMPLE_JD_TEXT =
+  'Seeking a Senior Backend Engineer with 4+ years in Python, FastAPI, and PostgreSQL. Remote-friendly team.';
+
 const SAMPLE_BULLET_VERIFIED =
   'Reduced API latency 40% across 12 FastAPI microservices.';
 const SAMPLE_BULLET_EXAGGERATED =
   'Boosted global revenue 999% across 500k users on Kubernetes.';
+
+const SCAN_PRESETS = Object.freeze([
+  {
+    label: 'Cohere (Ashby)',
+    company: 'Cohere',
+    url: 'https://jobs.ashbyhq.com/cohere',
+    provider: 'ashby',
+  },
+  {
+    label: 'Stripe (Greenhouse)',
+    company: 'Stripe',
+    url: 'https://boards.greenhouse.io/stripe',
+    provider: 'greenhouse',
+  },
+  {
+    label: 'Palantir (Lever)',
+    company: 'Palantir',
+    url: 'https://jobs.lever.co/palantir',
+    provider: 'lever',
+  },
+]);
+
+const EVAL_BLOCK_DEFS = Object.freeze([
+  { key: 'b_cv_match', title: 'CV & Experience Match' },
+  { key: 'e_customization_plan', title: 'Resume Customization Plan' },
+  { key: 'f_interview_plan', title: 'Interview Preparation Plan' },
+  { key: 'g_posting_legitimacy', title: 'Posting Legitimacy Check' },
+]);
+
+function pickBestResumeDocument(docs) {
+  if (!Array.isArray(docs) || docs.length === 0) {
+    return null;
+  }
+  const byCategory = docs.find((d) => d.doc_category === 'resume');
+  if (byCategory) {
+    return byCategory;
+  }
+  const byFilename = docs.find((d) =>
+    /resume|cv/i.test(String(d.filename || '')),
+  );
+  if (byFilename) {
+    return byFilename;
+  }
+  return docs[0];
+}
+
+function extractIdentityFromApprovedFacts(facts, preferredDocId) {
+  if (!Array.isArray(facts) || facts.length === 0) {
+    return { fullName: '', email: '' };
+  }
+
+  const orderedFacts = preferredDocId
+    ? [
+        ...facts.filter((f) => f.source_document_id === preferredDocId),
+        ...facts.filter((f) => f.source_document_id !== preferredDocId),
+      ]
+    : facts;
+
+  const findFact = (keys) => {
+    const keySet = new Set(keys);
+    const hit = orderedFacts.find(
+      (f) =>
+        keySet.has(String(f.fact_key || '').toLowerCase()) &&
+        typeof f.fact_value === 'string' &&
+        f.fact_value.trim().length > 0,
+    );
+    return hit ? hit.fact_value.trim() : '';
+  };
+
+  let fullName = findFact([
+    'full_name',
+    'candidate_name',
+    'legal_name',
+    'name',
+  ]);
+  if (!fullName) {
+    const first = findFact(['first_name', 'given_name']);
+    const last = findFact(['last_name', 'family_name', 'surname']);
+    fullName = [first, last].filter(Boolean).join(' ').trim();
+  }
+
+  const email = findFact([
+    'email',
+    'email_address',
+    'personal_email',
+    'contact_email',
+  ]);
+
+  return { fullName, email };
+}
+
+function inferAtsProviderFromUrl(rawUrl) {
+  const lower = String(rawUrl || '').toLowerCase();
+  if (lower.includes('ashby')) return 'ashby';
+  if (lower.includes('greenhouse')) return 'greenhouse';
+  if (lower.includes('lever')) return 'lever';
+  if (lower.includes('workable')) return 'workable';
+  return 'custom';
+}
+
+function cleanMarkdownInline(raw) {
+  return String(raw || '')
+    .replace(/\*\*/g, '')
+    .replace(/__/g, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+}
+
+function formatBlockFieldLabel(rawKey) {
+  return String(rawKey || '')
+    .replace(/^[a-z]_/, '')
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function renderEvalBlockContent(value) {
+  if (value == null) {
+    return null;
+  }
+
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    const lines = String(value)
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (lines.length === 0) {
+      return null;
+    }
+    return (
+      <div className="space-y-1.5 font-mono text-[13px] leading-[1.55] text-[#4e4d4d]">
+        {lines.map((line, idx) => {
+          const cleaned = cleanMarkdownInline(
+            line.replace(/^#{1,6}\s+/, '').replace(/^[-*•]\s+/, ''),
+          );
+          const isBullet = /^[-*•]\s+/.test(line);
+          return isBullet ? (
+            <div key={idx} className="flex items-start gap-2">
+              <span aria-hidden="true" className="text-[#2b59d1]">
+                &bull;
+              </span>
+              <span>{cleaned}</span>
+            </div>
+          ) : (
+            <p key={idx}>{cleaned}</p>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (Array.isArray(value)) {
+    const nonEmpty = value.filter(
+      (item) =>
+        item != null &&
+        (typeof item !== 'string' || item.trim().length > 0),
+    );
+    if (nonEmpty.length === 0) {
+      return null;
+    }
+    return (
+      <ul className="space-y-1.5 font-mono text-[13px] leading-[1.55] text-[#4e4d4d]">
+        {nonEmpty.map((item, idx) => (
+          <li key={idx} className="flex items-start gap-2">
+            <span aria-hidden="true" className="text-[#2b59d1]">
+              &bull;
+            </span>
+            <div className="min-w-0 flex-1">
+              {typeof item === 'object'
+                ? renderEvalBlockContent(item)
+                : cleanMarkdownInline(item)}
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  if (typeof value === 'object') {
+    const entries = Object.entries(value).filter(([, v]) => {
+      if (v == null) return false;
+      if (typeof v === 'string') return v.trim().length > 0;
+      if (Array.isArray(v)) return v.length > 0;
+      if (typeof v === 'object') return Object.keys(v).length > 0;
+      return true;
+    });
+    if (entries.length === 0) {
+      return null;
+    }
+    return (
+      <div className="space-y-2.5">
+        {entries.map(([k, v]) => (
+          <div key={k}>
+            <p className="font-mono text-[11px] tracking-[0.05em] text-[#797776] uppercase">
+              {formatBlockFieldLabel(k)}
+            </p>
+            <div className="mt-1">{renderEvalBlockContent(v)}</div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return null;
+}
 
 function formatFriendlyError(err) {
   if (err instanceof PhaseBApiError) {
@@ -116,10 +330,57 @@ function formatFriendlyError(err) {
   };
 }
 
+function ResumeSourceBar({
+  selectedDocId,
+  sourceLabel,
+  vaultDocs,
+  isLoading,
+  selectId,
+  onSelectSource,
+}) {
+  return (
+    <div className="flex flex-col gap-2.5 rounded-[20px] border border-[#cecac8] bg-[#f6f3f1] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center gap-2 font-mono text-[12.5px] text-[#242424]">
+        <FolderLock
+          className="h-4 w-4 shrink-0 text-[#2b59d1]"
+          aria-hidden="true"
+        />
+        <span>
+          Source Resume:{' '}
+          <strong className="font-medium">{sourceLabel}</strong>
+          {isLoading ? ' (Loading...)' : ''}
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        <label htmlFor={selectId} className="sr-only">
+          Select source resume
+        </label>
+        <select
+          id={selectId}
+          value={selectedDocId}
+          onChange={(e) => onSelectSource(e.target.value)}
+          disabled={isLoading}
+          className="hl-input-well px-3.5 py-1.5 font-mono text-[12px]"
+        >
+          {vaultDocs.map((doc) => (
+            <option key={doc.document_id} value={doc.document_id}>
+              {doc.filename} (Document Vault)
+            </option>
+          ))}
+          <option value={SAMPLE_SOURCE_ID}>Sample Resume (Demo)</option>
+        </select>
+      </div>
+    </div>
+  );
+}
+
 export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
   const { accessToken, apiMode, apiBaseUrl } = useAuth();
   const [vaultDocs, setVaultDocs] = useState([]);
+  const [vaultFacts, setVaultFacts] = useState([]);
   const [vaultFactsCount, setVaultFactsCount] = useState(0);
+  const [resumeLoadingTarget, setResumeLoadingTarget] = useState(null);
+  const docTextCacheRef = useRef({});
 
   const [activeTab, setActiveTab] = useState('tracker');
   const [showOnboardingGuide, setShowOnboardingGuide] = useState(true);
@@ -159,29 +420,33 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
   // Tab 2: Find Jobs
   const [scanCompany, setScanCompany] = useState('Cohere');
   const [scanUrl, setScanUrl] = useState('https://jobs.ashbyhq.com/cohere');
-  const [scanProvider, setScanProvider] = useState('ashby');
+  const [scanProvider, setScanProvider] = useState('auto');
   const [scanKeywords, setScanKeywords] = useState(
-    'Backend, AI Engineer, Python',
+    'Software, Backend, AI, Python, Engineer, Intern',
   );
   const [scanLoading, setScanLoading] = useState(false);
   const [scanError, setScanError] = useState(null);
   const [scanResult, setScanResult] = useState(null);
 
   // Tab 3: Check Job Fit
+  const [evalSourceDocId, setEvalSourceDocId] = useState(SAMPLE_SOURCE_ID);
   const [evalCompany, setEvalCompany] = useState('FinCloud');
   const [evalRole, setEvalRole] = useState('Senior Backend Engineer');
-  const [evalJdText, setEvalJdText] = useState(
-    'Seeking a Senior Backend Engineer with 4+ years in Python, FastAPI, and PostgreSQL. Remote-friendly team.',
-  );
+  const [evalJobUrl, setEvalJobUrl] = useState('');
+  const [evalJdText, setEvalJdText] = useState(SAMPLE_JD_TEXT);
   const [evalCvText, setEvalCvText] = useState(SAMPLE_RESUME_TEXT);
   const [showEvalCv, setShowEvalCv] = useState(false);
+  const [showEvalDetails, setShowEvalDetails] = useState(true);
   const [evalLoading, setEvalLoading] = useState(false);
   const [evalError, setEvalError] = useState(null);
   const [evalResult, setEvalResult] = useState(null);
 
   // Tab 4: Tailor Resume
+  const [tailorMode, setTailorMode] = useState('render_payload');
+  const [tailorSourceDocId, setTailorSourceDocId] = useState(SAMPLE_SOURCE_ID);
   const [tailorCompany, setTailorCompany] = useState('FinCloud');
   const [tailorRole, setTailorRole] = useState('Senior Backend Engineer');
+  const [tailorJdText, setTailorJdText] = useState(SAMPLE_JD_TEXT);
   const [tailorBullet, setTailorBullet] = useState(SAMPLE_BULLET_VERIFIED);
   const [tailorTemplate, setTailorTemplate] = useState('default');
   const [tailorCv, setTailorCv] = useState(SAMPLE_RESUME_TEXT);
@@ -191,11 +456,37 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
   const [tailorError, setTailorError] = useState(null);
   const [tailorResult, setTailorResult] = useState(null);
 
+  const showToast = useCallback((kind, message) => {
+    setToast({ kind, message, id: Date.now() });
+  }, []);
+
+  const fetchVaultDocText = useCallback(
+    async (documentId) => {
+      if (!accessToken || !documentId || documentId === SAMPLE_SOURCE_ID) {
+        return SAMPLE_RESUME_TEXT;
+      }
+      if (typeof docTextCacheRef.current[documentId] === 'string') {
+        return docTextCacheRef.current[documentId];
+      }
+      const res = await getDocumentText(accessToken, documentId, {
+        apiMode,
+        apiBaseUrl,
+      });
+      const text = typeof res?.extracted_text === 'string' ? res.extracted_text : '';
+      docTextCacheRef.current[documentId] = text;
+      return text;
+    },
+    [accessToken, apiMode, apiBaseUrl],
+  );
+
+  // Load Vault documents & approved facts, then auto-select & populate best Vault resume
   useEffect(() => {
     if (!accessToken) {
       return undefined;
     }
     let active = true;
+    docTextCacheRef.current = {};
+
     Promise.all([
       listDocuments(accessToken, { apiMode, apiBaseUrl }).catch(() => ({
         documents: [],
@@ -203,21 +494,114 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
       listApprovedFacts(accessToken, { apiMode, apiBaseUrl }).catch(() => ({
         facts: [],
       })),
-    ]).then(([docsRes, factsRes]) => {
+    ]).then(async ([docsRes, factsRes]) => {
       if (!active) return;
-      setVaultDocs(Array.isArray(docsRes?.documents) ? docsRes.documents : []);
-      setVaultFactsCount(
-        Array.isArray(factsRes?.facts) ? factsRes.facts.length : 0,
-      );
+      const docs = Array.isArray(docsRes?.documents) ? docsRes.documents : [];
+      const facts = Array.isArray(factsRes?.facts) ? factsRes.facts : [];
+      setVaultDocs(docs);
+      setVaultFacts(facts);
+      setVaultFactsCount(facts.length);
+
+      const bestDoc = pickBestResumeDocument(docs);
+      if (!bestDoc) {
+        return;
+      }
+
+      try {
+        const res = await getDocumentText(accessToken, bestDoc.document_id, {
+          apiMode,
+          apiBaseUrl,
+        });
+        if (!active) return;
+        const extracted =
+          typeof res?.extracted_text === 'string' ? res.extracted_text : '';
+        docTextCacheRef.current[bestDoc.document_id] = extracted;
+        if (extracted.trim().length > 0) {
+          setEvalSourceDocId(bestDoc.document_id);
+          setEvalCvText(extracted);
+          setTailorSourceDocId(bestDoc.document_id);
+          setTailorCv(extracted);
+          setTailorMode('tailor_and_render');
+        }
+      } catch {
+        // Keep graceful sample fallback if text fetch fails
+      }
     });
+
     return () => {
       active = false;
     };
   }, [accessToken, apiMode, apiBaseUrl]);
 
-  const showToast = useCallback((kind, message) => {
-    setToast({ kind, message, id: Date.now() });
-  }, []);
+  const handleSelectEvalSource = async (nextSourceId) => {
+    setEvalSourceDocId(nextSourceId);
+    if (nextSourceId === SAMPLE_SOURCE_ID) {
+      setEvalCvText(SAMPLE_RESUME_TEXT);
+      return;
+    }
+    setResumeLoadingTarget('eval');
+    try {
+      const text = await fetchVaultDocText(nextSourceId);
+      setEvalCvText(text);
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof Error
+          ? err.message
+          : 'Could not load document text from Vault.',
+      );
+    } finally {
+      setResumeLoadingTarget(null);
+    }
+  };
+
+  const handleSelectTailorSource = async (nextSourceId) => {
+    setTailorSourceDocId(nextSourceId);
+    if (nextSourceId === SAMPLE_SOURCE_ID) {
+      setTailorCv(SAMPLE_RESUME_TEXT);
+      return;
+    }
+    setResumeLoadingTarget('tailor');
+    try {
+      const text = await fetchVaultDocText(nextSourceId);
+      setTailorCv(text);
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof Error
+          ? err.message
+          : 'Could not load document text from Vault.',
+      );
+    } finally {
+      setResumeLoadingTarget(null);
+    }
+  };
+
+  const resolveSourceLabel = (sourceDocId) => {
+    if (sourceDocId === SAMPLE_SOURCE_ID) {
+      return 'Sample Resume';
+    }
+    const found = vaultDocs.find((d) => d.document_id === sourceDocId);
+    return found ? `${found.filename} (Document Vault)` : 'Document Vault';
+  };
+
+  const buildCandidateProfileForSource = (sourceDocId) => {
+    if (sourceDocId === SAMPLE_SOURCE_ID) {
+      return {
+        full_name: 'Aarav Sharma',
+        email: 'aarav.synthetic@example.com',
+      };
+    }
+    const identity = extractIdentityFromApprovedFacts(vaultFacts, sourceDocId);
+    const candidate = {};
+    if (identity.fullName) {
+      candidate.full_name = identity.fullName;
+    }
+    if (identity.email) {
+      candidate.email = identity.email;
+    }
+    return candidate;
+  };
 
   useEffect(() => {
     if (!toast) {
@@ -403,6 +787,13 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
     }
   };
 
+  const handleApplyScanPreset = (preset) => {
+    setScanCompany(preset.company);
+    setScanUrl(preset.url);
+    setScanProvider(preset.provider);
+    setScanError(null);
+  };
+
   const handleRunScan = async (event) => {
     event.preventDefault();
     setScanLoading(true);
@@ -413,25 +804,35 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
+
+      const selectedProvider = scanProvider.trim();
+      const companyEntry = {
+        name: scanCompany.trim() || 'Company',
+        careers_url: scanUrl.trim(),
+        enabled: true,
+      };
+      if (selectedProvider && selectedProvider !== 'auto') {
+        companyEntry.provider = selectedProvider;
+      }
+
+      const portalsConfig = {
+        tracked_companies: [companyEntry],
+        job_boards: [],
+      };
+      if (positive.length > 0) {
+        portalsConfig.title_filter = {
+          positive,
+          negative: ['Recruiter', 'Sales'],
+        };
+      }
+
       const res = await scanPhaseBJobs(
         {
-          portals_config: {
-            tracked_companies: [
-              {
-                name: scanCompany.trim() || 'Cohere',
-                careers_url: scanUrl.trim(),
-                provider: scanProvider.trim() || 'ashby',
-                enabled: true,
-              },
-            ],
-            job_boards: [],
-            title_filter: { positive, negative: ['Recruiter', 'Sales'] },
-          },
+          portals_config: portalsConfig,
           prior_scan_history: [],
           options: {
             since_days: 30,
             run_repost_detector: true,
-            timeout_ms: 45000,
           },
         },
         { baseUrl: gatewayUrl, authToken: effectiveToken },
@@ -448,12 +849,19 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
 
   const handleSaveScannedJob = async (job) => {
     try {
+      const targetUrl = job.url || job.canonical_key || scanUrl;
+      const resolvedProvider =
+        job.source_provider ||
+        (scanProvider !== 'auto'
+          ? scanProvider
+          : inferAtsProviderFromUrl(targetUrl));
+
       await upsertPhaseBApplication(
         {
-          canonical_url: job.url || job.canonical_key,
+          canonical_url: targetUrl,
           company: job.company || scanCompany,
           role: job.title || 'Open Role',
-          ats_provider: job.source_provider || scanProvider,
+          ats_provider: resolvedProvider,
           location: job.location || null,
           workplace_type: job.workplace_type || null,
           salary_text: job.salary || null,
@@ -462,6 +870,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
         },
         { baseUrl: gatewayUrl, authToken: effectiveToken },
       );
+      await loadApplications();
       showToast(
         'success',
         `Saved ${job.company || scanCompany} — ${job.title} to My Applications.`,
@@ -472,26 +881,68 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
     }
   };
 
+  const handleCheckFitFromJob = (job) => {
+    const jobUrl = job.url || job.canonical_key || '';
+    const companyName = job.company || scanCompany;
+    const roleTitle = job.title || 'Open Role';
+    const inlineJd =
+      typeof job.jd_text === 'string' && job.jd_text.trim()
+        ? job.jd_text.trim()
+        : typeof job.description === 'string' && job.description.trim()
+          ? job.description.trim()
+          : '';
+
+    setEvalCompany(companyName);
+    setEvalRole(roleTitle);
+    setEvalJobUrl(/^https?:\/\//i.test(jobUrl) ? jobUrl : '');
+    setEvalJdText(inlineJd);
+    setEvalError(null);
+    setEvalResult(null);
+    setActiveTab('evaluator');
+    showToast(
+      'success',
+      inlineJd
+        ? `Loaded ${companyName} — ${roleTitle} into Check Job Fit.`
+        : `Pre-filled ${companyName} — ${roleTitle}. Paste the job description or run fit check with the posting URL.`,
+    );
+  };
+
   const handleRunEvaluate = async (event) => {
     event.preventDefault();
+    if (!evalJdText.trim() && !evalJobUrl.trim()) {
+      setEvalError({
+        code: 'VALIDATION_ERROR',
+        title: 'Job description or URL required',
+        message:
+          'Paste the job description text or provide the job posting URL before checking fit.',
+        details: null,
+      });
+      return;
+    }
+
     setEvalLoading(true);
     setEvalError(null);
     setEvalResult(null);
     try {
+      const candidateProfile = buildCandidateProfileForSource(evalSourceDocId);
+      const jobPayload = {
+        company_hint: evalCompany.trim(),
+        role_hint: evalRole.trim(),
+      };
+      if (evalJdText.trim()) {
+        jobPayload.jd_text = evalJdText;
+      }
+      if (evalJobUrl.trim()) {
+        jobPayload.url = evalJobUrl.trim();
+      }
+
       const res = await evaluatePhaseBJob(
         {
-          job: {
-            jd_text: evalJdText,
-            company_hint: evalCompany,
-            role_hint: evalRole,
-          },
+          job: jobPayload,
           candidate: {
             cv_markdown: evalCvText,
             profile: {
-              candidate: {
-                full_name: 'Aarav Sharma',
-                email: 'aarav.synthetic@example.com',
-              },
+              candidate: candidateProfile,
             },
           },
           options: {
@@ -503,6 +954,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
         { baseUrl: gatewayUrl, authToken: effectiveToken },
       );
       setEvalResult(res);
+      setShowEvalDetails(true);
       showToast('success', `Finished job fit check for ${evalCompany}.`);
     } catch (err) {
       setEvalError(formatFriendlyError(err));
@@ -513,62 +965,97 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
 
   const handleRunTailor = async (event) => {
     event.preventDefault();
+    if (tailorMode === 'tailor_and_render' && !tailorJdText.trim()) {
+      setTailorError({
+        code: 'VALIDATION_ERROR',
+        title: 'Job description required',
+        message:
+          'Paste the target job description so HireLoop can tailor your Vault resume accurately.',
+        details: null,
+      });
+      return;
+    }
+
     setTailorLoading(true);
     setTailorError(null);
     setTailorResult(null);
     setTailorHint('');
     try {
-      const res = await tailorPhaseBResume(
-        {
-          mode: 'render_payload',
-          candidate: {
-            cv_markdown: tailorCv,
-            profile: {
+      const candidateProfile =
+        buildCandidateProfileForSource(tailorSourceDocId);
+
+      const requestPayload =
+        tailorMode === 'tailor_and_render'
+          ? {
+              mode: 'tailor_and_render',
               candidate: {
-                full_name: 'Aarav Sharma',
-                email: 'aarav.synthetic@example.com',
+                cv_markdown: tailorCv,
+                profile: {
+                  candidate: candidateProfile,
+                },
               },
-            },
-          },
-          job: {
-            target_company: tailorCompany,
-            target_role: tailorRole,
-          },
-          tailored_payload: {
-            candidate: {
-              name: 'Aarav Sharma',
-              title: tailorRole,
-              email: 'aarav.synthetic@example.com',
-            },
-            summary:
-              'Backend Engineer focused on Python and FastAPI microservices.',
-            experience: [
-              {
-                company: 'FinStack Labs',
-                role: 'Senior Backend Engineer',
-                location: 'Bengaluru, India',
-                period: 'Feb 2022 - Present',
-                bullets: [tailorBullet],
+              job: {
+                target_company: tailorCompany.trim(),
+                target_role: tailorRole.trim(),
+                jd_text: tailorJdText,
               },
-            ],
-            education: [
-              {
-                title: 'B.Tech Computer Science',
-                org: 'GLA University',
-                year: '2020',
+              render_options: {
+                template: tailorTemplate,
+                format: 'a4',
+                max_pages: 2,
+                strict_pages: true,
               },
-            ],
-            skills: [{ category: 'Backend', items: ['Python', 'FastAPI'] }],
-          },
-          render_options: {
-            template: tailorTemplate,
-            format: 'a4',
-            max_pages: 2,
-            strict_pages: true,
-          },
-        },
-        { baseUrl: gatewayUrl, authToken: effectiveToken },
-      );
+            }
+          : {
+              mode: 'render_payload',
+              candidate: {
+                cv_markdown: tailorCv,
+                profile: {
+                  candidate: candidateProfile,
+                },
+              },
+              job: {
+                target_company: tailorCompany,
+                target_role: tailorRole,
+              },
+              tailored_payload: {
+                candidate: {
+                  name: candidateProfile.full_name || 'Candidate',
+                  title: tailorRole,
+                  email: candidateProfile.email || '',
+                },
+                summary:
+                  'Backend Engineer focused on Python and FastAPI microservices.',
+                experience: [
+                  {
+                    company: 'FinStack Labs',
+                    role: 'Senior Backend Engineer',
+                    location: 'Bengaluru, India',
+                    period: 'Feb 2022 - Present',
+                    bullets: [tailorBullet],
+                  },
+                ],
+                education: [
+                  {
+                    title: 'B.Tech Computer Science',
+                    org: 'GLA University',
+                    year: '2020',
+                  },
+                ],
+                skills: [{ category: 'Backend', items: ['Python', 'FastAPI'] }],
+              },
+              render_options: {
+                template: tailorTemplate,
+                format: 'a4',
+                max_pages: 2,
+                strict_pages: true,
+              },
+            };
+
+      const res = await tailorPhaseBResume(requestPayload, {
+        baseUrl: gatewayUrl,
+        authToken: effectiveToken,
+      });
       setTailorResult(res);
       const kb = Math.max(1, Math.round((res?.pdf_size_bytes || 0) / 1024));
       showToast(
@@ -599,6 +1086,31 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
     URL.revokeObjectURL(url);
     showToast('success', 'Downloaded your verified tailored resume PDF.');
   };
+
+  const matchedKeywords = Array.isArray(evalResult?.keyword_coverage?.matched)
+    ? evalResult.keyword_coverage.matched
+    : [];
+  const missingKeywords = Array.isArray(evalResult?.keyword_coverage?.missing)
+    ? evalResult.keyword_coverage.missing
+    : [];
+  const coveragePct =
+    evalResult?.keyword_coverage?.coverage_pct != null &&
+    Number.isFinite(Number(evalResult.keyword_coverage.coverage_pct))
+      ? Math.round(Number(evalResult.keyword_coverage.coverage_pct))
+      : null;
+
+  const populatedEvalBlocks = EVAL_BLOCK_DEFS.filter((def) => {
+    const val = evalResult?.blocks?.[def.key];
+    if (val == null) return false;
+    if (typeof val === 'string') return val.trim().length > 0;
+    if (Array.isArray(val)) return val.length > 0;
+    if (typeof val === 'object') return Object.keys(val).length > 0;
+    return true;
+  });
+
+  const hasReportMarkdown =
+    typeof evalResult?.report_markdown === 'string' &&
+    evalResult.report_markdown.trim().length > 0;
 
   return (
     <section
@@ -1205,8 +1717,9 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                 What happens when you click Find Matching Jobs:
               </strong>{' '}
               HireLoop queries the company&apos;s public ATS board directly,
-              filters openings by your keywords, and lets you save any role to{' '}
-              <em>My Applications</em> in one click.
+              auto-detects the board type when set to Auto-detect, filters
+              openings by your keywords (leave empty to see all open roles), and
+              lets you check fit or save any role in one click.
             </span>
           </div>
 
@@ -1214,10 +1727,38 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
             <div>
               <h3 className="text-[24px]">Search Company Career Boards</h3>
               <p className="mt-1 font-mono text-[13.5px] text-[#4e4d4d]">
-                Enter any supported company careers page (Ashby, Greenhouse,
-                Lever, or Workable) and the job titles you want to filter for.
+                Pick a 1-click board preset below or enter any supported company
+                careers page (Ashby, Greenhouse, Lever, or Workable).
               </p>
             </div>
+
+            {/* 1-Click Quick-Fill Preset Chips */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[11px] tracking-[0.06em] text-[#797776] uppercase">
+                Quick Presets:
+              </span>
+              {SCAN_PRESETS.map((preset) => {
+                const isSelected =
+                  scanCompany.trim().toLowerCase() ===
+                    preset.company.toLowerCase() &&
+                  scanUrl.trim() === preset.url;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => handleApplyScanPreset(preset)}
+                    className={`cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-[12px] transition-colors ${
+                      isSelected
+                        ? 'border-[#242424] bg-[#242424] text-[#f6f3f1]'
+                        : 'border-[#cecac8] bg-[#f6f3f1] text-[#242424] hover:border-[#242424]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="grid gap-4 md:grid-cols-4">
               <label className="block">
                 <span className="hl-eyebrow block">Company</span>
@@ -1244,6 +1785,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                   onChange={(e) => setScanProvider(e.target.value)}
                   className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
                 >
+                  <option value="auto">Auto-detect from URL</option>
                   <option value="ashby">Ashby</option>
                   <option value="greenhouse">Greenhouse</option>
                   <option value="lever">Lever</option>
@@ -1255,12 +1797,14 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <label className="block flex-1">
                 <span className="hl-eyebrow block">
-                  Role Keywords (comma-separated)
+                  Role Keywords (comma-separated &mdash; clear to show all
+                  openings)
                 </span>
                 <input
                   type="text"
                   value={scanKeywords}
                   onChange={(e) => setScanKeywords(e.target.value)}
+                  placeholder="Leave empty to list every open role on this board"
                   className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
                 />
               </label>
@@ -1286,31 +1830,63 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
               <p className="font-mono text-[12.5px] text-[#1f7a4c]">
                 Showing{' '}
                 {Array.isArray(scanResult.jobs) ? scanResult.jobs.length : 0}{' '}
-                matching role(s) out of {scanResult.summary?.total_found ?? 0}{' '}
+                matching role(s) out of{' '}
+                {scanResult.summary?.total_found ??
+                  (Array.isArray(scanResult.jobs)
+                    ? scanResult.jobs.length
+                    : 0)}{' '}
                 openings
               </p>
-              {(scanResult.jobs || []).slice(0, 12).map((job) => (
-                <div
-                  key={job.url || job.canonical_key}
-                  className="hl-card-compact flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <p className="font-mono text-[14.5px] font-medium text-[#242424]">
-                      {job.company} &mdash; {job.title}
-                    </p>
-                    <p className="truncate font-mono text-[12.5px] text-[#797776]">
-                      {job.location || 'Location not listed'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleSaveScannedJob(job)}
-                    className="hl-btn-ghost shrink-0 cursor-pointer px-5 py-2.5 text-[12px]"
+              {(scanResult.jobs || []).map((job, idx) => {
+                const jobUrl = job.url || job.canonical_key || '';
+                const hasExternalUrl = /^https?:\/\//i.test(jobUrl);
+                return (
+                  <div
+                    key={jobUrl || `${job.title}-${idx}`}
+                    className="hl-card-compact flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    Save Job
-                  </button>
-                </div>
-              ))}
+                    <div className="min-w-0">
+                      <p className="font-mono text-[14.5px] font-medium text-[#242424]">
+                        {job.company || scanCompany} &mdash; {job.title}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[12.5px] text-[#797776]">
+                        <span>{job.location || 'Location not listed'}</span>
+                        {hasExternalUrl && (
+                          <a
+                            href={jobUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[#2b59d1] hover:underline"
+                          >
+                            <span>View Posting</span>
+                            <ExternalLink
+                              className="h-3 w-3"
+                              aria-hidden="true"
+                            />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCheckFitFromJob(job)}
+                        className="hl-btn-subtle cursor-pointer px-4 py-2.5 text-[12px]"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Check Fit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveScannedJob(job)}
+                        className="hl-btn-ghost cursor-pointer px-5 py-2.5 text-[12px]"
+                      >
+                        Save Job
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1328,9 +1904,9 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
               <strong className="font-medium text-[#242424]">
                 What happens when you click Check Job Fit:
               </strong>{' '}
-              HireLoop compares the job description below against your source
-              resume, returns a clear 1&ndash;5 fit score and apply
-              recommendation, and highlights any missing requirements.
+              HireLoop compares the job description below against your selected
+              source resume, returns a 1&ndash;5 fit score, matched vs. missing
+              keywords, and a structured customization and interview plan.
             </span>
           </div>
 
@@ -1344,7 +1920,17 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                 before investing time in a full application.
               </p>
             </div>
-            <div className="grid gap-4 md:grid-cols-2">
+
+            <ResumeSourceBar
+              selectedDocId={evalSourceDocId}
+              sourceLabel={resolveSourceLabel(evalSourceDocId)}
+              vaultDocs={vaultDocs}
+              isLoading={resumeLoadingTarget === 'eval'}
+              selectId="eval-resume-source-select"
+              onSelectSource={handleSelectEvalSource}
+            />
+
+            <div className="grid gap-4 md:grid-cols-3">
               <label className="block">
                 <span className="hl-eyebrow block">Company</span>
                 <input
@@ -1363,7 +1949,20 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                   className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
                 />
               </label>
+              <label className="block">
+                <span className="hl-eyebrow block">
+                  Posting URL (optional)
+                </span>
+                <input
+                  type="url"
+                  value={evalJobUrl}
+                  onChange={(e) => setEvalJobUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 font-mono text-[13px]"
+                />
+              </label>
             </div>
+
             <label className="block">
               <span className="hl-eyebrow block">Job Description</span>
               <textarea
@@ -1389,7 +1988,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                 <span>
                   {showEvalCv
                     ? 'Hide source resume text'
-                    : 'View / edit source resume (using sample resume)'}
+                    : `View / edit source resume (${resolveSourceLabel(evalSourceDocId)})`}
                 </span>
               </button>
               {showEvalCv && (
@@ -1419,7 +2018,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
           )}
 
           {evalResult && (
-            <div className="hl-card-compact mt-6 p-6">
+            <div className="hl-card-compact mt-6 space-y-5 p-6">
               <div className="flex flex-wrap items-center gap-3">
                 {evalResult.score != null && (
                   <span className="rounded-full border border-[#34c77b]/60 bg-[#a7fccd]/40 px-4 py-1.5 font-mono text-[13.5px] font-medium text-[#125835]">
@@ -1428,14 +2027,125 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                 )}
                 {evalResult.final_decision && (
                   <span className="rounded-full border border-[#cecac8] bg-[#cfdaf5]/55 px-4 py-1.5 font-mono text-[13px] text-[#242424]">
-                    Recommendation: {evalResult.final_decision}
+                    Recommendation:{' '}
+                    {cleanMarkdownInline(evalResult.final_decision)}
+                  </span>
+                )}
+                {coveragePct != null && (
+                  <span className="rounded-full border border-[#cecac8] bg-[#f6f3f1] px-4 py-1.5 font-mono text-[13px] text-[#242424]">
+                    Keyword Coverage: {coveragePct}%
                   </span>
                 )}
               </div>
+
               {evalResult.verdict_lead && (
-                <p className="mt-4 font-mono text-[14px] leading-[1.55] text-[#4e4d4d]">
-                  {evalResult.verdict_lead}
+                <p className="font-mono text-[14px] leading-[1.55] text-[#4e4d4d]">
+                  {cleanMarkdownInline(evalResult.verdict_lead)}
                 </p>
+              )}
+
+              {(coveragePct != null ||
+                matchedKeywords.length > 0 ||
+                missingKeywords.length > 0) && (
+                <div className="space-y-3 rounded-[20px] border border-[#cecac8] bg-[#f6f3f1] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="hl-eyebrow text-[#242424]">
+                      Keyword Coverage
+                      {coveragePct != null ? ` (${coveragePct}%)` : ''}
+                    </p>
+                    <span className="font-mono text-[12px] text-[#797776]">
+                      {matchedKeywords.length} matched &middot;{' '}
+                      {missingKeywords.length} missing
+                    </span>
+                  </div>
+
+                  {matchedKeywords.length > 0 && (
+                    <div>
+                      <p className="font-mono text-[11px] tracking-[0.05em] text-[#125835] uppercase">
+                        Matched in Resume
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {matchedKeywords.map((kw, idx) => (
+                          <span
+                            key={`matched-${kw}-${idx}`}
+                            className="rounded-full border border-[#34c77b]/60 bg-[#a7fccd]/40 px-3 py-1 font-mono text-[12px] text-[#125835]"
+                          >
+                            {cleanMarkdownInline(kw)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {missingKeywords.length > 0 && (
+                    <div>
+                      <p className="font-mono text-[11px] tracking-[0.05em] text-[#92400e] uppercase">
+                        Missing / Gaps to Address
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {missingKeywords.map((kw, idx) => (
+                          <span
+                            key={`missing-${kw}-${idx}`}
+                            className="rounded-full border border-[#f5b324]/70 bg-[#fef3c7] px-3 py-1 font-mono text-[12px] text-[#92400e]"
+                          >
+                            {cleanMarkdownInline(kw)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(populatedEvalBlocks.length > 0 || hasReportMarkdown) && (
+                <div className="border-t border-[#cecac8] pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowEvalDetails((prev) => !prev)}
+                    aria-expanded={showEvalDetails}
+                    className="inline-flex cursor-pointer items-center gap-2 font-mono text-[12.5px] font-medium text-[#242424] uppercase hover:text-[#2b59d1]"
+                  >
+                    {showEvalDetails ? (
+                      <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {showEvalDetails
+                        ? 'Hide Detailed Fit & Interview Breakdown'
+                        : 'Show Detailed Fit & Interview Breakdown'}
+                    </span>
+                  </button>
+
+                  {showEvalDetails && (
+                    <div className="mt-4 space-y-3.5">
+                      {populatedEvalBlocks.length > 0
+                        ? populatedEvalBlocks.map((def) => (
+                            <div
+                              key={def.key}
+                              className="rounded-[20px] border border-[#cecac8] bg-[#f6f3f1] p-4"
+                            >
+                              <p className="hl-eyebrow mb-2 text-[#242424]">
+                                {def.title}
+                              </p>
+                              {renderEvalBlockContent(
+                                evalResult.blocks[def.key],
+                              )}
+                            </div>
+                          ))
+                        : hasReportMarkdown && (
+                            <div className="rounded-[20px] border border-[#cecac8] bg-[#f6f3f1] p-4">
+                              <p className="hl-eyebrow mb-2 text-[#242424]">
+                                Evaluation Report
+                              </p>
+                              {renderEvalBlockContent(
+                                evalResult.report_markdown,
+                              )}
+                            </div>
+                          )}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -1454,28 +2164,80 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
               <strong className="font-medium text-[#242424]">
                 What happens when you click Create Tailored PDF:
               </strong>{' '}
-              HireLoop verifies every number, tool, and date in your featured
-              bullet against your source resume first. Verified bullets compile
-              into a downloadable PDF; exaggerated claims are automatically
-              blocked.
+              {tailorMode === 'tailor_and_render'
+                ? 'HireLoop tailors your selected Vault resume to the pasted Job Description, verifies every number, employer, tool, and date against your source resume via the Honesty Guard, and renders an ATS-ready PDF.'
+                : 'HireLoop verifies every number, tool, and date in your featured bullet against the source resume first. Verified bullets compile into a downloadable PDF; exaggerated claims are automatically blocked.'}
             </span>
           </div>
 
           <form onSubmit={handleRunTailor} className="space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h3 className="text-[24px]">
                   Create a Verified Tailored Resume PDF
                 </h3>
                 <p className="mt-1 font-mono text-[13.5px] text-[#4e4d4d]">
-                  Compare a verified achievement against an exaggerated claim
-                  caught by the zero-fabrication fact gate.
+                  {tailorMode === 'tailor_and_render'
+                    ? 'Tailor your real Document Vault resume directly against a target job description with mandatory zero-fabrication verification.'
+                    : 'Compare a verified achievement against an exaggerated claim caught by the zero-fabrication fact gate.'}
                 </p>
               </div>
+
+              {/* Tailor Mode Toggle */}
+              <div
+                role="group"
+                aria-label="Resume tailoring mode"
+                className="inline-flex flex-wrap gap-2"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTailorMode('tailor_and_render');
+                    setTailorError(null);
+                    setTailorHint('');
+                  }}
+                  className={`cursor-pointer rounded-full border px-4 py-2 font-mono text-[11.5px] uppercase transition-colors ${
+                    tailorMode === 'tailor_and_render'
+                      ? 'border-[#242424] bg-[#242424] text-[#f6f3f1]'
+                      : 'border-[#cecac8] bg-[#f6f3f1] text-[#4e4d4d] hover:border-[#242424] hover:text-[#242424]'
+                  }`}
+                >
+                  AI Tailor From Vault Resume + JD
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTailorMode('render_payload');
+                    setTailorError(null);
+                    setTailorHint('');
+                  }}
+                  className={`cursor-pointer rounded-full border px-4 py-2 font-mono text-[11.5px] uppercase transition-colors ${
+                    tailorMode === 'render_payload'
+                      ? 'border-[#242424] bg-[#242424] text-[#f6f3f1]'
+                      : 'border-[#cecac8] bg-[#f6f3f1] text-[#4e4d4d] hover:border-[#242424] hover:text-[#242424]'
+                  }`}
+                >
+                  Honesty Guard Demo
+                </button>
+              </div>
+            </div>
+
+            <ResumeSourceBar
+              selectedDocId={tailorSourceDocId}
+              sourceLabel={resolveSourceLabel(tailorSourceDocId)}
+              vaultDocs={vaultDocs}
+              isLoading={resumeLoadingTarget === 'tailor'}
+              selectId="tailor-resume-source-select"
+              onSelectSource={handleSelectTailorSource}
+            />
+
+            {tailorMode === 'render_payload' && (
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => {
+                    setTailorSourceDocId(SAMPLE_SOURCE_ID);
+                    setTailorCv(SAMPLE_RESUME_TEXT);
                     setTailorBullet(SAMPLE_BULLET_VERIFIED);
                     setTailorError(null);
                     setTailorHint(
@@ -1489,6 +2251,8 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                 <button
                   type="button"
                   onClick={() => {
+                    setTailorSourceDocId(SAMPLE_SOURCE_ID);
+                    setTailorCv(SAMPLE_RESUME_TEXT);
                     setTailorBullet(SAMPLE_BULLET_EXAGGERATED);
                     setTailorResult(null);
                     setTailorHint(
@@ -1500,7 +2264,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                   Try Honesty Guard
                 </button>
               </div>
-            </div>
+            )}
 
             {tailorHint && (
               <p className="rounded-[16px] border border-[#cecac8] bg-[#f6f3f1] px-4 py-3 font-mono text-[12.5px] text-[#4e4d4d]">
@@ -1542,17 +2306,32 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
               </label>
             </div>
 
-            <label className="block">
-              <span className="hl-eyebrow block">
-                Key Achievement Bullet to Feature
-              </span>
-              <input
-                type="text"
-                value={tailorBullet}
-                onChange={(e) => setTailorBullet(e.target.value)}
-                className="hl-input-well mt-1.5 w-full px-4 py-3 text-[13.5px]"
-              />
-            </label>
+            {tailorMode === 'tailor_and_render' ? (
+              <label className="block">
+                <span className="hl-eyebrow block">
+                  Target Job Description
+                </span>
+                <textarea
+                  rows={5}
+                  value={tailorJdText}
+                  onChange={(e) => setTailorJdText(e.target.value)}
+                  placeholder="Paste the target job description here to tailor your resume..."
+                  className="hl-input-well mt-1.5 w-full p-4 text-[13.5px]"
+                />
+              </label>
+            ) : (
+              <label className="block">
+                <span className="hl-eyebrow block">
+                  Key Achievement Bullet to Feature
+                </span>
+                <input
+                  type="text"
+                  value={tailorBullet}
+                  onChange={(e) => setTailorBullet(e.target.value)}
+                  className="hl-input-well mt-1.5 w-full px-4 py-3 text-[13.5px]"
+                />
+              </label>
+            )}
 
             <div>
               <button
@@ -1568,7 +2347,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                 <span>
                   {showTailorCv
                     ? 'Hide source resume'
-                    : 'View / edit source resume (pre-loaded with sample profile)'}
+                    : `View / edit source resume (${resolveSourceLabel(tailorSourceDocId)})`}
                 </span>
               </button>
               {showTailorCv && (
