@@ -46,6 +46,7 @@ def upgrade() -> None:
         sa.Column("attributes_jsonb", PortableJSON, nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        if_not_exists=True,
     )
 
     op.create_table(
@@ -68,11 +69,13 @@ def upgrade() -> None:
         sa.Column("is_current_role", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("summary_text", sa.Text(), nullable=False, server_default=""),
         sa.Column("key_skills_array", PortableJSON, nullable=False),
+        if_not_exists=True,
     )
     op.create_index(
         "ix_work_experiences_candidate_id",
         "work_experiences",
         ["candidate_id"],
+        if_not_exists=True,
     )
 
     op.create_table(
@@ -90,8 +93,14 @@ def upgrade() -> None:
         sa.Column("gpa_or_percentage", sa.String(length=32), nullable=True),
         sa.Column("start_year", sa.Integer(), nullable=True),
         sa.Column("graduation_year", sa.Integer(), nullable=True),
+        if_not_exists=True,
     )
-    op.create_index("ix_educations_candidate_id", "educations", ["candidate_id"])
+    op.create_index(
+        "ix_educations_candidate_id",
+        "educations",
+        ["candidate_id"],
+        if_not_exists=True,
+    )
 
     op.create_table(
         "ats_domain_mappings",
@@ -106,12 +115,19 @@ def upgrade() -> None:
             "normalized_label_hash",
             name="uq_ats_domain_host_label_hash",
         ),
+        if_not_exists=True,
     )
-    op.create_index("ix_ats_domain_mappings_hostname", "ats_domain_mappings", ["hostname"])
+    op.create_index(
+        "ix_ats_domain_mappings_hostname",
+        "ats_domain_mappings",
+        ["hostname"],
+        if_not_exists=True,
+    )
     op.create_index(
         "ix_ats_domain_mappings_normalized_label_hash",
         "ats_domain_mappings",
         ["normalized_label_hash"],
+        if_not_exists=True,
     )
 
     op.create_table(
@@ -127,11 +143,13 @@ def upgrade() -> None:
         sa.Column("content_text", sa.Text(), nullable=False),
         sa.Column("embedding", EmbeddingVector(1024), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        if_not_exists=True,
     )
     op.create_index(
         "ix_resume_semantic_chunks_candidate_id",
         "resume_semantic_chunks",
         ["candidate_id"],
+        if_not_exists=True,
     )
 
     op.create_table(
@@ -157,16 +175,19 @@ def upgrade() -> None:
         sa.Column("embedding", EmbeddingVector(1024), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+        if_not_exists=True,
     )
     op.create_index(
         "ix_learned_qa_vectors_candidate_id",
         "learned_qa_vectors",
         ["candidate_id"],
+        if_not_exists=True,
     )
     op.create_index(
         "ix_learned_qa_vectors_normalized_label_hash",
         "learned_qa_vectors",
         ["normalized_label_hash"],
+        if_not_exists=True,
     )
 
     if is_postgres:

@@ -1,13 +1,26 @@
 from __future__ import annotations
 
 import re
+from contextlib import AbstractContextManager, nullcontext
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Candidate, Education, ResumeSemanticChunk, WorkExperience
 from app.schemas.ingestion import AtomicChunk, ParsedResumeSchema
+
+try:
+    import logfire
+except ImportError:  # pragma: no cover - optional runtime fallback
+    logfire = None  # type: ignore[assignment]
+
+
+def _safe_span(name: str, **attrs: Any) -> AbstractContextManager[Any]:
+    if logfire is None:
+        return nullcontext()
+    return logfire.span(name, **attrs)
 
 _RESUME_SECTION_TYPES: tuple[str, ...] = (
     "work_experience",
@@ -235,14 +248,14 @@ class IngestionRepository:
                 cid = _require_candidate_id(chunk.candidate_id)
                 existing_res = await self._session.execute(
                     select(ResumeSemanticChunk).where(
-                        ResumeSemanticChunk.chunk_id == chunk.chunk_id
+                        ResumeSemanticChunk.chunk_id == chunk.chunk_id,
+                        ResumeSemanticChunk.candidate_id == cid,
                     )
                 )
                 existing = existing_res.scalar_one_or_none()
                 normalized_vector = [float(v) for v in vector]
 
                 if existing is not None:
-                    existing.candidate_id = cid
                     existing.source_section = chunk.section_type[:64]
                     existing.content_text = chunk.enriched_text
                     existing.embedding = normalized_vector
@@ -279,21 +292,45 @@ class IngestionRepository:
     ) -> int:
         """Persist parsed resume data and semantic chunks inside a single atomic transaction."""
         cid = _require_candidate_id(candidate_id)
-        try:
-            if parsed is not None:
-                await self.save_parsed_resume(cid, parsed, commit=False)
+        with _safe_span(
+            "db.save_ingestion_bundle",
+            candidate_id=cid,
+            replace_resume_chunks=replace_resume_chunks,
+            has_parsed_resume=parsed is not None,
+        ) as span:
+            try:
+                if parsed is not None:
+                    await self.save_parsed_resume(cid, parsed, commit=False)
 
-            if replace_resume_chunks:
-                await self._session.execute(
-                    delete(ResumeSemanticChunk).where(
-                        ResumeSemanticChunk.candidate_id == cid,
-                        ResumeSemanticChunk.source_section.in_(_RESUME_SECTION_TYPES),
+                if replace_resume_chunks:
+                    await self._session.execute(
+                        delete(ResumeSemanticChunk).where(
+                            ResumeSemanticChunk.candidate_id == cid,
+                            ResumeSemanticChunk.source_section.in_(_RESUME_SECTION_TYPES),
+                        )
                     )
-                )
+                elif chunks:
+                    # Idempotent document re-upload: clear stale chunks for the same source_file
+                    source_files = {
+                        chunk.source_file.strip()
+                        for chunk in chunks
+                        if chunk.source_file and chunk.source_file.strip()
+                    }
+                    for source_file in source_files:
+                        await self._session.execute(
+                            delete(ResumeSemanticChunk).where(
+                                ResumeSemanticChunk.candidate_id == cid,
+                                ResumeSemanticChunk.content_text.startswith(
+                                    f"Source: {source_file} |"
+                                ),
+                            )
+                        )
 
-            saved_count = await self.save_semantic_chunks(chunks, embeddings, commit=False)
-            await self._session.commit()
-            return saved_count
-        except Exception:
-            await self._session.rollback()
-            raise
+                saved_count = await self.save_semantic_chunks(chunks, embeddings, commit=False)
+                await self._session.commit()
+                if span is not None:
+                    span.set_attribute("chunks_saved", saved_count)
+                return saved_count
+            except Exception:
+                await self._session.rollback()
+                raise

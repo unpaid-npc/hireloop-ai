@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import event, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import get_settings
+from app.core.logging import instrument_db_engine
 
 
 class Base(DeclarativeBase):
@@ -35,6 +37,60 @@ def _attach_sqlite_pragma_listener(engine: AsyncEngine) -> None:
             cursor.close()
 
 
+def _prepare_async_engine_args(raw_url: str) -> tuple[str, dict[str, Any]]:
+    """Build SQLAlchemy async engine URL + kwargs (Neon PgBouncer & SSL safe)."""
+    url = raw_url.strip()
+    lower_url = url.lower()
+
+    if lower_url.startswith("sqlite"):
+        return url, {"future": True}
+
+    if lower_url.startswith("postgres://"):
+        url = "postgresql+asyncpg://" + url[len("postgres://") :]
+    elif lower_url.startswith("postgresql://"):
+        url = "postgresql+asyncpg://" + url[len("postgresql://") :]
+
+    engine_kwargs: dict[str, Any] = {
+        "future": True,
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+        "pool_size": 5,
+        "max_overflow": 10,
+    }
+
+    if url.lower().startswith("postgresql+asyncpg://"):
+        connect_args: dict[str, Any] = {
+            "statement_cache_size": 0,
+        }
+        parsed = urlsplit(url)
+        if parsed.query:
+            filtered_params: list[tuple[str, str]] = []
+            for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+                key_lower = key.lower()
+                if key_lower == "sslmode":
+                    if value.lower() in {"require", "verify-ca", "verify-full", "prefer"}:
+                        connect_args["ssl"] = "require"
+                    elif value.lower() == "disable":
+                        connect_args["ssl"] = False
+                elif key_lower == "channel_binding":
+                    # asyncpg does not accept libpq's channel_binding query param
+                    continue
+                else:
+                    filtered_params.append((key, value))
+            url = urlunsplit(
+                (
+                    parsed.scheme,
+                    parsed.netloc,
+                    parsed.path,
+                    urlencode(filtered_params),
+                    parsed.fragment,
+                )
+            )
+        engine_kwargs["connect_args"] = connect_args
+
+    return url, engine_kwargs
+
+
 def get_engine() -> AsyncEngine:
     global _cached_url, _cached_engine, _cached_session_factory
 
@@ -42,9 +98,11 @@ def get_engine() -> AsyncEngine:
     target_url = settings.database_url
 
     if _cached_engine is None or _cached_url != target_url:
-        engine = create_async_engine(target_url, future=True)
-        if target_url.strip().lower().startswith("sqlite"):
+        effective_url, engine_kwargs = _prepare_async_engine_args(target_url)
+        engine = create_async_engine(effective_url, **engine_kwargs)
+        if effective_url.lower().startswith("sqlite"):
             _attach_sqlite_pragma_listener(engine)
+        instrument_db_engine(engine)
         _cached_url = target_url
         _cached_engine = engine
         _cached_session_factory = async_sessionmaker(
@@ -97,11 +155,17 @@ async def init_db_tables() -> None:
 
 
 async def check_db_connection() -> bool:
-    """Verify live database connectivity with a lightweight SELECT 1 probe."""
+    """Verify live database connectivity (and pgvector extension on PostgreSQL)."""
     try:
         engine = get_engine()
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
+            if engine.dialect.name == "postgresql":
+                ext_res = await conn.execute(
+                    text("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
+                )
+                if ext_res.scalar_one_or_none() != 1:
+                    return False
         return True
     except (SQLAlchemyError, OSError):
         return False

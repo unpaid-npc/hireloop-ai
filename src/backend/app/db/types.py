@@ -17,6 +17,7 @@ class EmbeddingVector(TypeDecorator[list[float] | None]):
 
     impl = Text
     cache_ok = True
+    comparator_factory = Vector.comparator_factory
 
     def __init__(self, dim: int = 1024) -> None:
         super().__init__()

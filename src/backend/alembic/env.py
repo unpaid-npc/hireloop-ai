@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import importlib.util
 import sys
 from logging.config import fileConfig
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import engine_from_config, pool
 
@@ -26,21 +26,61 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
-def _to_sync_database_url(async_url: str) -> str:
-    if async_url.startswith("sqlite+aiosqlite://"):
-        return async_url.replace("sqlite+aiosqlite://", "sqlite://", 1)
-    if async_url.startswith("postgresql+asyncpg://"):
-        if importlib.util.find_spec("psycopg") is not None:
-            return async_url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
-        return async_url.replace("postgresql+asyncpg://", "postgresql://", 1)
-    return async_url
+def _to_sync_database_url(database_url: str) -> str:
+    """Normalize SQLAlchemy URL to a sync driver (postgresql+psycopg:// for Postgres)."""
+    url = database_url.strip()
+    lower_url = url.lower()
+
+    if lower_url.startswith("sqlite+aiosqlite://"):
+        return "sqlite://" + url[len("sqlite+aiosqlite://") :]
+
+    if lower_url.startswith("postgresql+asyncpg://"):
+        url = "postgresql+psycopg://" + url[len("postgresql+asyncpg://") :]
+    elif lower_url.startswith("postgres+asyncpg://"):
+        url = "postgresql+psycopg://" + url[len("postgres+asyncpg://") :]
+    elif lower_url.startswith("postgresql+psycopg2://"):
+        url = "postgresql+psycopg://" + url[len("postgresql+psycopg2://") :]
+    elif lower_url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://") :]
+    elif lower_url.startswith("postgres://"):
+        url = "postgresql+psycopg://" + url[len("postgres://") :]
+
+    if url.lower().startswith("postgresql+psycopg://"):
+        parsed = urlsplit(url)
+        if parsed.query:
+            params: list[tuple[str, str]] = []
+            has_sslmode = False
+            for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+                key_lower = key.lower()
+                if key_lower == "sslmode":
+                    has_sslmode = True
+                    params.append((key, value))
+                elif key_lower == "ssl" and not has_sslmode:
+                    # Convert asyncpg-style ?ssl=require to libpq/psycopg ?sslmode=require
+                    params.append(("sslmode", value))
+                    has_sslmode = True
+                else:
+                    params.append((key, value))
+            url = urlunsplit(
+                (
+                    parsed.scheme,
+                    parsed.netloc,
+                    parsed.path,
+                    urlencode(params),
+                    parsed.fragment,
+                )
+            )
+
+    return url
 
 
 def _get_migration_url() -> str:
     configured = config.get_main_option("sqlalchemy.url")
     if configured:
         return _to_sync_database_url(configured)
-    return _to_sync_database_url(get_settings().database_url)
+    settings = get_settings()
+    raw_url = (settings.database_url_unpooled or "").strip() or settings.database_url
+    return _to_sync_database_url(raw_url)
 
 
 def run_migrations_offline() -> None:
