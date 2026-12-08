@@ -171,3 +171,113 @@ def test_phase_b_rate_limit_enforced(monkeypatch) -> None:
     finally:
         app.dependency_overrides.clear()
         get_settings.cache_clear()
+
+
+def test_settings_default_port_and_allowed_cors_origins() -> None:
+    default_settings = Settings(_env_file=None)
+    assert default_settings.port == 8002
+    assert "http://127.0.0.1:5174" in default_settings.allowed_cors_origins
+    assert "http://localhost:5174" in default_settings.allowed_cors_origins
+
+    custom_settings = Settings(
+        _env_file=None,
+        frontend_base_url="https://app.hireloop.example/",
+        cors_extra_origins=(
+            "https://app.hireloop.example, https://staging.hireloop.example/ , "
+            "http://127.0.0.1:5174, , invalid-origin"
+        ),
+    )
+    origins = custom_settings.allowed_cors_origins
+    assert "https://app.hireloop.example" in origins
+    assert "https://staging.hireloop.example" in origins
+    assert "invalid-origin" not in origins
+    assert len(origins) == len(set(origins))
+
+
+def test_phase_b_routes_pass_per_route_timeout_seconds() -> None:
+    recorded_timeouts: list[tuple[str, float | None]] = []
+
+    class RecordingCareerOpsClient(CareerOpsClient):
+        async def scan_jobs(
+            self,
+            payload: dict,
+            request_id: str | None = None,
+            timeout_seconds: float | None = None,
+        ) -> dict:
+            recorded_timeouts.append(("scan", timeout_seconds))
+            return {"jobs": [], "repost_clusters": []}
+
+        async def evaluate_job(
+            self,
+            payload: dict,
+            request_id: str | None = None,
+            timeout_seconds: float | None = None,
+        ) -> dict:
+            recorded_timeouts.append(("evaluate", timeout_seconds))
+            return {"status": "evaluated", "score": 4.2, "final_decision": "Apply"}
+
+        async def tailor_resume(
+            self,
+            payload: dict,
+            request_id: str | None = None,
+            timeout_seconds: float | None = None,
+        ) -> dict:
+            recorded_timeouts.append((f"tailor:{payload.get('mode')}", timeout_seconds))
+            return {"pdf_base64": "", "page_count": 1}
+
+    settings = Settings(
+        _env_file=None,
+        career_ops_base_url="http://127.0.0.1:8001",
+        career_ops_internal_api_key=SYNTHETIC_KEY,
+    )
+    recording_client = RecordingCareerOpsClient(settings=settings)
+    app.dependency_overrides[get_career_ops_client_dep] = lambda: recording_client
+
+    try:
+        with TestClient(app) as client:
+            hdr = {"Authorization": "Bearer dev-token-cand_03_timeout"}
+            assert client.post("/api/v1/phase-b/jobs/scan", headers=hdr, json={}).status_code == 200
+            assert (
+                client.post(
+                    "/api/v1/phase-b/jobs/scan",
+                    headers=hdr,
+                    json={"options": {"verify_liveness": True}},
+                ).status_code
+                == 200
+            )
+            assert client.post("/api/v1/phase-b/jobs/evaluate", headers=hdr, json={}).status_code == 200
+            assert (
+                client.post(
+                    "/api/v1/phase-b/resumes/tailor",
+                    headers=hdr,
+                    json={"mode": "tailor_and_render"},
+                ).status_code
+                == 200
+            )
+            assert (
+                client.post(
+                    "/api/v1/phase-b/resumes/tailor",
+                    headers=hdr,
+                    json={"mode": "render_payload"},
+                ).status_code
+                == 200
+            )
+            assert (
+                client.post(
+                    "/api/v1/phase-b/resumes/tailor",
+                    headers=hdr,
+                    json={"mode": "render_payload", "render_options": {"timeout_ms": 60_000}},
+                ).status_code
+                == 200
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert recorded_timeouts == [
+        ("scan", 120.0),
+        ("scan", 190.0),
+        ("evaluate", 95.0),
+        ("tailor:tailor_and_render", 125.0),
+        ("tailor:render_payload", 45.0),
+        ("tailor:render_payload", 70.0),
+    ]

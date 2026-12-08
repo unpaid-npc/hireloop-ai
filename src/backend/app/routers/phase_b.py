@@ -80,6 +80,30 @@ def _raise_career_ops_http(exc: CareerOpsError) -> None:
     ) from exc
 
 
+def _resolve_upstream_timeout(
+    payload: dict[str, Any],
+    default_seconds: float,
+    max_seconds: float,
+) -> float:
+    """Resolve upstream Career Engine timeout with HTTP buffer, clamped to [10.0, max_seconds]."""
+    raw_timeout_ms: Any = None
+    for key in ("options", "render_options"):
+        container = payload.get(key)
+        if isinstance(container, dict) and container.get("timeout_ms") is not None:
+            raw_timeout_ms = container.get("timeout_ms")
+            break
+
+    resolved = default_seconds
+    if (
+        isinstance(raw_timeout_ms, (int, float))
+        and not isinstance(raw_timeout_ms, bool)
+        and raw_timeout_ms > 0
+    ):
+        resolved = (float(raw_timeout_ms) / 1000.0) + 10.0
+
+    return max(10.0, min(max_seconds, resolved))
+
+
 def _serialize_application_bundle(bundle: dict[str, Any]) -> ApplicationItemResponse:
     app_row = bundle["application"]
     job = bundle["job"]
@@ -150,8 +174,19 @@ async def phase_b_scan_jobs(
 ) -> dict[str, Any]:
     await _enforce_phase_b_rate_limit(candidate_id, "scan")
     req_id = _extract_request_id(request)
+    options = payload.get("options")
+    verify_liveness = isinstance(options, dict) and bool(options.get("verify_liveness"))
+    timeout_seconds = _resolve_upstream_timeout(
+        payload,
+        190.0 if verify_liveness else 120.0,
+        250.0,
+    )
     try:
-        result = await client.scan_jobs(payload, request_id=req_id)
+        result = await client.scan_jobs(
+            payload,
+            request_id=req_id,
+            timeout_seconds=timeout_seconds,
+        )
     except CareerOpsError as exc:
         _raise_career_ops_http(exc)
 
@@ -174,8 +209,13 @@ async def phase_b_evaluate_job(
 ) -> dict[str, Any]:
     await _enforce_phase_b_rate_limit(candidate_id, "evaluate")
     req_id = _extract_request_id(request)
+    timeout_seconds = _resolve_upstream_timeout(payload, 95.0, 190.0)
     try:
-        result = await client.evaluate_job(payload, request_id=req_id)
+        result = await client.evaluate_job(
+            payload,
+            request_id=req_id,
+            timeout_seconds=timeout_seconds,
+        )
     except CareerOpsError as exc:
         _raise_career_ops_http(exc)
 
@@ -213,8 +253,14 @@ async def phase_b_tailor_resume(
         )
 
     req_id = _extract_request_id(request)
+    default_timeout = 125.0 if payload.get("mode") == "tailor_and_render" else 45.0
+    timeout_seconds = _resolve_upstream_timeout(payload, default_timeout, 190.0)
     try:
-        result = await client.tailor_resume(payload, request_id=req_id)
+        result = await client.tailor_resume(
+            payload,
+            request_id=req_id,
+            timeout_seconds=timeout_seconds,
+        )
     except CareerOpsError as exc:
         _raise_career_ops_http(exc)
 

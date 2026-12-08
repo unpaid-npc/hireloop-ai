@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     host: str = "127.0.0.1"
-    port: int = 8000
+    port: int = 8002
     database_url: str = "sqlite+aiosqlite:///./hireloop_dev.db"
     redis_url: str = "memory://"
     llm_provider: str = "gemini"
@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     github_client_secret: str = ""
     frontend_base_url: str = "http://127.0.0.1:5174"
     backend_public_url: str = "http://127.0.0.1:8002"
+    cors_extra_origins: str = ""
 
     @property
     def is_development(self) -> bool:
@@ -114,6 +115,32 @@ class Settings(BaseSettings):
             and not client_id.lower().startswith("replace_with_")
             and not client_secret.lower().startswith("replace_with_")
         )
+
+    @property
+    def allowed_cors_origins(self) -> list[str]:
+        """Return deduplicated CORS allowlist combining local defaults and env origins."""
+        defaults = [
+            "http://127.0.0.1:4173",
+            "http://localhost:4173",
+            "http://127.0.0.1:4174",
+            "http://localhost:4174",
+            "http://127.0.0.1:5173",
+            "http://localhost:5173",
+            "http://127.0.0.1:5174",
+            "http://localhost:5174",
+        ]
+        candidates = list(defaults)
+
+        frontend = self.frontend_base_url.strip().rstrip("/")
+        if frontend.startswith(("http://", "https://")) and "://" in frontend:
+            candidates.append(frontend)
+
+        for raw_origin in self.cors_extra_origins.split(","):
+            origin = raw_origin.strip().rstrip("/")
+            if origin.startswith(("http://", "https://")) and "://" in origin:
+                candidates.append(origin)
+
+        return list(dict.fromkeys(candidates))
 
 
 @lru_cache(maxsize=1)
