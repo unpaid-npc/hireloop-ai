@@ -1635,7 +1635,9 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
           gatewayUrl={gatewayUrl}
           effectiveToken={effectiveToken}
           hasVaultResume={evalSourceDocId !== SAMPLE_SOURCE_ID}
+          vaultDocumentId={evalSourceDocId !== SAMPLE_SOURCE_ID ? evalSourceDocId : ''}
           vaultCvText={evalSourceDocId !== SAMPLE_SOURCE_ID ? evalCvText : ''}
+          fallbackResumeText={evalCvText}
           vaultSourceLabel={resolveSourceLabel(evalSourceDocId)}
           vaultFacts={vaultFacts}
           onCheckFitFromJob={handleCheckFitFromJob}

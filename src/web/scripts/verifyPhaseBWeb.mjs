@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   PhaseBApiError,
   checkPhaseBHealth,
+  exportPhaseBMatchesXlsx,
   listPhaseBApplications,
   tailorPhaseBResume,
   upsertPhaseBApplication,
@@ -90,6 +91,16 @@ async function run() {
         }),
       };
     }
+    if (url.includes('/api/v1/phase-b/match/export.xlsx') && init.method === 'POST') {
+      return {
+        ok: true,
+        status: 200,
+        blob: async () =>
+          new Blob(['PK-mock-xlsx'], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          }),
+      };
+    }
     if (url.includes('/api/v1/phase-b/applications') && init.method === 'POST') {
       return {
         ok: true,
@@ -134,6 +145,16 @@ async function run() {
     fetchImpl: mockFetch,
   });
   assert.equal(listed.total, 1);
+
+  const xlsxBlob = await exportPhaseBMatchesXlsx(
+    {
+      prefetched_jobs: [{ title: 'Backend Engineer', company: 'Razorpay', url: 'https://example.com/1' }],
+      resume_text: 'Python FastAPI Backend Engineer',
+      min_score: 60,
+    },
+    { baseUrl: 'http://127.0.0.1:8002', fetchImpl: mockFetch },
+  );
+  assert.ok(xlsxBlob instanceof Blob && xlsxBlob.size > 0);
   assert.ok(seenUrls.every((u) => !u.includes(':8001')));
   console.log('[PASS] Phase B health, 422 FACT_CHECK_BLOCKED parsing, and Tracker CRUD verified');
 
