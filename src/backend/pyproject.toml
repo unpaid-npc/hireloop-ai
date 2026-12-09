@@ -14,6 +14,7 @@ dependencies = [
     "langchain-text-splitters>=1.2.0",
     "langgraph>=0.2.50",
     "logfire[fastapi,httpx,sqlalchemy,system-metrics]>=6.0.1",
+    "openpyxl>=3.1.5",
     "pgvector>=0.3.5",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.8.0",

@@ -3,15 +3,18 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from typing import Annotated, Any
+from typing import Annotated, Any, NoReturn
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
+from fastapi.responses import Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import get_current_candidate_id
 from app.core.config import get_settings
 from app.core.logging import get_logger, log_structured
 from app.db.base import get_db_session
+from app.db.models import CandidateDocument
 from app.db.phase_b_repository import (
     delete_application_for_candidate,
     get_application_for_candidate,
@@ -36,6 +39,10 @@ from app.services.career_ops_client import (
     HealthProbe,
     get_career_ops_client,
 )
+from app.services.job_matcher.exporter import build_match_workbook_bytes
+from app.services.job_matcher.orchestrator import run_job_match_workflow
+from app.services.job_matcher.schemas import MatchRunRequest, MatchRunResponse
+from app.services.job_matcher.sources import JobSourceError
 
 logger = get_logger("hireloop.phase_b")
 
@@ -539,3 +546,130 @@ async def delete_application(
             detail="Application not found",
         )
     return ApplicationDeleteResponse(deleted=True, application_id=application_id)
+
+
+async def _resolve_matcher_resume_text(
+    req: MatchRunRequest,
+    candidate_id: str,
+    session: AsyncSession,
+) -> str:
+    if req.resume_text and req.resume_text.strip():
+        return req.resume_text.strip()
+
+    if req.document_id and req.document_id.strip():
+        doc_id = req.document_id.strip()
+        res = await session.execute(
+            select(CandidateDocument).where(
+                CandidateDocument.document_id == doc_id,
+                CandidateDocument.candidate_id == candidate_id,
+            )
+        )
+        doc = res.scalar_one_or_none()
+        if doc is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "error_code": "DOCUMENT_NOT_FOUND",
+                    "message": "Document not found.",
+                    "retryable": False,
+                },
+            )
+        extracted = (doc.extracted_text or "").strip()
+        if not extracted:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "error_code": "EMPTY_DOCUMENT_TEXT",
+                    "message": "Selected Vault document has no extracted resume text.",
+                    "retryable": False,
+                },
+            )
+        return extracted
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail={
+            "error_code": "RESUME_REQUIRED",
+            "message": "Provide either resume_text or document_id.",
+            "retryable": False,
+        },
+    )
+
+
+def _raise_job_source_http(exc: JobSourceError) -> NoReturn:
+    is_service_unavailable = (
+        exc.code in {"PROVIDER_NOT_CONFIGURED", "HEALTH_DEGRADED"}
+        or exc.code.startswith("CAREER_OPS_")
+    )
+    http_status = (
+        status.HTTP_503_SERVICE_UNAVAILABLE
+        if is_service_unavailable
+        else status.HTTP_502_BAD_GATEWAY
+    )
+    raise HTTPException(
+        status_code=http_status,
+        detail={
+            "error_code": exc.code,
+            "message": str(exc),
+            "retryable": exc.retryable,
+        },
+    ) from exc
+
+
+@router.post("/match/run", response_model=MatchRunResponse)
+async def phase_b_run_job_match(
+    body: MatchRunRequest,
+    candidate_id: Annotated[str, Depends(get_current_candidate_id)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> MatchRunResponse:
+    await _enforce_phase_b_rate_limit(candidate_id, "match")
+    resume_text = await _resolve_matcher_resume_text(body, candidate_id, session)
+    try:
+        result = await run_job_match_workflow(body, resume_text=resume_text)
+    except JobSourceError as exc:
+        _raise_job_source_http(exc)
+
+    log_structured(
+        logger,
+        logging.INFO,
+        "[HireLoop] Phase B job match completed",
+        candidate_hash=_candidate_hash(candidate_id),
+        provider=result.provider,
+        total_evaluated=result.total_evaluated,
+        shortlisted_count=result.shortlisted_count,
+    )
+    return result
+
+
+@router.post("/match/export.xlsx")
+async def phase_b_export_job_matches_xlsx(
+    body: MatchRunRequest,
+    candidate_id: Annotated[str, Depends(get_current_candidate_id)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Response:
+    await _enforce_phase_b_rate_limit(candidate_id, "match")
+    resume_text = await _resolve_matcher_resume_text(body, candidate_id, session)
+    try:
+        result = await run_job_match_workflow(body, resume_text=resume_text)
+    except JobSourceError as exc:
+        _raise_job_source_http(exc)
+
+    xlsx_bytes = build_match_workbook_bytes(result)
+    log_structured(
+        logger,
+        logging.INFO,
+        "[HireLoop] Phase B job match workbook exported",
+        candidate_hash=_candidate_hash(candidate_id),
+        provider=result.provider,
+        total_evaluated=result.total_evaluated,
+        shortlisted_count=result.shortlisted_count,
+        xlsx_size_bytes=len(xlsx_bytes),
+    )
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": 'attachment; filename="HireLoop_Job_Matches.xlsx"',
+            "Cache-Control": "no-store",
+        },
+    )

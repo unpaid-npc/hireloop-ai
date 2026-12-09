@@ -278,6 +278,67 @@ export async function deletePhaseBApplication(applicationId, opts = {}) {
   );
 }
 
+export async function runPhaseBJobMatch(payload, opts = {}) {
+  return phaseBRequest('/api/v1/phase-b/match/run', {
+    method: 'POST',
+    body: payload,
+    ...opts,
+  });
+}
+
+export async function exportPhaseBMatchesXlsx(
+  payload,
+  {
+    baseUrl = getDefaultPhaseBGatewayUrl(),
+    authToken = DEFAULT_PHASE_B_DEV_TOKEN,
+    fetchImpl = globalThis.fetch,
+  } = {},
+) {
+  const validatedBase = validatePhaseBGatewayUrl(baseUrl);
+  const url = `${validatedBase}/api/v1/phase-b/match/export.xlsx`;
+  const headers = {
+    ...buildHeaders(authToken, true),
+    Accept:
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json',
+  };
+
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload ?? {}),
+    });
+  } catch {
+    throw new PhaseBApiError(
+      503,
+      'GATEWAY_OFFLINE',
+      `Could not reach FastAPI Gateway at ${validatedBase}. Start Phase B backend (:8002) and retry.`,
+      null,
+      true,
+    );
+  }
+
+  if (!response.ok) {
+    let parsed = null;
+    try {
+      parsed = await response.json();
+    } catch {
+      parsed = null;
+    }
+    const err = parseErrorPayload(response.status, parsed);
+    throw new PhaseBApiError(
+      response.status,
+      err.errorCode,
+      err.message,
+      err.details,
+      err.retryable,
+    );
+  }
+
+  return response.blob();
+}
+
 export function decodeBase64ToBlob(base64String, mimeType = 'application/pdf') {
   const clean = String(base64String || '').replace(/\s+/g, '');
   const binary = globalThis.atob(clean);

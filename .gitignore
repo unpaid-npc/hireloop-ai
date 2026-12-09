@@ -43,3 +43,6 @@ _debug/
 
 # Local Logfire SDK credentials
 .logfire/
+
+# Generated Job Matcher Excel (.xlsx) exports (never commit)
+exports/
