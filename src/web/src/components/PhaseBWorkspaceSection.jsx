@@ -7,7 +7,6 @@ import {
   ChevronUp,
   Compass,
   Download,
-  ExternalLink,
   FileCheck2,
   FolderLock,
   Info,
@@ -22,6 +21,8 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '../context/useAuth.js';
+import FindJobsTab from '../features/career-portal/FindJobsTab.jsx';
+import { inferAtsProviderFromUrl } from '../features/career-portal/indiaDiscoveryConfig.js';
 import {
   getDocumentText,
   listApprovedFacts,
@@ -37,7 +38,6 @@ import {
   evaluatePhaseBJob,
   getDefaultPhaseBGatewayUrl,
   listPhaseBApplications,
-  scanPhaseBJobs,
   tailorPhaseBResume,
   updatePhaseBApplication,
   upsertPhaseBApplication,
@@ -88,27 +88,6 @@ const SAMPLE_BULLET_VERIFIED =
   'Reduced API latency 40% across 12 FastAPI microservices.';
 const SAMPLE_BULLET_EXAGGERATED =
   'Boosted global revenue 999% across 500k users on Kubernetes.';
-
-const SCAN_PRESETS = Object.freeze([
-  {
-    label: 'Cohere (Ashby)',
-    company: 'Cohere',
-    url: 'https://jobs.ashbyhq.com/cohere',
-    provider: 'ashby',
-  },
-  {
-    label: 'Stripe (Greenhouse)',
-    company: 'Stripe',
-    url: 'https://boards.greenhouse.io/stripe',
-    provider: 'greenhouse',
-  },
-  {
-    label: 'Palantir (Lever)',
-    company: 'Palantir',
-    url: 'https://jobs.lever.co/palantir',
-    provider: 'lever',
-  },
-]);
 
 const EVAL_BLOCK_DEFS = Object.freeze([
   { key: 'b_cv_match', title: 'CV & Experience Match' },
@@ -177,15 +156,6 @@ function extractIdentityFromApprovedFacts(facts, preferredDocId) {
   ]);
 
   return { fullName, email };
-}
-
-function inferAtsProviderFromUrl(rawUrl) {
-  const lower = String(rawUrl || '').toLowerCase();
-  if (lower.includes('ashby')) return 'ashby';
-  if (lower.includes('greenhouse')) return 'greenhouse';
-  if (lower.includes('lever')) return 'lever';
-  if (lower.includes('workable')) return 'workable';
-  return 'custom';
 }
 
 function cleanMarkdownInline(raw) {
@@ -416,17 +386,6 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
     status: 'saved',
     notes: '',
   });
-
-  // Tab 2: Find Jobs
-  const [scanCompany, setScanCompany] = useState('Cohere');
-  const [scanUrl, setScanUrl] = useState('https://jobs.ashbyhq.com/cohere');
-  const [scanProvider, setScanProvider] = useState('auto');
-  const [scanKeywords, setScanKeywords] = useState(
-    'Software, Backend, AI, Python, Engineer, Intern',
-  );
-  const [scanLoading, setScanLoading] = useState(false);
-  const [scanError, setScanError] = useState(null);
-  const [scanResult, setScanResult] = useState(null);
 
   // Tab 3: Check Job Fit
   const [evalSourceDocId, setEvalSourceDocId] = useState(SAMPLE_SOURCE_ID);
@@ -787,84 +746,35 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
     }
   };
 
-  const handleApplyScanPreset = (preset) => {
-    setScanCompany(preset.company);
-    setScanUrl(preset.url);
-    setScanProvider(preset.provider);
-    setScanError(null);
-  };
-
-  const handleRunScan = async (event) => {
-    event.preventDefault();
-    setScanLoading(true);
-    setScanError(null);
-    setScanResult(null);
+  const handleSaveScannedJob = async (
+    job,
+    {
+      fallbackCompany = 'Company',
+      fallbackUrl = '',
+      fallbackProvider = 'auto',
+      isRepost = false,
+    } = {},
+  ) => {
     try {
-      const positive = scanKeywords
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      const selectedProvider = scanProvider.trim();
-      const companyEntry = {
-        name: scanCompany.trim() || 'Company',
-        careers_url: scanUrl.trim(),
-        enabled: true,
-      };
-      if (selectedProvider && selectedProvider !== 'auto') {
-        companyEntry.provider = selectedProvider;
-      }
-
-      const portalsConfig = {
-        tracked_companies: [companyEntry],
-        job_boards: [],
-      };
-      if (positive.length > 0) {
-        portalsConfig.title_filter = {
-          positive,
-          negative: ['Recruiter', 'Sales'],
-        };
-      }
-
-      const res = await scanPhaseBJobs(
-        {
-          portals_config: portalsConfig,
-          prior_scan_history: [],
-          options: {
-            since_days: 30,
-            run_repost_detector: true,
-          },
-        },
-        { baseUrl: gatewayUrl, authToken: effectiveToken },
-      );
-      setScanResult(res);
-      const count = Array.isArray(res?.jobs) ? res.jobs.length : 0;
-      showToast('success', `Found ${count} matching job(s) at ${scanCompany}.`);
-    } catch (err) {
-      setScanError(formatFriendlyError(err));
-    } finally {
-      setScanLoading(false);
-    }
-  };
-
-  const handleSaveScannedJob = async (job) => {
-    try {
-      const targetUrl = job.url || job.canonical_key || scanUrl;
+      const targetUrl = job.url || job.canonical_key || fallbackUrl;
       const resolvedProvider =
         job.source_provider ||
-        (scanProvider !== 'auto'
-          ? scanProvider
+        (fallbackProvider !== 'auto'
+          ? fallbackProvider
           : inferAtsProviderFromUrl(targetUrl));
+      const companyName = job.company || fallbackCompany;
+      const roleTitle = job.title || 'Open Role';
 
       await upsertPhaseBApplication(
         {
           canonical_url: targetUrl,
-          company: job.company || scanCompany,
-          role: job.title || 'Open Role',
+          company: companyName,
+          role: roleTitle,
           ats_provider: resolvedProvider,
           location: job.location || null,
           workplace_type: job.workplace_type || null,
           salary_text: job.salary || null,
+          is_repost_flag: Boolean(job.is_repost_flag) || Boolean(isRepost),
           status: 'saved',
           notes: 'Saved from Find Jobs',
         },
@@ -873,17 +783,18 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
       await loadApplications();
       showToast(
         'success',
-        `Saved ${job.company || scanCompany} — ${job.title} to My Applications.`,
+        `Saved ${companyName} — ${roleTitle} to My Applications.`,
       );
       setActiveTab('tracker');
     } catch (err) {
-      setScanError(formatFriendlyError(err));
+      const formatted = formatFriendlyError(err);
+      showToast('error', formatted.message || formatted.title);
     }
   };
 
-  const handleCheckFitFromJob = (job) => {
+  const handleCheckFitFromJob = (job, fallbackCompany = 'Company') => {
     const jobUrl = job.url || job.canonical_key || '';
-    const companyName = job.company || scanCompany;
+    const companyName = job.company || fallbackCompany;
     const roleTitle = job.title || 'Open Role';
     const inlineJd =
       typeof job.jd_text === 'string' && job.jd_text.trim()
@@ -904,6 +815,20 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
       inlineJd
         ? `Loaded ${companyName} — ${roleTitle} into Check Job Fit.`
         : `Pre-filled ${companyName} — ${roleTitle}. Paste the job description or run fit check with the posting URL.`,
+    );
+  };
+
+  const handleJumpToPasteJd = () => {
+    setEvalCompany('');
+    setEvalRole('');
+    setEvalJobUrl('');
+    setEvalJdText('');
+    setEvalError(null);
+    setEvalResult(null);
+    setActiveTab('evaluator');
+    showToast(
+      'success',
+      'Paste the job description below to check fit against your Document Vault resume.',
     );
   };
 
@@ -1706,190 +1631,19 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
 
       {/* TAB 2: FIND JOBS */}
       {activeTab === 'scanner' && (
-        <div className="hl-card p-7 sm:p-10">
-          <div className="mb-6 flex items-start gap-3 rounded-[20px] border border-[#cecac8] bg-[#cfdaf5]/35 px-5 py-3.5 font-mono text-[13px] text-[#4e4d4d]">
-            <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#2b59d1]"
-              aria-hidden="true"
-            />
-            <span>
-              <strong className="font-medium text-[#242424]">
-                What happens when you click Find Matching Jobs:
-              </strong>{' '}
-              HireLoop queries the company&apos;s public ATS board directly,
-              auto-detects the board type when set to Auto-detect, filters
-              openings by your keywords (leave empty to see all open roles), and
-              lets you check fit or save any role in one click.
-            </span>
-          </div>
-
-          <form onSubmit={handleRunScan} className="space-y-5">
-            <div>
-              <h3 className="text-[24px]">Search Company Career Boards</h3>
-              <p className="mt-1 font-mono text-[13.5px] text-[#4e4d4d]">
-                Pick a 1-click board preset below or enter any supported company
-                careers page (Ashby, Greenhouse, Lever, or Workable).
-              </p>
-            </div>
-
-            {/* 1-Click Quick-Fill Preset Chips */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[11px] tracking-[0.06em] text-[#797776] uppercase">
-                Quick Presets:
-              </span>
-              {SCAN_PRESETS.map((preset) => {
-                const isSelected =
-                  scanCompany.trim().toLowerCase() ===
-                    preset.company.toLowerCase() &&
-                  scanUrl.trim() === preset.url;
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => handleApplyScanPreset(preset)}
-                    className={`cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-[12px] transition-colors ${
-                      isSelected
-                        ? 'border-[#242424] bg-[#242424] text-[#f6f3f1]'
-                        : 'border-[#cecac8] bg-[#f6f3f1] text-[#242424] hover:border-[#242424]'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-4">
-              <label className="block">
-                <span className="hl-eyebrow block">Company</span>
-                <input
-                  type="text"
-                  value={scanCompany}
-                  onChange={(e) => setScanCompany(e.target.value)}
-                  className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
-                />
-              </label>
-              <label className="block md:col-span-2">
-                <span className="hl-eyebrow block">Careers Page URL</span>
-                <input
-                  type="url"
-                  value={scanUrl}
-                  onChange={(e) => setScanUrl(e.target.value)}
-                  className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 font-mono text-[13px]"
-                />
-              </label>
-              <label className="block">
-                <span className="hl-eyebrow block">Job Board Type</span>
-                <select
-                  value={scanProvider}
-                  onChange={(e) => setScanProvider(e.target.value)}
-                  className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
-                >
-                  <option value="auto">Auto-detect from URL</option>
-                  <option value="ashby">Ashby</option>
-                  <option value="greenhouse">Greenhouse</option>
-                  <option value="lever">Lever</option>
-                  <option value="workable">Workable</option>
-                </select>
-              </label>
-            </div>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <label className="block flex-1">
-                <span className="hl-eyebrow block">
-                  Role Keywords (comma-separated &mdash; clear to show all
-                  openings)
-                </span>
-                <input
-                  type="text"
-                  value={scanKeywords}
-                  onChange={(e) => setScanKeywords(e.target.value)}
-                  placeholder="Leave empty to list every open role on this board"
-                  className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={scanLoading}
-                className="hl-btn-blue cursor-pointer px-7 py-3.5"
-              >
-                {scanLoading ? 'Searching...' : 'Find Matching Jobs'}
-              </button>
-            </div>
-          </form>
-
-          {scanError && (
-            <div className="mt-5 rounded-[20px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-5 py-3.5 font-mono text-[13px] text-[#9b2226]">
-              <p className="font-medium">{scanError.title}</p>
-              <p className="mt-0.5">{scanError.message}</p>
-            </div>
-          )}
-
-          {scanResult && (
-            <div className="mt-7 space-y-3 border-t border-[#cecac8] pt-6">
-              <p className="font-mono text-[12.5px] text-[#1f7a4c]">
-                Showing{' '}
-                {Array.isArray(scanResult.jobs) ? scanResult.jobs.length : 0}{' '}
-                matching role(s) out of{' '}
-                {scanResult.summary?.total_found ??
-                  (Array.isArray(scanResult.jobs)
-                    ? scanResult.jobs.length
-                    : 0)}{' '}
-                openings
-              </p>
-              {(scanResult.jobs || []).map((job, idx) => {
-                const jobUrl = job.url || job.canonical_key || '';
-                const hasExternalUrl = /^https?:\/\//i.test(jobUrl);
-                return (
-                  <div
-                    key={jobUrl || `${job.title}-${idx}`}
-                    className="hl-card-compact flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-mono text-[14.5px] font-medium text-[#242424]">
-                        {job.company || scanCompany} &mdash; {job.title}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[12.5px] text-[#797776]">
-                        <span>{job.location || 'Location not listed'}</span>
-                        {hasExternalUrl && (
-                          <a
-                            href={jobUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[#2b59d1] hover:underline"
-                          >
-                            <span>View Posting</span>
-                            <ExternalLink
-                              className="h-3 w-3"
-                              aria-hidden="true"
-                            />
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleCheckFitFromJob(job)}
-                        className="hl-btn-subtle cursor-pointer px-4 py-2.5 text-[12px]"
-                      >
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Check Fit</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSaveScannedJob(job)}
-                        className="hl-btn-ghost cursor-pointer px-5 py-2.5 text-[12px]"
-                      >
-                        Save Job
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <FindJobsTab
+          gatewayUrl={gatewayUrl}
+          effectiveToken={effectiveToken}
+          hasVaultResume={evalSourceDocId !== SAMPLE_SOURCE_ID}
+          vaultCvText={evalSourceDocId !== SAMPLE_SOURCE_ID ? evalCvText : ''}
+          vaultSourceLabel={resolveSourceLabel(evalSourceDocId)}
+          vaultFacts={vaultFacts}
+          onCheckFitFromJob={handleCheckFitFromJob}
+          onSaveScannedJob={handleSaveScannedJob}
+          onJumpToPasteJd={handleJumpToPasteJd}
+          showToast={showToast}
+          formatFriendlyError={formatFriendlyError}
+        />
       )}
 
       {/* TAB 3: CHECK JOB FIT */}

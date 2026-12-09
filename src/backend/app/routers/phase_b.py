@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from typing import Annotated, Any
 
@@ -37,6 +38,8 @@ from app.services.career_ops_client import (
 )
 
 logger = get_logger("hireloop.phase_b")
+
+SCAN_CACHE_TTL_SECONDS = 600
 
 router = APIRouter(prefix="/api/v1/phase-b", tags=["phase-b"])
 
@@ -165,6 +168,92 @@ async def phase_b_health(
     return result
 
 
+def _prepare_upstream_scan_payload(
+    payload: dict[str, Any],
+) -> tuple[dict[str, Any], bool]:
+    """Strip gateway-only `options.bypass_cache` before forwarding to :8001."""
+    raw_options = payload.get("options")
+    bypass_cache = isinstance(raw_options, dict) and raw_options.get("bypass_cache") is True
+
+    upstream_payload = dict(payload)
+    if isinstance(raw_options, dict) and "bypass_cache" in raw_options:
+        cleaned_options = {
+            k: v for k, v in raw_options.items() if k != "bypass_cache"
+        }
+        upstream_payload["options"] = cleaned_options
+    return upstream_payload, bypass_cache
+
+
+def _canonical_json(value: Any) -> str:
+    return json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        default=str,
+    )
+
+
+def _normalize_scan_section(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            str(k): _normalize_scan_section(v)
+            for k, v in sorted(value.items(), key=lambda item: str(item[0]))
+            if v is not None
+        }
+    if isinstance(value, list):
+        return [_normalize_scan_section(item) for item in value]
+    if isinstance(value, str):
+        return value.strip()
+    return value
+
+
+def _build_scan_cache_key(upstream_payload: dict[str, Any]) -> str:
+    """Build deterministic SHA-256 key from normalized portals_config, blacklist, options, and non-empty prior_scan_history."""
+    key_material: dict[str, Any] = {
+        "portals_config": _normalize_scan_section(
+            upstream_payload.get("portals_config") or {}
+        ),
+        "blacklist": _normalize_scan_section(upstream_payload.get("blacklist") or []),
+        "options": _normalize_scan_section(upstream_payload.get("options") or {}),
+    }
+
+    prior_history = upstream_payload.get("prior_scan_history")
+    if isinstance(prior_history, list) and len(prior_history) > 0:
+        history_digest = hashlib.sha256(
+            _canonical_json(_normalize_scan_section(prior_history)).encode("utf-8")
+        ).hexdigest()
+        key_material["prior_scan_history"] = {
+            "length": len(prior_history),
+            "sha256": history_digest,
+        }
+
+    digest = hashlib.sha256(
+        _canonical_json(key_material).encode("utf-8")
+    ).hexdigest()
+    return f"phase_b_scan_v1:{digest}"
+
+
+def _deduplicate_scanned_jobs(jobs: Any) -> list[Any]:
+    """Deduplicate scanned job dicts by canonical_key (or url fallback) while preserving order."""
+    if not isinstance(jobs, list):
+        return []
+    deduped: list[Any] = []
+    seen_keys: set[str] = set()
+    for item in jobs:
+        if not isinstance(item, dict):
+            deduped.append(item)
+            continue
+        raw_key = item.get("canonical_key") or item.get("url")
+        key = raw_key.strip() if isinstance(raw_key, str) else ""
+        if key:
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+        deduped.append(item)
+    return deduped
+
+
 @router.post("/jobs/scan")
 async def phase_b_scan_jobs(
     request: Request,
@@ -174,30 +263,66 @@ async def phase_b_scan_jobs(
 ) -> dict[str, Any]:
     await _enforce_phase_b_rate_limit(candidate_id, "scan")
     req_id = _extract_request_id(request)
-    options = payload.get("options")
+    upstream_payload, bypass_cache = _prepare_upstream_scan_payload(payload)
+    cache = get_cache_service()
+    cache_key = _build_scan_cache_key(upstream_payload)
+
+    if not bypass_cache:
+        cached = await cache.get_json(cache_key)
+        if isinstance(cached, dict):
+            cached_jobs = cached.get("jobs")
+            log_structured(
+                logger,
+                logging.INFO,
+                "[HireLoop] Phase B job scan cache hit",
+                candidate_hash=_candidate_hash(candidate_id),
+                cache_hit=True,
+                jobs_count=len(cached_jobs) if isinstance(cached_jobs, list) else 0,
+            )
+            return {**cached, "cache_hit": True}
+
+    options = upstream_payload.get("options")
     verify_liveness = isinstance(options, dict) and bool(options.get("verify_liveness"))
     timeout_seconds = _resolve_upstream_timeout(
-        payload,
+        upstream_payload,
         190.0 if verify_liveness else 120.0,
         250.0,
     )
     try:
         result = await client.scan_jobs(
-            payload,
+            upstream_payload,
             request_id=req_id,
             timeout_seconds=timeout_seconds,
         )
     except CareerOpsError as exc:
         _raise_career_ops_http(exc)
 
+    deduped_result = dict(result)
+    if isinstance(deduped_result.get("jobs"), list):
+        deduped_result["jobs"] = _deduplicate_scanned_jobs(deduped_result["jobs"])
+
+    jobs_list = deduped_result.get("jobs")
+    jobs_count = len(jobs_list) if isinstance(jobs_list, list) else 0
+    should_cache = (
+        deduped_result.get("partial_failure") is not True and jobs_count > 0
+    )
+    if should_cache:
+        await cache.set_json(
+            cache_key,
+            deduped_result,
+            ttl_seconds=SCAN_CACHE_TTL_SECONDS,
+        )
+
     log_structured(
         logger,
         logging.INFO,
         "[HireLoop] Phase B job scan completed",
         candidate_hash=_candidate_hash(candidate_id),
-        jobs_count=len(result.get("jobs", [])) if isinstance(result.get("jobs"), list) else 0,
+        cache_hit=False,
+        bypass_cache=bypass_cache,
+        jobs_count=jobs_count,
     )
-    return result
+    return {**deduped_result, "cache_hit": False}
 
 
 @router.post("/jobs/evaluate")
