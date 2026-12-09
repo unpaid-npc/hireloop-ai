@@ -12,6 +12,10 @@ import {
   upsertPhaseBApplication,
   validatePhaseBGatewayUrl,
 } from '../src/services/phaseBClient.js';
+import {
+  buildIndianPlatformLinks,
+  buildLocationFilterForCity,
+} from '../src/features/career-portal/indiaDiscoveryConfig.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -170,7 +174,53 @@ async function run() {
     );
   }
   console.log('[PASS] Hygiene verified: zero .ts/.tsx, zero innerHTML, zero direct :8001 calls');
-  console.log('\nAll 4 Phase B Web UI verification suites passed!');
+
+  // 5. Simple India UI config & copy
+  const allIndia = buildLocationFilterForCity('all_india');
+  for (const city of [
+    'India',
+    'Bengaluru',
+    'Bangalore',
+    'Hyderabad',
+    'Pune',
+    'Mumbai',
+    'Delhi',
+    'Gurgaon',
+    'Gurugram',
+    'Noida',
+    'Chennai',
+    'Remote',
+  ]) {
+    assert.ok(allIndia.allow.includes(city), `All India must allow ${city}`);
+  }
+  const portalLinks = buildIndianPlatformLinks({
+    experienceLevel: 'fresher',
+    keywords: 'Python',
+    city: 'bengaluru',
+  });
+  assert.deepEqual(
+    portalLinks.map((l) => l.platform),
+    ['LinkedIn India', 'Internshala', 'Unstop', 'Naukri', 'Instahyre'],
+  );
+  assert.equal(
+    portalLinks[1].url,
+    'https://internshala.com/internships/python-internship-in-bangalore/',
+  );
+  const workspaceSrc = fs.readFileSync(
+    path.join(webRoot, 'src', 'components', 'PhaseBWorkspaceSection.jsx'),
+    'utf8',
+  );
+  assert.match(workspaceSrc, /useState\('scanner'\)/);
+  assert.match(workspaceSrc, /setShowOnboardingGuide\] = useState\(false\)/);
+  assert.ok(!workspaceSrc.includes('FinCloud'), 'No fake FinCloud prefill');
+  const vaultSrc = fs.readFileSync(
+    path.join(webRoot, 'src', 'components', 'DocumentVaultSection.jsx'),
+    'utf8',
+  );
+  assert.ok(!/cryptographic nonce handshake/i.test(vaultSrc));
+  assert.match(vaultSrc, /Connect the HireLoop Chrome extension to unlock document/);
+  console.log('[PASS] Simple India UI: location filter, portal links, default tab, copy');
+  console.log('\nAll 5 Phase B Web UI verification suites passed!');
 }
 
 run().catch((err) => {

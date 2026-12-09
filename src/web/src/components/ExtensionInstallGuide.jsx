@@ -18,7 +18,7 @@ const INSTALL_STEPS = [
     icon: Download,
     title: 'Download & Unzip',
     description:
-      'Click Download Chrome Extension (.zip) above, then extract the downloaded archive anywhere on your computer.',
+      'Download the extension .zip file, then extract the archive anywhere on your computer.',
   },
   {
     number: '02',
@@ -74,6 +74,7 @@ export default function ExtensionInstallGuide({
   compact = false,
   onConnectClick,
   connectLabel = 'Connect Extension',
+  showActions = true,
 }) {
   const [copiedUrl, setCopiedUrl] = useState(false);
   const timerRef = useRef(null);
@@ -119,27 +120,29 @@ export default function ExtensionInstallGuide({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <a
-                href={EXTENSION_DOWNLOAD_PATH}
-                download={EXTENSION_DOWNLOAD_NAME}
-                className="hl-btn-black group px-7 py-4"
-              >
-                <Download className="h-4 w-4" aria-hidden="true" />
-                <span>Download Chrome Extension (.zip)</span>
-              </a>
-
-              {typeof onConnectClick === 'function' && (
-                <button
-                  type="button"
-                  onClick={onConnectClick}
-                  className="hl-btn-ghost cursor-pointer px-6 py-4"
+            {showActions && (
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href={EXTENSION_DOWNLOAD_PATH}
+                  download={EXTENSION_DOWNLOAD_NAME}
+                  className="hl-btn-black group px-7 py-4"
                 >
-                  <Link2 className="h-4 w-4" aria-hidden="true" />
-                  <span>{connectLabel}</span>
-                </button>
-              )}
-            </div>
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <span>Download Chrome Extension (.zip)</span>
+                </a>
+
+                {typeof onConnectClick === 'function' && (
+                  <button
+                    type="button"
+                    onClick={onConnectClick}
+                    className="hl-btn-ghost cursor-pointer px-6 py-4"
+                  >
+                    <Link2 className="h-4 w-4" aria-hidden="true" />
+                    <span>{connectLabel}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="mt-8 border-t border-[#cecac8] pt-8">

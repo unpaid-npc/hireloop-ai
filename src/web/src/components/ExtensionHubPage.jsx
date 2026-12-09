@@ -241,15 +241,10 @@ export default function ExtensionHubPage({ onNavigate }) {
               {isConnected ? (
                 <button
                   type="button"
-                  onClick={loadStatus}
-                  disabled={extState.checking}
-                  className="hl-btn-black cursor-pointer px-7 py-3.5"
+                  onClick={() => onNavigate('portal')}
+                  className="hl-btn-blue cursor-pointer px-7 py-3.5"
                 >
-                  <RefreshCw
-                    className={`h-4 w-4 ${extState.checking ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  <span>Refresh Status</span>
+                  <span>Open Career Job Portal</span>
                 </button>
               ) : extState.installed ? (
                 <button
@@ -263,37 +258,24 @@ export default function ExtensionHubPage({ onNavigate }) {
                 </button>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    onClick={loadStatus}
-                    disabled={extState.checking}
-                    className="hl-btn-black cursor-pointer px-7 py-3.5"
+                  <a
+                    href="/downloads/hireloop-ai-extension.zip"
+                    download="hireloop-ai-extension.zip"
+                    className="hl-btn-blue px-7 py-3.5"
                   >
-                    <RefreshCw
-                      className={`h-4 w-4 ${extState.checking ? 'animate-spin' : ''}`}
-                      aria-hidden="true"
-                    />
-                    <span>Refresh Status</span>
-                  </button>
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    <span>Download Extension (.zip)</span>
+                  </a>
                   <button
                     type="button"
                     onClick={scrollToInstallGuide}
-                    className="hl-btn-blue cursor-pointer px-7 py-3.5"
+                    className="hl-btn-ghost cursor-pointer px-7 py-3.5"
                   >
                     <Puzzle className="h-4 w-4" aria-hidden="true" />
                     <span>Install Extension</span>
                   </button>
                 </>
               )}
-
-              <a
-                href="/downloads/hireloop-ai-extension.zip"
-                download="hireloop-ai-extension.zip"
-                className="hl-btn-ghost px-7 py-3.5"
-              >
-                <Download className="h-4 w-4" aria-hidden="true" />
-                <span>Download Extension (.zip)</span>
-              </a>
             </div>
           </div>
 
@@ -358,11 +340,23 @@ export default function ExtensionHubPage({ onNavigate }) {
               ? `Your Chrome Extension (v${extState.version || '0.1.0'}) is linked and ready to autofill job applications.`
               : extState.installed
                 ? 'The HireLoop AI extension is detected in Chrome. Click Connect Extension to pair it with your account.'
-                : 'Download and load the HireLoop AI Chrome Extension using the 4-step guide below, then click I Loaded It — Check Again.'}
+                : 'Download the extension, load it in Chrome using the 4 steps below, then click Refresh Status.'}
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            {isConnected ? (
+            <button
+              type="button"
+              onClick={loadStatus}
+              disabled={extState.checking}
+              className="hl-btn-black cursor-pointer px-6 py-3 text-[13px]"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${extState.checking ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>Refresh Status</span>
+            </button>
+            {isConnected && (
               <button
                 type="button"
                 onClick={handleDisconnect}
@@ -372,49 +366,16 @@ export default function ExtensionHubPage({ onNavigate }) {
                 <Unlink className="h-4 w-4" aria-hidden="true" />
                 <span>Disconnect Extension</span>
               </button>
-            ) : extState.installed ? (
+            )}
+            {!isConnected && linkStatus.linked && (
               <button
                 type="button"
-                onClick={handleConnectExtension}
+                onClick={handleResetServerLink}
                 disabled={busy}
-                className="hl-btn-black cursor-pointer px-6 py-3 text-[13px]"
+                className="cursor-pointer px-2 py-2 font-mono text-[12px] text-[#797776] underline-offset-4 transition-colors hover:text-[#242424] hover:underline"
               >
-                <Link2 className="h-4 w-4" aria-hidden="true" />
-                <span>{busy ? 'Connecting...' : 'Connect Extension'}</span>
+                Reset Server Link
               </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={loadStatus}
-                  disabled={extState.checking}
-                  className="hl-btn-black cursor-pointer px-6 py-3 text-[13px]"
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 ${extState.checking ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  <span>Refresh Status</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={scrollToInstallGuide}
-                  className="hl-btn-ghost cursor-pointer px-6 py-3 text-[13px]"
-                >
-                  <Puzzle className="h-4 w-4" aria-hidden="true" />
-                  <span>Install Extension</span>
-                </button>
-                {linkStatus.linked && (
-                  <button
-                    type="button"
-                    onClick={handleResetServerLink}
-                    disabled={busy}
-                    className="cursor-pointer px-2 py-2 font-mono text-[12px] text-[#797776] underline-offset-4 transition-colors hover:text-[#242424] hover:underline"
-                  >
-                    Reset Server Link
-                  </button>
-                )}
-              </>
             )}
           </div>
         </div>
@@ -468,20 +429,7 @@ export default function ExtensionHubPage({ onNavigate }) {
       </div>
 
       {/* Real Download + 4-Step Editorial Install Guide */}
-      <ExtensionInstallGuide
-        id="install-guide"
-        compact
-        onConnectClick={
-          isConnected
-            ? undefined
-            : extState.installed
-              ? handleConnectExtension
-              : loadStatus
-        }
-        connectLabel={
-          extState.installed ? 'Connect Extension' : 'I Loaded It — Check Again'
-        }
-      />
+      <ExtensionInstallGuide id="install-guide" compact showActions={false} />
 
       {/* Everyday 3-Step Usage Flow + Practice Page */}
       <div className="hl-card mt-8 p-7 sm:p-10">

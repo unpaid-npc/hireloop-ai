@@ -810,9 +810,8 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                   </span>
                 </div>
                 <p className="mt-2 max-w-[600px] font-mono text-[14px] leading-[1.5] text-[#4e4d4d]">
-                  Document upload controls stay hidden until the live extension
-                  answers a fresh cryptographic nonce handshake on this origin.
-                  Download and load the Chrome Extension, then click Re-check
+                  Connect the HireLoop Chrome extension to unlock document
+                  uploads. Download and load the extension, then click Re-check
                   Extension.
                 </p>
               </div>

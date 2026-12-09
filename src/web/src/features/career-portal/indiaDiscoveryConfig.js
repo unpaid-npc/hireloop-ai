@@ -1,41 +1,40 @@
+export const DEFAULT_SIMPLE_KEYWORDS = 'Software, Backend, Python';
+
 export const CANDIDATE_TRACKS = Object.freeze([
   {
     id: 'fresher_india',
-    label: 'College Fresher / Intern',
-    fullLabel: 'College Fresher / Intern (India)',
+    label: 'Fresher / Intern',
+    fullLabel: 'Fresher / Intern (India)',
     subtitle:
-      'Campus internships, new-grad SDE roles, and entry-level engineering hubs across India.',
-    defaultKeywords:
-      'Intern, Software Engineer Intern, Graduate, Entry Level, Python, Backend, Data Analyst, Frontend',
+      'Campus internships, new-grad SDE roles, and entry-level openings across India.',
+    defaultKeywords: DEFAULT_SIMPLE_KEYWORDS,
     negativeKeywords: ['Recruiter', 'Sales', 'Account Executive'],
     defaultCity: 'all_india',
     defaultMode: 'pack',
-    defaultPackId: 'india_saas_enterprise',
+    defaultPackId: 'india_complete_sweep',
   },
   {
     id: 'tech_pro_india',
-    label: 'Indian Tech Pro',
-    fullLabel: 'Indian Tech Professional',
+    label: 'Experienced',
+    fullLabel: 'Experienced Tech Roles',
     subtitle:
-      'SDE-1/2/3, Backend, Full Stack, AI, and Platform openings across top India engineering centers.',
-    defaultKeywords:
-      'Software Engineer, Backend, Full Stack, AI Engineer, Python, Platform, SDE',
+      'SDE-1/2/3, Backend, Full Stack, AI, and Platform openings across India.',
+    defaultKeywords: DEFAULT_SIMPLE_KEYWORDS,
     negativeKeywords: ['Recruiter', 'Sales', 'Account Executive'],
     defaultCity: 'all_india',
     defaultMode: 'pack',
-    defaultPackId: 'india_fintech_unicorns',
+    defaultPackId: 'india_complete_sweep',
   },
   {
     id: 'global_custom',
-    label: 'Global / Custom ATS',
-    fullLabel: 'Global / Custom ATS URL',
-    subtitle:
-      'Scan global ATS presets or enter any public Ashby, Greenhouse, Lever, SmartRecruiters, Atlassian, or Workable board.',
-    defaultKeywords: 'Software, Backend, AI, Python, Engineer, Intern',
+    label: 'Custom Company URL',
+    fullLabel: 'Custom Company URL',
+    subtitle: 'Search any company careers URL directly.',
+    defaultKeywords: DEFAULT_SIMPLE_KEYWORDS,
     negativeKeywords: ['Recruiter', 'Sales'],
-    defaultCity: 'remote_anywhere',
+    defaultCity: 'all_india',
     defaultMode: 'single',
-    defaultPackId: 'india_ai_cloud_data',
+    defaultPackId: 'india_complete_sweep',
   },
 ]);
 
@@ -43,34 +42,27 @@ export const TRACK_BY_ID = Object.freeze(
   Object.fromEntries(CANDIDATE_TRACKS.map((track) => [track.id, track])),
 );
 
-/**
- * Preserved 1-click presets for Global / Custom ATS mode (100% backward-compatible).
- */
 export const GLOBAL_CUSTOM_PRESETS = Object.freeze([
   {
-    label: 'Cohere (Ashby)',
+    label: 'Cohere',
     company: 'Cohere',
     url: 'https://jobs.ashbyhq.com/cohere',
     provider: 'ashby',
   },
   {
-    label: 'Stripe (Greenhouse)',
+    label: 'Stripe',
     company: 'Stripe',
     url: 'https://boards.greenhouse.io/stripe',
     provider: 'greenhouse',
   },
   {
-    label: 'Palantir (Lever)',
+    label: 'Palantir',
     company: 'Palantir',
     url: 'https://jobs.lever.co/palantir',
     provider: 'lever',
   },
 ]);
 
-/**
- * Verified live India-hiring career boards from Career Engine Step 3A
- * (HTTP 200, <5 s, Zero-Auth).
- */
 export const VERIFIED_INDIA_BOARDS = Object.freeze({
   razorpay: Object.freeze({
     name: 'Razorpay',
@@ -125,7 +117,7 @@ export const VERIFIED_INDIA_BOARDS = Object.freeze({
 
 export const VERIFIED_INDIA_SINGLE_PRESETS = Object.freeze(
   Object.values(VERIFIED_INDIA_BOARDS).map((board) => ({
-    label: `${board.name} (${board.provider})`,
+    label: board.name,
     company: board.name,
     url: board.careers_url,
     provider: board.provider,
@@ -141,14 +133,24 @@ function packEntry(board) {
   });
 }
 
-export const INDIA_ATS_PACKS = Object.freeze([
+export const INDIA_COMPANY_GROUPS = Object.freeze([
   {
-    id: 'india_fintech_unicorns',
-    title: 'India Fintech & Payments Leaders',
-    badge: '3 Verified Boards',
-    description:
-      'High-bar Bengaluru & remote fintech engineering teams across Razorpay, CRED, and Stripe.',
-    recommendedFor: ['tech_pro_india', 'fresher_india'],
+    id: 'all_top_india',
+    label: 'All Top India Companies',
+    mode: 'group',
+    companies: Object.freeze([
+      packEntry(VERIFIED_INDIA_BOARDS.razorpay),
+      packEntry(VERIFIED_INDIA_BOARDS.cred),
+      packEntry(VERIFIED_INDIA_BOARDS.stripe),
+      packEntry(VERIFIED_INDIA_BOARDS.atlassian),
+      packEntry(VERIFIED_INDIA_BOARDS.freshworks),
+      packEntry(VERIFIED_INDIA_BOARDS.glean),
+    ]),
+  },
+  {
+    id: 'fintech_india',
+    label: 'Fintech (Razorpay, CRED, Stripe)',
+    mode: 'group',
     companies: Object.freeze([
       packEntry(VERIFIED_INDIA_BOARDS.razorpay),
       packEntry(VERIFIED_INDIA_BOARDS.cred),
@@ -156,47 +158,60 @@ export const INDIA_ATS_PACKS = Object.freeze([
     ]),
   },
   {
-    id: 'india_saas_enterprise',
-    title: 'India SaaS & Enterprise Hubs',
-    badge: '4 Verified Boards',
-    description:
-      'High-volume internships, graduate SDE, and platform roles at Freshworks, Atlassian, Glean, and Databricks.',
-    recommendedFor: ['fresher_india', 'tech_pro_india'],
+    id: 'tech_saas_india',
+    label: 'Tech & SaaS (Atlassian, Freshworks, Glean)',
+    mode: 'group',
     companies: Object.freeze([
-      packEntry(VERIFIED_INDIA_BOARDS.freshworks),
       packEntry(VERIFIED_INDIA_BOARDS.atlassian),
+      packEntry(VERIFIED_INDIA_BOARDS.freshworks),
       packEntry(VERIFIED_INDIA_BOARDS.glean),
-      packEntry(VERIFIED_INDIA_BOARDS.databricks),
     ]),
+  },
+  {
+    id: 'custom_url',
+    label: 'Custom Company URL',
+    mode: 'custom',
+    companies: Object.freeze([]),
+  },
+]);
+
+export const INDIA_ATS_PACKS = Object.freeze([
+  {
+    id: 'india_complete_sweep',
+    title: 'All Top India Companies',
+    badge: '6 Companies',
+    description:
+      'Razorpay, CRED, Stripe, Atlassian, Freshworks, and Glean.',
+    recommendedFor: ['fresher_india', 'tech_pro_india'],
+    companies: INDIA_COMPANY_GROUPS[0].companies,
+  },
+  {
+    id: 'india_fintech_unicorns',
+    title: 'Fintech (Razorpay, CRED, Stripe)',
+    badge: '3 Companies',
+    description: 'Razorpay, CRED, and Stripe.',
+    recommendedFor: ['tech_pro_india', 'fresher_india'],
+    companies: INDIA_COMPANY_GROUPS[1].companies,
+  },
+  {
+    id: 'india_saas_enterprise',
+    title: 'Tech & SaaS (Atlassian, Freshworks, Glean)',
+    badge: '3 Companies',
+    description: 'Atlassian, Freshworks, and Glean.',
+    recommendedFor: ['fresher_india', 'tech_pro_india'],
+    companies: INDIA_COMPANY_GROUPS[2].companies,
   },
   {
     id: 'india_ai_cloud_data',
     title: 'AI, Data & Cloud Engineering',
-    badge: '4 Verified Boards',
-    description:
-      'Applied AI, LLM infrastructure, distributed data, and cloud roles at Cohere, Glean, Databricks, and Atlassian.',
+    badge: '4 Companies',
+    description: 'Cohere, Glean, Databricks, and Atlassian.',
     recommendedFor: ['tech_pro_india', 'global_custom'],
     companies: Object.freeze([
       packEntry(VERIFIED_INDIA_BOARDS.cohere),
       packEntry(VERIFIED_INDIA_BOARDS.glean),
       packEntry(VERIFIED_INDIA_BOARDS.databricks),
       packEntry(VERIFIED_INDIA_BOARDS.atlassian),
-    ]),
-  },
-  {
-    id: 'india_complete_sweep',
-    title: 'Full India Flagship Sweep',
-    badge: '6 Verified Boards',
-    description:
-      'One-click sweep across Razorpay, CRED, Freshworks, Atlassian, Glean, and Stripe.',
-    recommendedFor: ['fresher_india', 'tech_pro_india'],
-    companies: Object.freeze([
-      packEntry(VERIFIED_INDIA_BOARDS.razorpay),
-      packEntry(VERIFIED_INDIA_BOARDS.cred),
-      packEntry(VERIFIED_INDIA_BOARDS.freshworks),
-      packEntry(VERIFIED_INDIA_BOARDS.atlassian),
-      packEntry(VERIFIED_INDIA_BOARDS.glean),
-      packEntry(VERIFIED_INDIA_BOARDS.stripe),
     ]),
   },
 ]);
@@ -206,6 +221,7 @@ export const INDIA_CITY_OPTIONS = Object.freeze([
     id: 'all_india',
     label: 'All India',
     searchCityLabel: 'India',
+    internshalaCitySlug: '',
     allowKeywords: [
       'India',
       'Bengaluru',
@@ -213,24 +229,27 @@ export const INDIA_CITY_OPTIONS = Object.freeze([
       'Hyderabad',
       'Pune',
       'Mumbai',
-      'Chennai',
       'Delhi',
       'New Delhi',
       'Gurgaon',
       'Gurugram',
       'Noida',
+      'Chennai',
+      'Remote',
     ],
   },
   {
     id: 'bengaluru',
     label: 'Bengaluru',
     searchCityLabel: 'Bengaluru',
+    internshalaCitySlug: 'bangalore',
     allowKeywords: ['Bengaluru', 'Bangalore', 'Karnataka'],
   },
   {
     id: 'delhi_ncr',
     label: 'Delhi NCR',
     searchCityLabel: 'Delhi NCR',
+    internshalaCitySlug: 'delhi',
     allowKeywords: [
       'Delhi',
       'New Delhi',
@@ -243,34 +262,45 @@ export const INDIA_CITY_OPTIONS = Object.freeze([
     id: 'hyderabad',
     label: 'Hyderabad',
     searchCityLabel: 'Hyderabad',
+    internshalaCitySlug: 'hyderabad',
     allowKeywords: ['Hyderabad', 'Telangana'],
   },
   {
     id: 'pune',
     label: 'Pune',
     searchCityLabel: 'Pune',
+    internshalaCitySlug: 'pune',
     allowKeywords: ['Pune', 'Maharashtra'],
   },
   {
     id: 'mumbai',
     label: 'Mumbai',
     searchCityLabel: 'Mumbai',
+    internshalaCitySlug: 'mumbai',
     allowKeywords: ['Mumbai', 'Navi Mumbai'],
   },
   {
-    id: 'remote_anywhere',
-    label: 'Remote / Anywhere',
+    id: 'remote',
+    label: 'Remote',
     searchCityLabel: 'India',
-    allowKeywords: null,
+    internshalaCitySlug: '',
+    allowKeywords: ['Remote', 'Anywhere'],
   },
 ]);
 
 export function buildLocationFilterForCity(cityId) {
-  if (!cityId || cityId === 'remote_anywhere' || cityId === 'all') {
+  if (!cityId || cityId === 'all') {
     return null;
   }
+  if (cityId === 'remote_anywhere') {
+    return { allow: ['Remote', 'Anywhere'] };
+  }
   const found = INDIA_CITY_OPTIONS.find((opt) => opt.id === cityId);
-  if (!found || !Array.isArray(found.allowKeywords) || found.allowKeywords.length === 0) {
+  if (
+    !found ||
+    !Array.isArray(found.allowKeywords) ||
+    found.allowKeywords.length === 0
+  ) {
     return null;
   }
   return {
@@ -328,10 +358,6 @@ const ROLE_OR_SKILL_FACT_KEYS = new Set([
   'frameworks',
 ]);
 
-/**
- * Extract 3-5 top role/skill keywords deterministically from the user's Vault resume
- * and approved facts (pure function, zero LLM calls).
- */
 export function extractResumeKeywordHints(cvText, approvedFacts = []) {
   const collected = [];
   const seenLower = new Set();
@@ -350,7 +376,8 @@ export function extractResumeKeywordHints(cvText, approvedFacts = []) {
     for (const fact of approvedFacts) {
       if (!fact || typeof fact !== 'object') continue;
       const key = String(fact.fact_key || '').trim().toLowerCase();
-      const val = typeof fact.fact_value === 'string' ? fact.fact_value.trim() : '';
+      const val =
+        typeof fact.fact_value === 'string' ? fact.fact_value.trim() : '';
       if (!val) continue;
       if (ROLE_OR_SKILL_FACT_KEYS.has(key)) {
         factCorpusParts.push(val);
@@ -402,37 +429,74 @@ function slugifySearchTerm(raw) {
     .replace(/^-+|-+$/g, '');
 }
 
-/**
- * Compliant Indian Platform Smart Launchpad URL builder.
- * Generates 1-click official pre-filtered search URLs (zero scraping, zero login cookies).
- */
+const INTERNSHALA_CATEGORY_RULES = Object.freeze([
+  { slug: 'python', pattern: /\bpython\b/i },
+  { slug: 'backend-development', pattern: /\bbackend\b|\bback-end\b|\bfastapi\b|\bnode\b/i },
+  { slug: 'web-development', pattern: /\bfrontend\b|\bfront-end\b|\breact\b|\bweb\b|\bfull[\s-]?stack\b/i },
+  { slug: 'data-science', pattern: /\bdata\b|\bsql\b|\banalyst\b/i },
+  { slug: 'machine-learning', pattern: /\b(?:ai|ml|genai|llm)\b|\bmachine\s*learning\b/i },
+  { slug: 'java', pattern: /\bjava\b(?!script)/i },
+  { slug: 'android-app-development', pattern: /\bandroid\b|\bkotlin\b/i },
+  { slug: 'cloud-computing', pattern: /\bdevops\b|\bcloud\b|\baws\b|\bkubernetes\b/i },
+  { slug: 'software-development', pattern: /\bsoftware\b|\bsde\b|\bengineer\b|\bdeveloper\b|\bintern\b/i },
+]);
+
+function buildCleanInternshalaUrl(topTerms, cityObj, isRemoteCity) {
+  const joined = topTerms.join(' ');
+  const matchedRule = INTERNSHALA_CATEGORY_RULES.find((rule) =>
+    rule.pattern.test(joined),
+  );
+
+  if (matchedRule) {
+    if (isRemoteCity) {
+      return `https://internshala.com/internships/work-from-home-${matchedRule.slug}-internships/`;
+    }
+    if (cityObj.internshalaCitySlug) {
+      return `https://internshala.com/internships/${matchedRule.slug}-internship-in-${cityObj.internshalaCitySlug}/`;
+    }
+    return `https://internshala.com/internships/${matchedRule.slug}-internship/`;
+  }
+
+  const customSlug = slugifySearchTerm(topTerms[0] || '');
+  if (customSlug) {
+    return `https://internshala.com/internships/keywords-${encodeURIComponent(customSlug)}/`;
+  }
+  return 'https://internshala.com/internships/software-development-internship/';
+}
+
 export function buildIndianPlatformLinks({
+  experienceLevel = '',
   track = 'fresher_india',
   keywords = '',
   city = 'all_india',
 } = {}) {
-  const activeTrack = TRACK_BY_ID[track] || TRACK_BY_ID.fresher_india;
+  const isFresher =
+    experienceLevel === 'fresher' ||
+    (!experienceLevel && track === 'fresher_india');
+
   const parsedKeywords = String(keywords || '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const fallbackTerms = activeTrack.defaultKeywords
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const fallbackTerms = DEFAULT_SIMPLE_KEYWORDS.split(',').map((s) => s.trim());
+  const topTerms = (
+    parsedKeywords.length > 0 ? parsedKeywords : fallbackTerms
+  ).slice(0, 3);
 
-  const topTerms = (parsedKeywords.length > 0 ? parsedKeywords : fallbackTerms).slice(
-    0,
-    3,
-  );
   const queryText = topTerms.join(' ').trim() || 'Software Engineer';
-  const primarySlug = slugifySearchTerm(topTerms[0] || 'software-engineer') || 'software-engineer';
+  const primarySlug =
+    slugifySearchTerm(topTerms[0] || 'software-engineer') ||
+    'software-engineer';
 
+  const normalizedCityId = city === 'remote_anywhere' ? 'remote' : city;
   const cityObj =
-    INDIA_CITY_OPTIONS.find((c) => c.id === city) || INDIA_CITY_OPTIONS[0];
+    INDIA_CITY_OPTIONS.find((c) => c.id === normalizedCityId) ||
+    INDIA_CITY_OPTIONS[0];
+  const isRemoteCity = cityObj.id === 'remote';
   const isSpecificIndianMetro =
-    cityObj.id !== 'all_india' && cityObj.id !== 'remote_anywhere';
+    cityObj.id !== 'all_india' && !isRemoteCity;
+
   const linkedinLocation = isSpecificIndianMetro
     ? `${cityObj.searchCityLabel}, India`
     : 'India';
@@ -440,10 +504,7 @@ export function buildIndianPlatformLinks({
     ? slugifySearchTerm(cityObj.searchCityLabel)
     : '';
 
-  const isFresher = track === 'fresher_india';
-  const links = [];
-
-  // 1. LinkedIn Jobs India (f_E=1,2 for internship / entry-level on fresher track)
+  // 1. LinkedIn India
   const linkedinParams = new URLSearchParams({
     keywords: queryText,
     location: linkedinLocation,
@@ -451,54 +512,24 @@ export function buildIndianPlatformLinks({
   if (isFresher) {
     linkedinParams.set('f_E', '1,2');
   }
-  links.push({
-    id: 'linkedin_india',
-    platform: 'LinkedIn Jobs India',
-    tag: isFresher ? 'Intern & Entry Filter' : 'India Tech Filter',
-    description: `Official search for "${queryText}" in ${linkedinLocation}.`,
-    url: `https://www.linkedin.com/jobs/search/?${linkedinParams.toString()}`,
-  });
-
-  if (isFresher) {
-    // 2. Internshala (student / intern track)
-    const internshalaSlug = encodeURIComponent(primarySlug);
-    const internshalaPath = citySlug
-      ? `https://internshala.com/internships/keywords-${internshalaSlug}-in-${encodeURIComponent(citySlug)}/`
-      : `https://internshala.com/internships/keywords-${internshalaSlug}/`;
-    links.push({
-      id: 'internshala',
-      platform: 'Internshala',
-      tag: 'Campus & Stipend Internships',
-      description: `Pre-filtered internships matching "${topTerms[0] || queryText}"${isSpecificIndianMetro ? ` in ${cityObj.searchCityLabel}` : ' across India'}.`,
-      url: internshalaPath,
-    });
-
-    // 3. Unstop (student / intern / fresher challenges & jobs)
-    const unstopParams = new URLSearchParams({
-      searchTerm: queryText,
-    });
-    links.push({
-      id: 'unstop',
-      platform: 'Unstop',
-      tag: 'Fresher Drives & Internships',
-      description: `Campus hiring challenges & internships for "${queryText}".`,
-      url: `https://unstop.com/internships?${unstopParams.toString()}`,
-    });
-  } else {
-    // 4. Instahyre (experienced Indian tech pro track)
-    const instahyreSlug = citySlug
-      ? `${primarySlug}-jobs-in-${citySlug}`
-      : `${primarySlug}-jobs`;
-    links.push({
-      id: 'instahyre',
-      platform: 'Instahyre',
-      tag: 'Curated Product Companies',
-      description: `Top Indian product & startup engineering openings for "${topTerms[0] || queryText}".`,
-      url: `https://www.instahyre.com/${instahyreSlug}/`,
-    });
+  if (isRemoteCity) {
+    linkedinParams.set('f_WT', '2');
   }
 
-  // 5. Naukri (both fresher and experienced tracks)
+  // 2. Internshala (clean category / keyword path)
+  const internshalaUrl = buildCleanInternshalaUrl(
+    topTerms,
+    cityObj,
+    isRemoteCity,
+  );
+
+  // 3. Unstop
+  const unstopPath = isFresher ? 'internships' : 'jobs';
+  const unstopParams = new URLSearchParams({
+    searchTerm: queryText,
+  });
+
+  // 4. Naukri
   const naukriParams = new URLSearchParams({
     k: queryText,
   });
@@ -511,13 +542,37 @@ export function buildIndianPlatformLinks({
   const naukriBaseSlug = citySlug
     ? `${primarySlug}-jobs-in-${citySlug}`
     : `${primarySlug}-jobs`;
-  links.push({
-    id: 'naukri',
-    platform: 'Naukri India',
-    tag: isFresher ? '0 Yrs Fresher Filter' : 'Pan-India Tech Search',
-    description: `Official Naukri search for "${queryText}"${isSpecificIndianMetro ? ` in ${cityObj.searchCityLabel}` : ' across India'}.`,
-    url: `https://www.naukri.com/${naukriBaseSlug}?${naukriParams.toString()}`,
-  });
 
-  return links;
+  // 5. Instahyre
+  const instahyreSlug = citySlug
+    ? `${primarySlug}-jobs-in-${citySlug}`
+    : `${primarySlug}-jobs`;
+
+  return [
+    {
+      id: 'linkedin_india',
+      platform: 'LinkedIn India',
+      url: `https://www.linkedin.com/jobs/search/?${linkedinParams.toString()}`,
+    },
+    {
+      id: 'internshala',
+      platform: 'Internshala',
+      url: internshalaUrl,
+    },
+    {
+      id: 'unstop',
+      platform: 'Unstop',
+      url: `https://unstop.com/${unstopPath}?${unstopParams.toString()}`,
+    },
+    {
+      id: 'naukri',
+      platform: 'Naukri',
+      url: `https://www.naukri.com/${naukriBaseSlug}?${naukriParams.toString()}`,
+    },
+    {
+      id: 'instahyre',
+      platform: 'Instahyre',
+      url: `https://www.instahyre.com/${instahyreSlug}/`,
+    },
+  ];
 }
