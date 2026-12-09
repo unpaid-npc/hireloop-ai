@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.logging import configure_observability, get_logger, log_structured
 from app.db.base import check_db_connection, dispose_engine, init_db_tables
 from app.routers import auth as auth_router
+from app.routers import field_mapping as field_mapping_router
 from app.routers import ingestion as ingestion_router
 from app.routers import mapping as mapping_router
 from app.routers import phase_b as phase_b_router
@@ -57,6 +58,7 @@ app.add_middleware(
 )
 
 app.include_router(profile_router.router)
+app.include_router(field_mapping_router.router)
 app.include_router(mapping_router.router)
 app.include_router(ingestion_router.router)
 app.include_router(phase_b_router.router)

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import time
 from typing import Any
 
@@ -8,6 +10,16 @@ from redis import asyncio as redis_asyncio
 from redis.exceptions import RedisError
 
 from app.core.config import get_settings
+
+_PUNCTUATION_RE = re.compile(r"[^a-z0-9\s]+")
+_WHITESPACE_RE = re.compile(r"\s+")
+
+
+def normalize_label_hash(label: str) -> str:
+    """Normalize a form label (lowercase, strip punctuation/whitespace) and return its SHA-256 hex digest."""
+    stripped = _PUNCTUATION_RE.sub(" ", (label or "").lower())
+    normalized = _WHITESPACE_RE.sub(" ", stripped).strip()
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
 class CacheService:
@@ -53,16 +65,34 @@ class CacheService:
     def _set_memory_raw(self, key: str, raw: str, ttl_seconds: int) -> None:
         self._memory_store[key] = (time.monotonic() + max(1, ttl_seconds), raw)
 
-    async def get_json(self, key: str) -> dict[str, Any] | None:
-        raw: str | None = None
+    async def get(self, key: str) -> str | None:
+        """Fetch a cached string value from Redis or in-memory TTL store."""
         if self._use_redis and self._redis is not None:
             try:
-                raw = await self._redis.get(key)
+                value = await self._redis.get(key)
+                return str(value) if value is not None else None
             except (RedisError, OSError, TimeoutError):
-                raw = self._get_memory_raw(key)
-        else:
-            raw = self._get_memory_raw(key)
+                return self._get_memory_raw(key)
+        return self._get_memory_raw(key)
 
+    async def set(
+        self,
+        key: str,
+        value: str,
+        ttl_seconds: int = 3600,
+    ) -> None:
+        """Store a string value with TTL in Redis or in-memory TTL store."""
+        ttl = max(1, ttl_seconds)
+        if self._use_redis and self._redis is not None:
+            try:
+                await self._redis.set(key, value, ex=ttl)
+                return
+            except (RedisError, OSError, TimeoutError):
+                pass
+        self._set_memory_raw(key, value, ttl)
+
+    async def get_json(self, key: str) -> dict[str, Any] | None:
+        raw = await self.get(key)
         if not raw:
             return None
         try:
@@ -78,13 +108,7 @@ class CacheService:
         ttl_seconds: int = 3600,
     ) -> None:
         serialized = json.dumps(value)
-        if self._use_redis and self._redis is not None:
-            try:
-                await self._redis.set(key, serialized, ex=max(1, ttl_seconds))
-                return
-            except (RedisError, OSError, TimeoutError):
-                pass
-        self._set_memory_raw(key, serialized, ttl_seconds)
+        await self.set(key, serialized, ttl_seconds=ttl_seconds)
 
     async def check_rate_limit(
         self,
