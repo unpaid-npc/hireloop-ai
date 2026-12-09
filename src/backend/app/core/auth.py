@@ -16,7 +16,7 @@ JWT_ALGORITHM = "HS256"
 DEV_TOKEN_PREFIX = "dev-token-"
 CANDIDATE_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]{3,64}$")
 
-AuthMode = Literal["development", "jwt"]
+AuthMode = Literal["development", "jwt", "clerk"]
 
 _revoked_token_hashes: set[str] = set()
 
@@ -44,6 +44,18 @@ def _unauthorized(detail: str) -> HTTPException:
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail=detail,
         headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def _verify_clerk_token(token: str) -> str:
+    """Placeholder hook for Clerk JWKS verification (wired when CLERK_ENABLED=true)."""
+    _ = token
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail=(
+            "Clerk authentication is enabled (CLERK_ENABLED=true), "
+            "but Clerk JWKS token verification is not yet implemented."
+        ),
     )
 
 
@@ -86,6 +98,10 @@ def resolve_candidate_auth(authorization: str | None) -> tuple[str, AuthMode]:
 
     if is_token_revoked(token):
         raise _unauthorized("Session token has been revoked. Please sign in again.")
+
+    if settings.clerk_enabled:
+        candidate_id = _verify_clerk_token(token)
+        return candidate_id, "clerk"
 
     if token.startswith(DEV_TOKEN_PREFIX):
         if not settings.is_development:

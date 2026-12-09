@@ -7,12 +7,13 @@ from contextlib import asynccontextmanager
 from typing import Any
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, Header, Request, Response
+from fastapi import Depends, FastAPI, Header, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.auth import DEV_TOKEN_PREFIX, get_current_candidate_id
 from app.core.config import get_settings
-from app.core.logging import get_logger, log_structured
+from app.core.logging import configure_observability, get_logger, log_structured
 from app.db.base import check_db_connection, dispose_engine, init_db_tables
 from app.routers import auth as auth_router
 from app.routers import ingestion as ingestion_router
@@ -86,13 +87,19 @@ async def request_id_and_logging_middleware(request: Request, call_next: Any) ->
     return response
 
 
+configure_observability(app=app)
+
+
 @app.get("/health")
-async def health_check() -> dict[str, Any]:
+async def health_check() -> Any:
     settings = get_settings()
     db_connected = await check_db_connection()
     redis_connected = await get_cache_service().ping()
-    return {
-        "status": "ok",
+    payload: dict[str, Any] = {
+        "status": "ok" if db_connected else "degraded",
+        "database": "connected" if db_connected else "disconnected",
+        "pgvector": bool(db_connected and settings.is_postgres),
+        "environment": settings.app_env,
         "service": "hireloop-ai-backend",
         "version": "0.1.0",
         "postgres": settings.is_postgres,
@@ -111,6 +118,12 @@ async def health_check() -> dict[str, Any]:
             "extension_linking": True,
         },
     }
+    if not db_connected:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=payload,
+        )
+    return payload
 
 
 @app.get("/api/v1/auth/me")
