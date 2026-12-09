@@ -40,9 +40,21 @@ from app.services.career_ops_client import (
     get_career_ops_client,
 )
 from app.services.job_matcher.exporter import build_match_workbook_bytes
-from app.services.job_matcher.orchestrator import run_job_match_workflow
-from app.services.job_matcher.schemas import MatchRunRequest, MatchRunResponse
-from app.services.job_matcher.sources import JobSourceError
+from app.services.job_matcher.orchestrator import (
+    run_job_match_workflow,
+    run_job_search_workflow,
+)
+from app.services.job_matcher.schemas import (
+    MatchRunRequest,
+    MatchRunResponse,
+    MatchSearchRequest,
+    MatchSearchResponse,
+)
+from app.services.job_matcher.sources import (
+    JobSourceError,
+    list_configured_job_sources,
+    resolve_default_broad_provider,
+)
 
 logger = get_logger("hireloop.phase_b")
 
@@ -616,6 +628,53 @@ def _raise_job_source_http(exc: JobSourceError) -> NoReturn:
     ) from exc
 
 
+@router.get("/match/providers")
+async def phase_b_list_match_providers(
+    candidate_id: Annotated[str, Depends(get_current_candidate_id)],
+) -> dict[str, Any]:
+    default_provider = resolve_default_broad_provider()
+    providers = list_configured_job_sources()
+    log_structured(
+        logger,
+        logging.INFO,
+        "[HireLoop] Phase B match providers checked",
+        candidate_hash=_candidate_hash(candidate_id),
+        default_provider=default_provider,
+    )
+    return {
+        "default_provider": default_provider,
+        "providers": providers,
+    }
+
+
+@router.post("/match/search", response_model=MatchSearchResponse)
+async def phase_b_search_jobs(
+    body: MatchSearchRequest,
+    candidate_id: Annotated[str, Depends(get_current_candidate_id)],
+) -> MatchSearchResponse:
+    await _enforce_phase_b_rate_limit(candidate_id, "match_search")
+    effective_body = (
+        body.model_copy(update={"provider": resolve_default_broad_provider()})
+        if body.provider == "auto"
+        else body
+    )
+    try:
+        result = await run_job_search_workflow(effective_body)
+    except JobSourceError as exc:
+        _raise_job_source_http(exc)
+
+    log_structured(
+        logger,
+        logging.INFO,
+        "[HireLoop] Phase B fast job search completed",
+        candidate_hash=_candidate_hash(candidate_id),
+        provider=result.provider,
+        total_found=result.total_found,
+        cache_hit=result.cache_hit,
+    )
+    return result
+
+
 @router.post("/match/run", response_model=MatchRunResponse)
 async def phase_b_run_job_match(
     body: MatchRunRequest,
@@ -623,9 +682,14 @@ async def phase_b_run_job_match(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> MatchRunResponse:
     await _enforce_phase_b_rate_limit(candidate_id, "match")
-    resume_text = await _resolve_matcher_resume_text(body, candidate_id, session)
+    effective_body = (
+        body.model_copy(update={"provider": resolve_default_broad_provider()})
+        if body.provider == "auto"
+        else body
+    )
+    resume_text = await _resolve_matcher_resume_text(effective_body, candidate_id, session)
     try:
-        result = await run_job_match_workflow(body, resume_text=resume_text)
+        result = await run_job_match_workflow(effective_body, resume_text=resume_text)
     except JobSourceError as exc:
         _raise_job_source_http(exc)
 
@@ -648,9 +712,14 @@ async def phase_b_export_job_matches_xlsx(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> Response:
     await _enforce_phase_b_rate_limit(candidate_id, "match")
-    resume_text = await _resolve_matcher_resume_text(body, candidate_id, session)
+    effective_body = (
+        body.model_copy(update={"provider": resolve_default_broad_provider()})
+        if body.provider == "auto"
+        else body
+    )
+    resume_text = await _resolve_matcher_resume_text(effective_body, candidate_id, session)
     try:
-        result = await run_job_match_workflow(body, resume_text=resume_text)
+        result = await run_job_match_workflow(effective_body, resume_text=resume_text)
     except JobSourceError as exc:
         _raise_job_source_http(exc)
 

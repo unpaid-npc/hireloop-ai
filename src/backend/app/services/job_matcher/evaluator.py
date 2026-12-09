@@ -104,12 +104,20 @@ def evaluate_job_heuristic(
 class ResumeJobEvaluator:
     """Evaluates jobs against a resume using rubric.md + Gemini structured JSON output."""
 
-    def __init__(self, *, model_id: str | None = None, concurrency: int = 3) -> None:
+    def __init__(
+        self,
+        *,
+        model_id: str | None = None,
+        concurrency: int = 2,
+        stagger_seconds: float = 0.15,
+    ) -> None:
         settings = get_settings()
         self._api_key = settings.gemini_api_key.strip() if settings.is_llm_configured else ""
         self._model_id = (model_id or os.getenv("JOB_MATCHER_LLM_MODEL") or settings.llm_model_id).strip()
         self._rubric = load_matching_rubric()
-        self._semaphore = asyncio.Semaphore(max(1, concurrency))
+        self._concurrency = max(1, concurrency)
+        self._stagger_seconds = max(0.0, stagger_seconds)
+        self._semaphore = asyncio.Semaphore(self._concurrency)
         self._schema = LLMJobEvaluationOutput.model_json_schema()
 
     async def _call_gemini_structured(
@@ -181,8 +189,10 @@ class ResumeJobEvaluator:
             ]
 
         async with httpx.AsyncClient(timeout=20.0) as client:
-            async def _eval_one(job: JobRecord) -> JobMatchResult:
+            async def _eval_one(idx: int, job: JobRecord) -> JobMatchResult:
                 async with self._semaphore:
+                    if idx > 0 and self._stagger_seconds > 0:
+                        await asyncio.sleep(self._stagger_seconds)
                     try:
                         out = await self._call_gemini_structured(client, safe_resume, preferences, job)
                         return JobMatchResult(
@@ -202,4 +212,6 @@ class ResumeJobEvaluator:
                             job, safe_resume, preferences, min_score, reason_prefix="Fallback"
                         )
 
-            return list(await asyncio.gather(*(_eval_one(j) for j in jobs)))
+            return list(
+                await asyncio.gather(*(_eval_one(i, j) for i, j in enumerate(jobs)))
+            )

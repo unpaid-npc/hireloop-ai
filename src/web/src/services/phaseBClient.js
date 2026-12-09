@@ -286,6 +286,27 @@ export async function runPhaseBJobMatch(payload, opts = {}) {
   });
 }
 
+export async function listPhaseBMatchProviders({
+  baseUrl,
+  authToken,
+  fetchImpl,
+} = {}) {
+  return phaseBRequest('/api/v1/phase-b/match/providers', {
+    method: 'GET',
+    baseUrl,
+    authToken,
+    fetchImpl,
+  });
+}
+
+export async function searchPhaseBJobsBroad(payload, opts = {}) {
+  return phaseBRequest('/api/v1/phase-b/match/search', {
+    method: 'POST',
+    body: payload ?? {},
+    ...opts,
+  });
+}
+
 export async function exportPhaseBMatchesXlsx(
   payload,
   {

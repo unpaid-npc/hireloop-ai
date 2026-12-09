@@ -9,7 +9,6 @@ import {
   Download,
   FileCheck2,
   FolderLock,
-  Info,
   Radar,
   RefreshCw,
   Settings2,
@@ -44,11 +43,19 @@ import {
 } from '../services/phaseBClient.js';
 
 const TABS = [
-  { id: 'tracker', label: 'My Applications', icon: Briefcase },
   { id: 'scanner', label: 'Find Jobs', icon: Radar },
-  { id: 'evaluator', label: 'Check Job Fit', icon: Sparkles },
+  { id: 'evaluator', label: 'Job Fit', icon: Sparkles },
   { id: 'tailor', label: 'Tailor Resume', icon: FileCheck2 },
+  { id: 'tracker', label: 'Saved Jobs', icon: Briefcase },
 ];
+
+const SAVED_FILTER_STATUSES = Object.freeze([
+  'saved',
+  'applied',
+  'interview',
+  'offer',
+  'rejected',
+]);
 
 const STATUS_LABELS = Object.freeze({
   saved: 'Saved',
@@ -80,9 +87,6 @@ const SAMPLE_RESUME_TEXT = [
   '## Skills',
   '- Backend: Python, FastAPI',
 ].join('\n');
-
-const SAMPLE_JD_TEXT =
-  'Seeking a Senior Backend Engineer with 4+ years in Python, FastAPI, and PostgreSQL. Remote-friendly team.';
 
 const SAMPLE_BULLET_VERIFIED =
   'Reduced API latency 40% across 12 FastAPI microservices.';
@@ -264,6 +268,18 @@ function renderEvalBlockContent(value) {
 }
 
 function formatFriendlyError(err) {
+  const rawMessage = String(err?.message || '');
+  if (/--jd-text|known ats api/i.test(rawMessage)) {
+    return {
+      code:
+        err instanceof PhaseBApiError ? err.errorCode : 'JD_TEXT_REQUIRED',
+      title: 'Paste the job description to continue',
+      message:
+        "This site doesn't allow automatic reading. Open the job link, copy the description, and paste it above.",
+      details: null,
+    };
+  }
+
   if (err instanceof PhaseBApiError) {
     if (
       err.errorCode === 'GATEWAY_OFFLINE' ||
@@ -344,16 +360,20 @@ function ResumeSourceBar({
   );
 }
 
-export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
+export default function PhaseBWorkspaceSection({
+  onOpenVault,
+  onNavigate,
+} = {}) {
   const { accessToken, apiMode, apiBaseUrl } = useAuth();
   const [vaultDocs, setVaultDocs] = useState([]);
   const [vaultFacts, setVaultFacts] = useState([]);
-  const [vaultFactsCount, setVaultFactsCount] = useState(0);
   const [resumeLoadingTarget, setResumeLoadingTarget] = useState(null);
   const docTextCacheRef = useRef({});
 
-  const [activeTab, setActiveTab] = useState('tracker');
-  const [showOnboardingGuide, setShowOnboardingGuide] = useState(true);
+  const [activeTab, setActiveTab] = useState('scanner');
+  const [broadResult, setBroadResult] = useState(null);
+  const [scanResult, setScanResult] = useState(null);
+  const [showOnboardingGuide, setShowOnboardingGuide] = useState(false);
   const [showDevSettings, setShowDevSettings] = useState(false);
   const [gatewayUrl, setGatewayUrl] = useState(getDefaultPhaseBGatewayUrl);
   const [authToken, setAuthToken] = useState(DEFAULT_PHASE_B_DEV_TOKEN);
@@ -387,12 +407,12 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
     notes: '',
   });
 
-  // Tab 3: Check Job Fit
+  // Tab 2: Job Fit
   const [evalSourceDocId, setEvalSourceDocId] = useState(SAMPLE_SOURCE_ID);
-  const [evalCompany, setEvalCompany] = useState('FinCloud');
-  const [evalRole, setEvalRole] = useState('Senior Backend Engineer');
+  const [evalCompany, setEvalCompany] = useState('');
+  const [evalRole, setEvalRole] = useState('');
   const [evalJobUrl, setEvalJobUrl] = useState('');
-  const [evalJdText, setEvalJdText] = useState(SAMPLE_JD_TEXT);
+  const [evalJdText, setEvalJdText] = useState('');
   const [evalCvText, setEvalCvText] = useState(SAMPLE_RESUME_TEXT);
   const [showEvalCv, setShowEvalCv] = useState(false);
   const [showEvalDetails, setShowEvalDetails] = useState(true);
@@ -400,12 +420,12 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
   const [evalError, setEvalError] = useState(null);
   const [evalResult, setEvalResult] = useState(null);
 
-  // Tab 4: Tailor Resume
-  const [tailorMode, setTailorMode] = useState('render_payload');
+  // Tab 3: Tailor Resume
+  const [tailorMode, setTailorMode] = useState('tailor_and_render');
   const [tailorSourceDocId, setTailorSourceDocId] = useState(SAMPLE_SOURCE_ID);
-  const [tailorCompany, setTailorCompany] = useState('FinCloud');
-  const [tailorRole, setTailorRole] = useState('Senior Backend Engineer');
-  const [tailorJdText, setTailorJdText] = useState(SAMPLE_JD_TEXT);
+  const [tailorCompany, setTailorCompany] = useState('');
+  const [tailorRole, setTailorRole] = useState('');
+  const [tailorJdText, setTailorJdText] = useState('');
   const [tailorBullet, setTailorBullet] = useState(SAMPLE_BULLET_VERIFIED);
   const [tailorTemplate, setTailorTemplate] = useState('default');
   const [tailorCv, setTailorCv] = useState(SAMPLE_RESUME_TEXT);
@@ -418,6 +438,20 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
   const showToast = useCallback((kind, message) => {
     setToast({ kind, message, id: Date.now() });
   }, []);
+
+  const handleOpenVault = useCallback(() => {
+    if (typeof onNavigate === 'function') {
+      onNavigate('vault');
+      return;
+    }
+    if (typeof onOpenVault === 'function') {
+      onOpenVault();
+      return;
+    }
+    if (typeof window !== 'undefined' && window.location.hash !== '#vault') {
+      window.location.hash = '#vault';
+    }
+  }, [onNavigate, onOpenVault]);
 
   const fetchVaultDocText = useCallback(
     async (documentId) => {
@@ -459,7 +493,6 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
       const facts = Array.isArray(factsRes?.facts) ? factsRes.facts : [];
       setVaultDocs(docs);
       setVaultFacts(facts);
-      setVaultFactsCount(facts.length);
 
       const bestDoc = pickBestResumeDocument(docs);
       if (!bestDoc) {
@@ -696,7 +729,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
       );
       showToast(
         'success',
-        `Saved ${newAppForm.company.trim()} — ${newAppForm.role.trim()} to My Applications.`,
+        `Saved ${newAppForm.company.trim()} — ${newAppForm.role.trim()} to Saved Jobs.`,
       );
       setNewAppForm({
         company: '',
@@ -739,7 +772,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
         baseUrl: gatewayUrl,
         authToken: effectiveToken,
       });
-      showToast('success', `Removed ${companyName} from My Applications.`);
+      showToast('success', `Removed ${companyName} from Saved Jobs.`);
       await loadApplications();
     } catch (err) {
       setTrackerError(formatFriendlyError(err));
@@ -783,9 +816,8 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
       await loadApplications();
       showToast(
         'success',
-        `Saved ${companyName} — ${roleTitle} to My Applications.`,
+        `Saved ${companyName} — ${roleTitle} to Saved Jobs.`,
       );
-      setActiveTab('tracker');
     } catch (err) {
       const formatted = formatFriendlyError(err);
       showToast('error', formatted.message || formatted.title);
@@ -793,7 +825,8 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
   };
 
   const handleCheckFitFromJob = (job, fallbackCompany = 'Company') => {
-    const jobUrl = job.url || job.canonical_key || '';
+    const jobUrl =
+      job.application_url || job.job_url || job.url || job.canonical_key || '';
     const companyName = job.company || fallbackCompany;
     const roleTitle = job.title || 'Open Role';
     const inlineJd =
@@ -807,14 +840,19 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
     setEvalRole(roleTitle);
     setEvalJobUrl(/^https?:\/\//i.test(jobUrl) ? jobUrl : '');
     setEvalJdText(inlineJd);
+    setTailorCompany(companyName);
+    setTailorRole(roleTitle);
+    if (inlineJd) {
+      setTailorJdText(inlineJd);
+    }
     setEvalError(null);
     setEvalResult(null);
     setActiveTab('evaluator');
     showToast(
       'success',
       inlineJd
-        ? `Loaded ${companyName} — ${roleTitle} into Check Job Fit.`
-        : `Pre-filled ${companyName} — ${roleTitle}. Paste the job description or run fit check with the posting URL.`,
+        ? `Loaded ${companyName} — ${roleTitle} into Job Fit.`
+        : `Pre-filled ${companyName} — ${roleTitle}. Paste the job description or check fit with the job link.`,
     );
   };
 
@@ -880,7 +918,12 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
       );
       setEvalResult(res);
       setShowEvalDetails(true);
-      showToast('success', `Finished job fit check for ${evalCompany}.`);
+      showToast(
+        'success',
+        evalCompany.trim()
+          ? `Finished job fit check for ${evalCompany.trim()}.`
+          : 'Finished job fit check.',
+      );
     } catch (err) {
       setEvalError(formatFriendlyError(err));
     } finally {
@@ -920,8 +963,8 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                 },
               },
               job: {
-                target_company: tailorCompany.trim(),
-                target_role: tailorRole.trim(),
+                target_company: tailorCompany.trim() || 'Target Company',
+                target_role: tailorRole.trim() || 'Software Engineer',
                 jd_text: tailorJdText,
               },
               render_options: {
@@ -940,13 +983,13 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                 },
               },
               job: {
-                target_company: tailorCompany,
-                target_role: tailorRole,
+                target_company: tailorCompany.trim() || 'Razorpay',
+                target_role: tailorRole.trim() || 'Software Engineer',
               },
               tailored_payload: {
                 candidate: {
                   name: candidateProfile.full_name || 'Candidate',
-                  title: tailorRole,
+                  title: tailorRole.trim() || 'Software Engineer',
                   email: candidateProfile.email || '',
                 },
                 summary:
@@ -1004,7 +1047,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `HireLoop_Resume_${tailorCompany.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+    anchor.download = `HireLoop_Resume_${(tailorCompany.trim() || 'Tailored').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -1037,37 +1080,68 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
     typeof evalResult?.report_markdown === 'string' &&
     evalResult.report_markdown.trim().length > 0;
 
+  const headerResumeDoc =
+    (evalSourceDocId !== SAMPLE_SOURCE_ID
+      ? vaultDocs.find((d) => d.document_id === evalSourceDocId)
+      : null) || pickBestResumeDocument(vaultDocs);
+
+  const statusCounts = appsData.counts_by_status || {};
+  const totalAllAppsCount =
+    Object.values(statusCounts).reduce(
+      (sum, val) => sum + (Number(val) || 0),
+      0,
+    ) ||
+    appsData.total ||
+    0;
+
+  const visibleFilterStatuses =
+    Number(statusCounts.withdrawn || 0) > 0
+      ? [...SAVED_FILTER_STATUSES, 'withdrawn']
+      : SAVED_FILTER_STATUSES;
+
   return (
     <section
       id="phase-b"
       aria-label="Career Job Portal"
       className="mx-auto max-w-[1432px] scroll-mt-24 px-5 py-6 sm:px-10"
     >
-      {/* Editorial Header */}
-      <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="hl-eyebrow">CAREER JOB PORTAL &middot; CAREER WORKSPACE</p>
-          <h2 className="mt-3 text-[34px] sm:text-[44px]">
-            Find jobs, tailor resumes, track offers
-          </h2>
-          <p className="mt-3 max-w-[660px] font-mono text-[15px] leading-[1.5] text-[#4e4d4d]">
-            Everything stays under your review &mdash; evaluate role fit, build
-            fact-checked tailored PDFs, and manage every application stage
-            without ever auto-submitting.
-          </p>
-        </div>
+      {/* Compact 1-Line Header */}
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-[30px] leading-tight sm:text-[36px]">
+          Career Job Portal
+        </h2>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-end">
-          {!showOnboardingGuide && (
-            <button
-              type="button"
-              onClick={() => setShowOnboardingGuide(true)}
-              className="hl-btn-subtle cursor-pointer px-4 py-2"
-            >
-              <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Quick Guide</span>
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleOpenVault}
+            className="hl-btn-subtle cursor-pointer px-3.5 py-2"
+            title={
+              headerResumeDoc
+                ? `Active Vault Resume: ${headerResumeDoc.filename}`
+                : 'Open Document Vault to upload your resume'
+            }
+          >
+            <FolderLock
+              className="h-3.5 w-3.5 shrink-0 text-[#2b59d1]"
+              aria-hidden="true"
+            />
+            <span className="max-w-[190px] truncate">
+              {headerResumeDoc
+                ? `Resume: ${headerResumeDoc.filename}`
+                : 'Upload Resume'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowOnboardingGuide((prev) => !prev)}
+            aria-expanded={showOnboardingGuide}
+            className="hl-btn-subtle cursor-pointer px-3.5 py-2"
+          >
+            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Guide</span>
+          </button>
 
           <span
             className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 font-mono text-[11.5px] uppercase ${
@@ -1154,16 +1228,14 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                   Vault so HireLoop has verified facts to work from.
                 </p>
               </div>
-              {typeof onOpenVault === 'function' && (
-                <button
-                  type="button"
-                  onClick={onOpenVault}
-                  className="mt-4 inline-flex cursor-pointer items-center gap-1.5 font-mono text-[12px] text-[#242424] uppercase transition-opacity hover:opacity-65"
-                >
-                  <span>Open Document Vault</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleOpenVault}
+                className="mt-4 inline-flex cursor-pointer items-center gap-1.5 font-mono text-[12px] text-[#242424] uppercase transition-opacity hover:opacity-65"
+              >
+                <span>Open Document Vault</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             </div>
 
             <div className="hl-card-compact flex flex-col justify-between p-5">
@@ -1222,7 +1294,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                   onClick={() => setActiveTab('tracker')}
                   className="inline-flex cursor-pointer items-center gap-1 font-mono text-[12px] text-[#4e4d4d] uppercase transition-colors hover:text-[#242424]"
                 >
-                  <span>My Applications</span>
+                  <span>Saved Jobs</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
@@ -1310,35 +1382,11 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
         </div>
       )}
 
-      {/* Synced Personal Document Vault Bar */}
-      <div className="hl-card-compact mb-7 flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2.5 font-mono text-[13.5px]">
-          <FolderLock
-            className="h-4 w-4 shrink-0 text-[#2b59d1]"
-            aria-hidden="true"
-          />
-          <span className="text-[#242424]">
-            {vaultDocs.length > 0
-              ? `Synced from Document Vault: ${vaultDocs.length} document${vaultDocs.length === 1 ? '' : 's'} & ${vaultFactsCount} approved fact${vaultFactsCount === 1 ? '' : 's'}`
-              : 'No documents uploaded to your Personal Document Vault yet — upload a resume to personalize results.'}
-          </span>
-        </div>
-        {typeof onOpenVault === 'function' && (
-          <button
-            type="button"
-            onClick={onOpenVault}
-            className="hl-btn-ghost shrink-0 cursor-pointer px-5 py-2 text-[12px]"
-          >
-            Manage in Vault
-          </button>
-        )}
-      </div>
-
       {/* Clean Pill Tab Navigation */}
       <div
         role="tablist"
         aria-label="Career Job Portal sections"
-        className="mb-7 flex flex-wrap gap-2.5"
+        className="mb-6 flex flex-wrap gap-2.5"
       >
         {TABS.map((tab) => {
           const Icon = tab.icon;
@@ -1363,50 +1411,51 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
         })}
       </div>
 
-      {/* TAB 1: MY APPLICATIONS */}
+      {/* TAB 4: SAVED JOBS */}
       {activeTab === 'tracker' && (
-        <div className="space-y-6">
-          <div className="flex items-start gap-3 rounded-[20px] border border-[#cecac8] bg-[#cfdaf5]/35 px-5 py-3.5 font-mono text-[13px] text-[#4e4d4d]">
-            <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#2b59d1]"
-              aria-hidden="true"
-            />
-            <span>
-              <strong className="font-medium text-[#242424]">
-                How this works:
-              </strong>{' '}
-              Every role you save from <em>Find Jobs</em>, add manually below,
-              or log from the Chrome Extension appears here. Select any stage
-              counter to filter, or update a role&apos;s stage dropdown.
-            </span>
-          </div>
+        <div className="space-y-4">
+          {/* Slim Row of Filter Pills */}
+          <div
+            role="group"
+            aria-label="Filter saved jobs by stage"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <button
+              type="button"
+              aria-pressed={statusFilter === ''}
+              onClick={() => {
+                setStatusFilter('');
+                loadApplications('');
+              }}
+              className={`cursor-pointer rounded-full border px-4 py-1.5 font-mono text-[12px] transition-colors ${
+                statusFilter === ''
+                  ? 'border-[#242424] bg-[#242424] text-[#f6f3f1]'
+                  : 'border-[#cecac8] bg-[#f6f3f1] text-[#4e4d4d] hover:border-[#242424] hover:text-[#242424]'
+              }`}
+            >
+              All ({totalAllAppsCount})
+            </button>
 
-          {/* Funnel Summary Cards */}
-          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
-            {APPLICATION_STATUSES.map((st) => {
-              const count = appsData.counts_by_status?.[st] ?? 0;
+            {visibleFilterStatuses.map((st) => {
+              const count = statusCounts[st] ?? 0;
               const selected = statusFilter === st;
               return (
                 <button
                   key={st}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => {
                     const next = selected ? '' : st;
                     setStatusFilter(next);
                     loadApplications(next);
                   }}
-                  className={`cursor-pointer rounded-[24px] border p-5 text-left transition-colors ${
+                  className={`cursor-pointer rounded-full border px-4 py-1.5 font-mono text-[12px] transition-colors ${
                     selected
-                      ? 'border-[#242424] bg-[#cfdaf5]/65'
-                      : 'border-[#cecac8] bg-[#f6f3f1] hover:border-[#242424]/50'
+                      ? 'border-[#242424] bg-[#242424] text-[#f6f3f1]'
+                      : 'border-[#cecac8] bg-[#f6f3f1] text-[#4e4d4d] hover:border-[#242424] hover:text-[#242424]'
                   }`}
                 >
-                  <p className="font-mono text-[11px] tracking-[0.06em] text-[#797776] uppercase">
-                    {STATUS_LABELS[st]}
-                  </p>
-                  <p className="hl-serif mt-2 text-[32px] text-[#242424]">
-                    {count}
-                  </p>
+                  {STATUS_LABELS[st]} ({count})
                 </button>
               );
             })}
@@ -1463,7 +1512,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                     <input
                       type="text"
                       required
-                      placeholder="e.g., Stripe"
+                      placeholder="e.g., Razorpay, Swiggy, Atlassian"
                       value={newAppForm.company}
                       onChange={(e) =>
                         setNewAppForm((p) => ({
@@ -1479,7 +1528,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                     <input
                       type="text"
                       required
-                      placeholder="e.g., Backend Engineer"
+                      placeholder="e.g., Software Engineer / SDE Intern"
                       value={newAppForm.role}
                       onChange={(e) =>
                         setNewAppForm((p) => ({ ...p, role: e.target.value }))
@@ -1629,8 +1678,11 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
         </div>
       )}
 
-      {/* TAB 2: FIND JOBS */}
-      {activeTab === 'scanner' && (
+      {/* TAB 1: FIND JOBS (kept mounted via CSS hidden so loaded job results persist across tab switches) */}
+      <div
+        hidden={activeTab !== 'scanner'}
+        className={activeTab === 'scanner' ? 'block' : 'hidden'}
+      >
         <FindJobsTab
           gatewayUrl={gatewayUrl}
           effectiveToken={effectiveToken}
@@ -1640,32 +1692,21 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
           fallbackResumeText={evalCvText}
           vaultSourceLabel={resolveSourceLabel(evalSourceDocId)}
           vaultFacts={vaultFacts}
+          broadResult={broadResult}
+          onBroadResultChange={setBroadResult}
+          scanResult={scanResult}
+          onScanResultChange={setScanResult}
           onCheckFitFromJob={handleCheckFitFromJob}
           onSaveScannedJob={handleSaveScannedJob}
           onJumpToPasteJd={handleJumpToPasteJd}
           showToast={showToast}
           formatFriendlyError={formatFriendlyError}
         />
-      )}
+      </div>
 
-      {/* TAB 3: CHECK JOB FIT */}
+      {/* TAB 2: JOB FIT */}
       {activeTab === 'evaluator' && (
         <div className="hl-card p-7 sm:p-10">
-          <div className="mb-6 flex items-start gap-3 rounded-[20px] border border-[#cecac8] bg-[#cfdaf5]/35 px-5 py-3.5 font-mono text-[13px] text-[#4e4d4d]">
-            <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#2b59d1]"
-              aria-hidden="true"
-            />
-            <span>
-              <strong className="font-medium text-[#242424]">
-                What happens when you click Check Job Fit:
-              </strong>{' '}
-              HireLoop compares the job description below against your selected
-              source resume, returns a 1&ndash;5 fit score, matched vs. missing
-              keywords, and a structured customization and interview plan.
-            </span>
-          </div>
-
           <form onSubmit={handleRunEvaluate} className="space-y-5">
             <div>
               <h3 className="text-[24px]">
@@ -1693,6 +1734,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                   type="text"
                   value={evalCompany}
                   onChange={(e) => setEvalCompany(e.target.value)}
+                  placeholder="e.g., Razorpay, Swiggy, Atlassian"
                   className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
                 />
               </label>
@@ -1702,6 +1744,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                   type="text"
                   value={evalRole}
                   onChange={(e) => setEvalRole(e.target.value)}
+                  placeholder="e.g., Software Engineer / SDE Intern"
                   className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
                 />
               </label>
@@ -1908,24 +1951,9 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
         </div>
       )}
 
-      {/* TAB 4: TAILOR RESUME */}
+      {/* TAB 3: TAILOR RESUME */}
       {activeTab === 'tailor' && (
         <div className="hl-card p-7 sm:p-10">
-          <div className="mb-6 flex items-start gap-3 rounded-[20px] border border-[#cecac8] bg-[#cfdaf5]/35 px-5 py-3.5 font-mono text-[13px] text-[#4e4d4d]">
-            <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#2b59d1]"
-              aria-hidden="true"
-            />
-            <span>
-              <strong className="font-medium text-[#242424]">
-                What happens when you click Create Tailored PDF:
-              </strong>{' '}
-              {tailorMode === 'tailor_and_render'
-                ? 'HireLoop tailors your selected Vault resume to the pasted Job Description, verifies every number, employer, tool, and date against your source resume via the Honesty Guard, and renders an ATS-ready PDF.'
-                : 'HireLoop verifies every number, tool, and date in your featured bullet against the source resume first. Verified bullets compile into a downloadable PDF; exaggerated claims are automatically blocked.'}
-            </span>
-          </div>
-
           <form onSubmit={handleRunTailor} className="space-y-5">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
@@ -2035,6 +2063,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                   type="text"
                   value={tailorCompany}
                   onChange={(e) => setTailorCompany(e.target.value)}
+                  placeholder="e.g., Razorpay, Swiggy, Atlassian"
                   className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
                 />
               </label>
@@ -2044,6 +2073,7 @@ export default function PhaseBWorkspaceSection({ onOpenVault } = {}) {
                   type="text"
                   value={tailorRole}
                   onChange={(e) => setTailorRole(e.target.value)}
+                  placeholder="e.g., Software Engineer / SDE Intern"
                   className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
                 />
               </label>
