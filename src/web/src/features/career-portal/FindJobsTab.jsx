@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Building2,
   Compass,
+  Download,
   ExternalLink,
   Info,
   MapPin,
@@ -12,7 +13,10 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { scanPhaseBJobs } from '../../services/phaseBClient.js';
+import {
+  exportPhaseBMatchesXlsx,
+  scanPhaseBJobs,
+} from '../../services/phaseBClient.js';
 import {
   CANDIDATE_TRACKS,
   GLOBAL_CUSTOM_PRESETS,
@@ -52,7 +56,9 @@ export default function FindJobsTab({
   gatewayUrl,
   effectiveToken,
   hasVaultResume,
+  vaultDocumentId = '',
   vaultCvText,
+  fallbackResumeText = '',
   vaultSourceLabel,
   vaultFacts,
   onCheckFitFromJob,
@@ -81,6 +87,7 @@ export default function FindJobsTab({
   const [scanProvider, setScanProvider] = useState('auto');
 
   const [scanLoading, setScanLoading] = useState(false);
+  const [exportLoading, setExportLoading] = useState(false);
   const [scanError, setScanError] = useState(null);
   const [scanResult, setScanResult] = useState(null);
   const [lastScanTargetLabel, setLastScanTargetLabel] = useState('');
@@ -234,6 +241,80 @@ export default function FindJobsTab({
   const handleFormSubmit = async (event) => {
     event.preventDefault();
     await executeScan({ bypassCache: false });
+  };
+
+  const handleExportMatchesXlsx = async () => {
+    const currentJobs = Array.isArray(scanResult?.jobs) ? scanResult.jobs : [];
+    if (currentJobs.length === 0 || exportLoading) {
+      return;
+    }
+
+    const activeDocId =
+      hasVaultResume && typeof vaultDocumentId === 'string'
+        ? vaultDocumentId.trim()
+        : '';
+    const activeResumeText = (
+      (hasVaultResume ? vaultCvText : '') ||
+      vaultCvText ||
+      fallbackResumeText ||
+      ''
+    ).trim();
+
+    if (!activeDocId && !activeResumeText) {
+      showToast(
+        'error',
+        'Upload a resume to your Personal Document Vault first to rank and export matches.',
+      );
+      return;
+    }
+
+    setExportLoading(true);
+    setScanError(null);
+    try {
+      const fallbackCompany =
+        scanMode === 'single' ? scanCompany.trim() || 'Company' : 'Company';
+      const normalizedJobs = currentJobs.map((job) => ({
+        ...job,
+        company: job.company || fallbackCompany,
+        url: job.url || job.canonical_key || '',
+      }));
+
+      const payload = {
+        provider: 'career_engine',
+        prefetched_jobs: normalizedJobs,
+        min_score: 60,
+      };
+      if (activeDocId) {
+        payload.document_id = activeDocId;
+      } else {
+        payload.resume_text = activeResumeText;
+      }
+
+      const blob = await exportPhaseBMatchesXlsx(payload, {
+        baseUrl: gatewayUrl,
+        authToken: effectiveToken,
+      });
+
+      const downloadUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = downloadUrl;
+      anchor.download = 'HireLoop_Job_Matches.xlsx';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(downloadUrl);
+
+      showToast(
+        'success',
+        `Ranked ${normalizedJobs.length} role(s) against ${vaultSourceLabel || 'your resume'} and downloaded HireLoop_Job_Matches.xlsx.`,
+      );
+    } catch (err) {
+      const formatted = formatFriendlyError(err);
+      setScanError(formatted);
+      showToast('error', formatted.title);
+    } finally {
+      setExportLoading(false);
+    }
   };
 
   const jobsList = Array.isArray(scanResult?.jobs) ? scanResult.jobs : [];
@@ -602,6 +683,22 @@ export default function FindJobsTab({
               </p>
 
               <div className="flex flex-wrap items-center gap-2">
+                {jobsList.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={exportLoading || scanLoading}
+                    onClick={handleExportMatchesXlsx}
+                    className="hl-btn-black cursor-pointer px-4 py-1.5 text-[11.5px]"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {exportLoading
+                        ? 'Ranking & Exporting...'
+                        : 'Rank & Download Excel (.xlsx)'}
+                    </span>
+                  </button>
+                )}
+
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] uppercase ${
                     scanResult.cache_hit
