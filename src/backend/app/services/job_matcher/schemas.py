@@ -6,7 +6,21 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 WorkArrangement = Literal["remote", "hybrid", "onsite", "unknown"]
-ProviderName = Literal["career_engine", "adzuna", "theirstack", "serpapi_google_jobs"]
+ProviderName = Literal[
+    "career_engine",
+    "adzuna",
+    "theirstack",
+    "serpapi_google_jobs",
+    "apify_linkedin",
+]
+ProviderSelection = Literal[
+    "auto",
+    "career_engine",
+    "adzuna",
+    "theirstack",
+    "serpapi_google_jobs",
+    "apify_linkedin",
+]
 
 
 class SearchCriteria(BaseModel):
@@ -15,6 +29,7 @@ class SearchCriteria(BaseModel):
     location: str = Field(default="India", max_length=120)
     country_code: str = Field(default="in", min_length=2, max_length=2)
     work_arrangement: Literal["any", "remote", "hybrid", "onsite"] = "any"
+    experience_level: Literal["any", "fresher", "experienced"] = "any"
     posted_within_days: int = Field(default=14, ge=1, le=90)
     max_results: int = Field(default=25, ge=1, le=100)
     # Optional direct ATS targets when using provider='career_engine'
@@ -72,8 +87,22 @@ class JobMatchResult(BaseModel):
     evaluation_mode: Literal["gemini_structured", "heuristic_fallback"] = "gemini_structured"
 
 
+class MatchSearchRequest(BaseModel):
+    provider: ProviderSelection = "auto"
+    criteria: SearchCriteria = Field(default_factory=SearchCriteria)
+    bypass_cache: bool = False
+
+
+class MatchSearchResponse(BaseModel):
+    provider: str
+    cache_hit: bool = False
+    total_found: int
+    jobs: list[JobRecord] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
 class MatchRunRequest(BaseModel):
-    provider: ProviderName = "career_engine"
+    provider: ProviderSelection = "career_engine"
     criteria: SearchCriteria = Field(default_factory=SearchCriteria)
     resume_text: str | None = Field(default=None, max_length=60_000)
     document_id: str | None = Field(default=None, max_length=64)

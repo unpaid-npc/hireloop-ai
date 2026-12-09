@@ -72,6 +72,7 @@ async function copyText(value) {
 export default function ExtensionInstallGuide({
   id,
   compact = false,
+  showHeaderActions = true,
   onConnectClick,
   connectLabel = 'Connect Extension',
 }) {
@@ -108,38 +109,40 @@ export default function ExtensionInstallGuide({
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-[660px]">
               <p className="hl-eyebrow">
-                FIRST-TIME EXTENSION SETUP &middot; CHROME MANIFEST V3
+                FIRST-TIME EXTENSION SETUP &middot; CHROME
               </p>
               <h2 className="mt-3 text-[30px] sm:text-[40px]">
                 Install HireLoop AI in Chrome in four steps
               </h2>
               <p className="mt-3 font-mono text-[15px] leading-[1.5] text-[#4e4d4d]">
-                No terminal commands required. Download the ready-to-load Chrome
-                package below and link it directly to your Personal Document Vault.
+                Download the ready-to-load Chrome package and link it directly
+                to your Personal Document Vault.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <a
-                href={EXTENSION_DOWNLOAD_PATH}
-                download={EXTENSION_DOWNLOAD_NAME}
-                className="hl-btn-black group px-7 py-4"
-              >
-                <Download className="h-4 w-4" aria-hidden="true" />
-                <span>Download Chrome Extension (.zip)</span>
-              </a>
-
-              {typeof onConnectClick === 'function' && (
-                <button
-                  type="button"
-                  onClick={onConnectClick}
-                  className="hl-btn-ghost cursor-pointer px-6 py-4"
+            {showHeaderActions && (
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href={EXTENSION_DOWNLOAD_PATH}
+                  download={EXTENSION_DOWNLOAD_NAME}
+                  className="hl-btn-black group px-7 py-4"
                 >
-                  <Link2 className="h-4 w-4" aria-hidden="true" />
-                  <span>{connectLabel}</span>
-                </button>
-              )}
-            </div>
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <span>Download Chrome Extension (.zip)</span>
+                </a>
+
+                {typeof onConnectClick === 'function' && (
+                  <button
+                    type="button"
+                    onClick={onConnectClick}
+                    className="hl-btn-ghost cursor-pointer px-6 py-4"
+                  >
+                    <Link2 className="h-4 w-4" aria-hidden="true" />
+                    <span>{connectLabel}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="mt-8 border-t border-[#cecac8] pt-8">

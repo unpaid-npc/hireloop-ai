@@ -226,32 +226,19 @@ export default function ExtensionHubPage({ onNavigate }) {
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <p className="font-mono text-[12px] tracking-[0.06em] text-[#f37a0a] uppercase">
-              BROWSER EXTENSION &middot; CHROME MANIFEST V3
+              BROWSER EXTENSION &middot; CHROME
             </p>
             <h1 className="mt-4 text-[34px] sm:text-[44px] lg:text-[52px]">
               A smarter way to autofill every career portal
             </h1>
             <p className="mt-4 max-w-[580px] font-mono text-[15px] leading-[1.5] text-[#4e4d4d] sm:text-[16px]">
-              Install the local-first HireLoop AI Chrome Extension and connect
-              it to your account so your approved Document Vault facts and
-              resumes travel privately across every application tab.
+              Install the HireLoop AI Chrome Extension and connect it to your
+              account so your approved Document Vault facts and resumes stay
+              ready across every job application tab.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              {isConnected ? (
-                <button
-                  type="button"
-                  onClick={loadStatus}
-                  disabled={extState.checking}
-                  className="hl-btn-black cursor-pointer px-7 py-3.5"
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 ${extState.checking ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  <span>Refresh Status</span>
-                </button>
-              ) : extState.installed ? (
+              {!isConnected && extState.installed && (
                 <button
                   type="button"
                   onClick={handleConnectExtension}
@@ -261,29 +248,17 @@ export default function ExtensionHubPage({ onNavigate }) {
                   <Link2 className="h-4 w-4" aria-hidden="true" />
                   <span>{busy ? 'Connecting...' : 'Connect Extension'}</span>
                 </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={loadStatus}
-                    disabled={extState.checking}
-                    className="hl-btn-black cursor-pointer px-7 py-3.5"
-                  >
-                    <RefreshCw
-                      className={`h-4 w-4 ${extState.checking ? 'animate-spin' : ''}`}
-                      aria-hidden="true"
-                    />
-                    <span>Refresh Status</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={scrollToInstallGuide}
-                    className="hl-btn-blue cursor-pointer px-7 py-3.5"
-                  >
-                    <Puzzle className="h-4 w-4" aria-hidden="true" />
-                    <span>Install Extension</span>
-                  </button>
-                </>
+              )}
+
+              {!extState.installed && (
+                <button
+                  type="button"
+                  onClick={scrollToInstallGuide}
+                  className="hl-btn-blue cursor-pointer px-7 py-3.5"
+                >
+                  <Puzzle className="h-4 w-4" aria-hidden="true" />
+                  <span>Install Extension</span>
+                </button>
               )}
 
               <a
@@ -357,12 +332,25 @@ export default function ExtensionHubPage({ onNavigate }) {
             {isConnected
               ? `Your Chrome Extension (v${extState.version || '0.1.0'}) is linked and ready to autofill job applications.`
               : extState.installed
-                ? 'The HireLoop AI extension is detected in Chrome. Click Connect Extension to pair it with your account.'
-                : 'Download and load the HireLoop AI Chrome Extension using the 4-step guide below, then click I Loaded It — Check Again.'}
+                ? 'The HireLoop AI extension is detected in Chrome. Click Connect Extension above to pair it with your account.'
+                : 'Download and load the HireLoop AI Chrome Extension using the 4-step guide below, then click Refresh Status.'}
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            {isConnected ? (
+            <button
+              type="button"
+              onClick={loadStatus}
+              disabled={extState.checking}
+              className="hl-btn-black cursor-pointer px-6 py-3 text-[13px]"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${extState.checking ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>Refresh Status</span>
+            </button>
+
+            {isConnected && (
               <button
                 type="button"
                 onClick={handleDisconnect}
@@ -372,49 +360,17 @@ export default function ExtensionHubPage({ onNavigate }) {
                 <Unlink className="h-4 w-4" aria-hidden="true" />
                 <span>Disconnect Extension</span>
               </button>
-            ) : extState.installed ? (
+            )}
+
+            {!extState.installed && linkStatus.linked && (
               <button
                 type="button"
-                onClick={handleConnectExtension}
+                onClick={handleResetServerLink}
                 disabled={busy}
-                className="hl-btn-black cursor-pointer px-6 py-3 text-[13px]"
+                className="cursor-pointer px-2 py-2 font-mono text-[12px] text-[#797776] underline-offset-4 transition-colors hover:text-[#242424] hover:underline"
               >
-                <Link2 className="h-4 w-4" aria-hidden="true" />
-                <span>{busy ? 'Connecting...' : 'Connect Extension'}</span>
+                Reset Server Link
               </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={loadStatus}
-                  disabled={extState.checking}
-                  className="hl-btn-black cursor-pointer px-6 py-3 text-[13px]"
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 ${extState.checking ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  <span>Refresh Status</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={scrollToInstallGuide}
-                  className="hl-btn-ghost cursor-pointer px-6 py-3 text-[13px]"
-                >
-                  <Puzzle className="h-4 w-4" aria-hidden="true" />
-                  <span>Install Extension</span>
-                </button>
-                {linkStatus.linked && (
-                  <button
-                    type="button"
-                    onClick={handleResetServerLink}
-                    disabled={busy}
-                    className="cursor-pointer px-2 py-2 font-mono text-[12px] text-[#797776] underline-offset-4 transition-colors hover:text-[#242424] hover:underline"
-                  >
-                    Reset Server Link
-                  </button>
-                )}
-              </>
             )}
           </div>
         </div>
@@ -467,20 +423,11 @@ export default function ExtensionHubPage({ onNavigate }) {
         </div>
       </div>
 
-      {/* Real Download + 4-Step Editorial Install Guide */}
+      {/* 4-Step Editorial Install Guide (without duplicate download/connect actions) */}
       <ExtensionInstallGuide
         id="install-guide"
         compact
-        onConnectClick={
-          isConnected
-            ? undefined
-            : extState.installed
-              ? handleConnectExtension
-              : loadStatus
-        }
-        connectLabel={
-          extState.installed ? 'Connect Extension' : 'I Loaded It — Check Again'
-        }
+        showHeaderActions={false}
       />
 
       {/* Everyday 3-Step Usage Flow + Practice Page */}
