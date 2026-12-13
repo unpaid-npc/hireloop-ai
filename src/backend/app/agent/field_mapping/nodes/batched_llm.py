@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import AbstractContextManager, nullcontext
+from datetime import datetime, timezone
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -25,6 +26,7 @@ from app.schemas.field_mapping import (
     FieldAction,
     MappedFieldResult,
 )
+from app.services.cache import CacheService, get_cache_service
 
 try:
     import logfire
@@ -135,6 +137,7 @@ async def batched_structured_llm_node(
     settings = get_settings()
     configurable = config.get("configurable") or {}
     model_override: Model | str | None = configurable.get("llm_model")
+    cache: CacheService = configurable.get("cache") or get_cache_service()
     portal_domain = state["portal_domain"].strip().lower()
     profile_summary = state.get("candidate_profile_summary") or {}
     rag_context_chunks = state.get("rag_context_chunks") or {}
@@ -146,6 +149,32 @@ async def batched_structured_llm_node(
         rag_chunk_count=len(rag_context_chunks),
         llm_invoked=True,
     ) as span:
+        today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        budget_key = f"llm_calls:{state['candidate_id']}:{today_utc}"
+        daily_call_count = await cache.increment(budget_key, ttl_seconds=86400)
+
+        if daily_call_count > settings.LLM_DAILY_CALL_LIMIT:
+            if span is not None:
+                span.set_attribute("llm_invoked", False)
+                span.set_attribute("budget_exceeded", True)
+                span.set_attribute("daily_call_count", daily_call_count)
+                span.set_attribute("tokens_used", 0)
+            if logfire is not None:
+                logfire.warning(
+                    "field_mapping.node_3_daily_budget_exceeded",
+                    portal_domain=portal_domain,
+                    field_count=len(unresolved_fields),
+                    daily_limit=settings.LLM_DAILY_CALL_LIMIT,
+                )
+            return {
+                "resolved_fields": _unresolved_fallback(
+                    unresolved_fields,
+                    reason="Daily LLM call budget exceeded",
+                ),
+                "unresolved_fields": [],
+                "tokens_used": 0,
+            }
+
         user_prompt = build_batched_mapping_user_prompt(
             portal_domain=portal_domain,
             profile_summary=profile_summary,

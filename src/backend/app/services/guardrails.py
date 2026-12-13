@@ -1,18 +1,25 @@
 from __future__ import annotations
 
+import html
 import re
-from typing import Literal
+from datetime import datetime
+from typing import Any, Literal
 
 from app.agent.state import FieldDescriptor
+from app.schemas.field_mapping import DistilledField, FieldAction, MappedFieldResult
 
 ResolutionAction = Literal["AUTO_FILL", "GHOST_TEXT", "NEEDS_USER_INPUT"]
 
 MAX_VALUE_LENGTH = 500
 MAX_OPTIONS = 25
 
-_HTML_TAG_RE = re.compile(r"<[^>]*>")
-_INVISIBLE_UNICODE_RE = re.compile(r"[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]")
+SENSITIVE_BLOCK_REASON = "Blocked sensitive/legal attestation field"
+DROPDOWN_REJECT_REASON = "Proposed value not in allowed dropdown options"
+EVIDENCE_REJECT_REASON = "Missing or invalid supporting evidence"
+
+_ZERO_WIDTH_RE = re.compile(r"[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]")
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+_HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>")
 _WHITESPACE_RE = re.compile(r"\s+")
 
 _BLOCKED_FIELD_TYPES = frozenset({"password", "file"})
@@ -45,17 +52,85 @@ LEGAL_AND_SENSITIVE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+_SENSITIVE_FIELD_PATTERNS: tuple[re.Pattern[str], ...] = (
+    # Legal attestations & declarations
+    re.compile(
+        r"\b(?:i\s+certify|under\s+penalty\s+of\s+perjury|declare\s+that|attest|attestation|certify\s+that)\b",
+        re.IGNORECASE,
+    ),
+    # E-signatures
+    re.compile(
+        r"\b(?:electronic\s+signature|e-?signature|digital\s+signature|type\s+your\s+full\s+name\s+to\s+sign|signature)\b",
+        re.IGNORECASE,
+    ),
+    # Criminal / background checks
+    re.compile(
+        r"\b(?:felony|criminal|conviction|convicted\s+of|background\s+check|misdemeanor)\b",
+        re.IGNORECASE,
+    ),
+    # Non-compete / NDA agreements
+    re.compile(
+        r"\b(?:non-?\s?compete|nda|non-?\s?disclosure|confidentiality\s+agreement)\b",
+        re.IGNORECASE,
+    ),
+    # Government IDs
+    re.compile(
+        r"\b(?:ssn|social\s+security|aadha?ar|pan\s+number|pan\s+card|passport\s+number|tax\s+id|national\s+id)\b",
+        re.IGNORECASE,
+    ),
+    # EEO / protected demographic disclosures
+    re.compile(
+        r"\b(?:race|ethnicity|gender\s+identity|sexual\s+orientation|veteran\s+status|disability\s+status|voluntary\s+self-?\s?identification|equal\s+employment\s+opportunity|eeo|hispanic\s+or\s+latino|protected\s+veteran)\b",
+        re.IGNORECASE,
+    ),
+)
+
+_LEADING_NUMBER_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\b")
 _NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
 _RANGE_CLOSED_RE = re.compile(
-    r"(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?)",
+    r"(?<!\d)(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?)",
     re.IGNORECASE,
 )
-_RANGE_PLUS_RE = re.compile(r"(\d+(?:\.\d+)?)\s*\+")
-_RANGE_LT_RE = re.compile(r"(?:less\s+than|under|<)\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
-_RANGE_GT_RE = re.compile(r"(?:more\s+than|over|>)\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
+_RANGE_PLUS_RE = re.compile(
+    r"(?<!\d)(\d+(?:\.\d+)?)\s*(?:\+|or\s+more|plus\b)",
+    re.IGNORECASE,
+)
+_RANGE_MIN_PREFIX_RE = re.compile(
+    r"(?:>=|at\s+least|more\s+than|over|>)\s*(\d+(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+_RANGE_MAX_PREFIX_RE = re.compile(
+    r"(?:<=|<|under|less\s+than|up\s+to)\s*(\d+(?:\.\d+)?)",
+    re.IGNORECASE,
+)
 
 _TRUE_SYNONYMS = frozenset({"yes", "y", "true", "1", "authorized", "willing"})
 _FALSE_SYNONYMS = frozenset({"no", "n", "false", "0", "none", "not required"})
+
+_MONTH_YEAR_HINT_RE = re.compile(r"\bMM[/\-]YYYY\b", re.IGNORECASE)
+_ISO_DATE_HINT_RE = re.compile(r"\bYYYY[/\-]MM[/\-]DD\b", re.IGNORECASE)
+_ISO_MONTH_HINT_RE = re.compile(r"\bYYYY[/\-]MM\b", re.IGNORECASE)
+
+_FULL_DATE_FORMATS: tuple[str, ...] = (
+    "%Y-%m-%d",
+    "%Y/%m/%d",
+    "%B %d, %Y",
+    "%b %d, %Y",
+    "%d %B %Y",
+    "%d %b %Y",
+    "%B %d %Y",
+    "%b %d %Y",
+)
+_MONTH_YEAR_FORMATS: tuple[str, ...] = (
+    "%Y-%m",
+    "%Y/%m",
+    "%m/%Y",
+    "%m-%Y",
+    "%B %Y",
+    "%b %Y",
+    "%B, %Y",
+    "%b, %Y",
+)
 
 _ISO_DATE_RE = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
 _MM_YYYY_RE = re.compile(r"^(\d{1,2})/(\d{4})$")
@@ -80,23 +155,405 @@ _MONTH_MAP = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Phase 4A: Pure, Stateless Deterministic Guardrails
+# ---------------------------------------------------------------------------
+
+
+def sanitize_dom_text(
+    text: str | None,
+    max_length: int = 300,
+    *,
+    max_len: int | None = None,
+) -> str:
+    """Sanitize untrusted DOM text before inserting it into XML-delimited LLM prompts.
+
+    Strips zero-width characters, non-printable ASCII control characters, and raw HTML
+    tags, collapses repeated whitespace, truncates to ``max_length``, and escapes
+    ``<`` and ``>`` via ``html.escape(..., quote=False)``.
+    """
+    if not text:
+        return ""
+
+    effective_limit = max(0, max_len if max_len is not None else max_length)
+
+    cleaned = _ZERO_WIDTH_RE.sub("", text)
+    cleaned = _CONTROL_CHARS_RE.sub("", cleaned)
+    cleaned = _HTML_TAG_RE.sub(" ", cleaned)
+    cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip()
+
+    if len(cleaned) > effective_limit:
+        cleaned = cleaned[:effective_limit].rstrip()
+
+    return html.escape(cleaned, quote=False)
+
+
+def is_sensitive_or_legal_field(field: DistilledField) -> tuple[bool, str | None]:
+    """Deterministically detect sensitive, legal, government-ID, or EEO fields."""
+    if field.field_type.strip().lower() in _BLOCKED_FIELD_TYPES:
+        return True, SENSITIVE_BLOCK_REASON
+
+    raw_parts = [
+        field.label or "",
+        field.section_hint or "",
+        field.placeholder or "",
+    ]
+    combined = " ".join(part for part in raw_parts if part)
+    normalized = _ZERO_WIDTH_RE.sub("", combined)
+    normalized = _CONTROL_CHARS_RE.sub(" ", normalized)
+    normalized = _WHITESPACE_RE.sub(" ", normalized).strip()
+
+    for pattern in _SENSITIVE_FIELD_PATTERNS:
+        if pattern.search(normalized):
+            return True, SENSITIVE_BLOCK_REASON
+
+    return False, None
+
+
+def _has_non_empty_value(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, bool):
+        return True
+    if isinstance(value, (int, float)):
+        return True
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (list, dict, tuple, set)):
+        return len(value) > 0
+    return True
+
+
+def verify_supporting_evidence(
+    result: MappedFieldResult,
+    rag_context_chunks: dict[str, str],
+    candidate_profile_summary: dict[str, Any],
+) -> bool:
+    """Verify that a non-empty Tier 3 LLM mapping cites real RAG or profile evidence."""
+    if result.resolved_tier != "TIER_3_LLM":
+        return True
+    if not result.proposed_value or not result.proposed_value.strip():
+        return True
+
+    evidence_id = (result.supporting_evidence_id or "").strip()
+    if not evidence_id:
+        return False
+
+    if evidence_id in rag_context_chunks:
+        chunk_text = rag_context_chunks.get(evidence_id)
+        return isinstance(chunk_text, str) and bool(chunk_text.strip())
+
+    if evidence_id.startswith("profile:"):
+        key = evidence_id.split(":", 1)[1].strip()
+        if not key:
+            return False
+
+        if key in candidate_profile_summary and _has_non_empty_value(
+            candidate_profile_summary[key]
+        ):
+            return True
+
+        attrs = candidate_profile_summary.get("attributes")
+        if isinstance(attrs, dict):
+            nested_key = key
+            for prefix in ("attributes.", "attributes_jsonb."):
+                if nested_key.startswith(prefix):
+                    nested_key = nested_key[len(prefix) :]
+                    break
+            if nested_key in attrs and _has_non_empty_value(attrs[nested_key]):
+                return True
+
+        return False
+
+    return False
+
+
+def _match_numeric_to_range_option(num: float, options: list[str]) -> str | None:
+    """Match a numeric value deterministically against bounded or open-ended range options."""
+    closed_matches: list[tuple[float, float, str]] = []
+    plus_matches: list[tuple[float, str]] = []
+
+    for option in options:
+        closed = _RANGE_CLOSED_RE.search(option)
+        if closed:
+            low = float(closed.group(1))
+            high = float(closed.group(2))
+            if low > high:
+                low, high = high, low
+            if low <= num <= high:
+                closed_matches.append((low, high, option))
+            continue
+
+        plus_match = _RANGE_PLUS_RE.search(option) or _RANGE_MIN_PREFIX_RE.search(option)
+        if plus_match:
+            threshold = float(plus_match.group(1))
+            if num >= threshold:
+                plus_matches.append((threshold, option))
+            continue
+
+        max_match = _RANGE_MAX_PREFIX_RE.search(option)
+        if max_match and num <= float(max_match.group(1)):
+            return option
+
+    if closed_matches:
+        strict_match = next(
+            (opt for _low, high, opt in closed_matches if num < high),
+            None,
+        )
+        return strict_match or closed_matches[0][2]
+
+    if plus_matches:
+        plus_matches.sort(key=lambda item: item[0], reverse=True)
+        return plus_matches[0][1]
+
+    return None
+
+
+def _normalize_date_for_field(value: str, field: DistilledField) -> str:
+    """Normalize parseable ISO or month-year date strings without inventing missing parts."""
+    hints = f"{field.placeholder or ''} {field.label or ''}"
+    wants_month_year = bool(_MONTH_YEAR_HINT_RE.search(hints))
+    wants_iso_month = bool(_ISO_MONTH_HINT_RE.search(hints)) and not bool(
+        _ISO_DATE_HINT_RE.search(hints)
+    )
+    wants_iso_date = (
+        field.field_type.strip().lower() == "date"
+        or bool(_ISO_DATE_HINT_RE.search(hints))
+    )
+
+    if not (wants_month_year or wants_iso_month or wants_iso_date):
+        return value
+
+    candidate = value.strip()
+    if "T" in candidate and len(candidate) >= 10:
+        iso_prefix = candidate.split("T", 1)[0]
+        try:
+            parsed = datetime.strptime(iso_prefix, "%Y-%m-%d")
+            return (
+                parsed.strftime("%m/%Y")
+                if wants_month_year and not wants_iso_date
+                else parsed.strftime("%Y-%m-%d")
+            )
+        except ValueError:
+            pass
+
+    for fmt in _FULL_DATE_FORMATS:
+        try:
+            parsed = datetime.strptime(candidate, fmt)
+            if wants_month_year and not wants_iso_date:
+                return parsed.strftime("%m/%Y")
+            return parsed.strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+
+    for fmt in _MONTH_YEAR_FORMATS:
+        try:
+            parsed = datetime.strptime(candidate, fmt)
+            if wants_month_year:
+                return parsed.strftime("%m/%Y")
+            return parsed.strftime("%Y-%m")
+        except ValueError:
+            continue
+
+    return value
+
+
+def enforce_dropdown_and_date(
+    proposed_value: str | None,
+    field: DistilledField,
+) -> tuple[str | None, str | None]:
+    """Enforce dropdown allowlists and normalize date strings deterministically."""
+    if proposed_value is None:
+        return None, None
+
+    cleaned = proposed_value.strip()
+    if not cleaned:
+        return None, None
+
+    if field.options:
+        # 1. Exact match
+        if proposed_value in field.options:
+            return proposed_value, None
+        if cleaned in field.options:
+            return cleaned, None
+
+        # 2. Case-insensitive / stripped match -> canonical option string
+        lower_map = {opt.strip().lower(): opt for opt in field.options if opt.strip()}
+        canonical = lower_map.get(cleaned.lower())
+        if canonical is not None:
+            return canonical, None
+
+        # 3. Numeric-to-range matching
+        num_match = _LEADING_NUMBER_RE.match(cleaned)
+        if num_match is not None:
+            matched_option = _match_numeric_to_range_option(
+                float(num_match.group(1)),
+                field.options,
+            )
+            if matched_option is not None:
+                return matched_option, None
+
+        # 4. No valid option matched
+        return None, DROPDOWN_REJECT_REASON
+
+    normalized_date = _normalize_date_for_field(cleaned, field)
+    return normalized_date, None
+
+
+def apply_confidence_gate(
+    proposed_value: str | None,
+    confidence_score: float,
+    auto_fill_threshold: float,
+    ghost_text_threshold: float,
+) -> FieldAction:
+    """Deterministically map proposed value + confidence score to a UI FieldAction."""
+    if proposed_value is None or proposed_value.strip() == "":
+        return "NEEDS_USER_INPUT"
+    if confidence_score >= auto_fill_threshold:
+        return "AUTO_FILL"
+    if confidence_score >= ghost_text_threshold:
+        return "GHOST_TEXT"
+    return "NEEDS_USER_INPUT"
+
+
+def validate_mapped_field(
+    result: MappedFieldResult,
+    field: DistilledField | None,
+    rag_context_chunks: dict[str, str],
+    candidate_profile_summary: dict[str, Any],
+    *,
+    auto_fill_threshold: float = 0.80,
+    ghost_text_threshold: float = 0.50,
+) -> tuple[MappedFieldResult, dict[str, bool]]:
+    """Run all deterministic Node 4 guardrails on a single MappedFieldResult.
+
+    Orchestration order:
+      1. Sensitive/legal field backstop
+      2. Tier 3 supporting-evidence citation verification
+      3. Dropdown allowlist & date normalization
+      4. Confidence threshold action gate
+    """
+    flags: dict[str, bool] = {
+        "blocked": False,
+        "evidence_rejected": False,
+        "dropdown_adjusted": False,
+    }
+
+    # 1. Sensitive / legal backstop
+    if result.resolved_tier == "GUARDRAIL_BLOCKED":
+        flags["blocked"] = True
+        return (
+            MappedFieldResult(
+                field_uid=result.field_uid,
+                proposed_value=None,
+                confidence_score=0.0,
+                action="NEEDS_USER_INPUT",
+                resolved_tier="GUARDRAIL_BLOCKED",
+                supporting_evidence_id=None,
+                reason=result.reason or SENSITIVE_BLOCK_REASON,
+            ),
+            flags,
+        )
+
+    if field is not None:
+        is_sensitive, block_reason = is_sensitive_or_legal_field(field)
+        if is_sensitive:
+            flags["blocked"] = True
+            return (
+                MappedFieldResult(
+                    field_uid=result.field_uid,
+                    proposed_value=None,
+                    confidence_score=0.0,
+                    action="NEEDS_USER_INPUT",
+                    resolved_tier="GUARDRAIL_BLOCKED",
+                    supporting_evidence_id=None,
+                    reason=block_reason,
+                ),
+                flags,
+            )
+
+    # 2. Evidence verification (strictly for non-empty TIER_3_LLM results)
+    if (
+        result.resolved_tier == "TIER_3_LLM"
+        and result.proposed_value
+        and result.proposed_value.strip()
+        and not verify_supporting_evidence(
+            result,
+            rag_context_chunks=rag_context_chunks,
+            candidate_profile_summary=candidate_profile_summary,
+        )
+    ):
+        flags["evidence_rejected"] = True
+        return (
+            MappedFieldResult(
+                field_uid=result.field_uid,
+                proposed_value=None,
+                confidence_score=0.0,
+                action="NEEDS_USER_INPUT",
+                resolved_tier="UNRESOLVED",
+                supporting_evidence_id=None,
+                reason=EVIDENCE_REJECT_REASON,
+            ),
+            flags,
+        )
+
+    # 3. Dropdown and date enforcement
+    proposed_value = result.proposed_value
+    confidence_score = result.confidence_score
+    resolved_tier = result.resolved_tier
+    supporting_evidence_id = result.supporting_evidence_id
+    reason = result.reason
+
+    if field is not None and proposed_value is not None:
+        enforced_value, enforcement_reason = enforce_dropdown_and_date(
+            proposed_value,
+            field,
+        )
+        if field.options and enforced_value != proposed_value:
+            flags["dropdown_adjusted"] = True
+
+        if enforced_value is None and enforcement_reason is not None:
+            proposed_value = None
+            confidence_score = 0.0
+            resolved_tier = "UNRESOLVED"
+            supporting_evidence_id = None
+            reason = enforcement_reason
+        else:
+            proposed_value = enforced_value
+
+    # 4. Confidence gate
+    action = apply_confidence_gate(
+        proposed_value=proposed_value,
+        confidence_score=confidence_score,
+        auto_fill_threshold=auto_fill_threshold,
+        ghost_text_threshold=ghost_text_threshold,
+    )
+
+    return (
+        MappedFieldResult(
+            field_uid=result.field_uid,
+            proposed_value=proposed_value,
+            confidence_score=confidence_score,
+            action=action,
+            resolved_tier=resolved_tier,
+            supporting_evidence_id=supporting_evidence_id,
+            reason=reason,
+        ),
+        flags,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Legacy helpers retained for existing Node 5 / v1 mapping router compatibility
+# ---------------------------------------------------------------------------
+
+
 def canonical_evidence_id(evidence_id: str) -> str:
     """Strip optional tenant prefix (`cand_01_aarav:chunk_exp_01` -> `chunk_exp_01`)."""
     cleaned = evidence_id.strip()
     if ":" in cleaned:
         return cleaned.split(":", 1)[1].strip()
     return cleaned
-
-
-def sanitize_dom_text(text: str, max_len: int = 300) -> str:
-    """Guardrail #5: Strip HTML tags, invisible Unicode, control chars; cap length."""
-    cleaned = _HTML_TAG_RE.sub(" ", text)
-    cleaned = _INVISIBLE_UNICODE_RE.sub("", cleaned)
-    cleaned = _CONTROL_CHARS_RE.sub("", cleaned)
-    cleaned = _WHITESPACE_RE.sub(" ", cleaned).strip()
-    if len(cleaned) <= max_len:
-        return cleaned
-    return cleaned[:max_len].rstrip()
 
 
 def sanitize_field_descriptor(field: FieldDescriptor) -> FieldDescriptor:
@@ -129,7 +586,7 @@ def is_blocked_legal_or_sensitive(
     automation_id: str = "",
     field_type: str = "",
 ) -> bool:
-    """Guardrail #4: Hard-block passwords, files, OTP/CAPTCHA, legal, gov IDs, and EEO."""
+    """Hard-block passwords, files, OTP/CAPTCHA, legal, gov IDs, and EEO."""
     if field_type.strip().lower() in _BLOCKED_FIELD_TYPES:
         return True
     combined = f"{label_text} {automation_id}".strip()
@@ -139,12 +596,10 @@ def is_blocked_legal_or_sensitive(
 def _match_option_value(val: str, options: list[str]) -> str | None:
     lower_val = val.lower()
 
-    # 1. Exact case-insensitive match
     for opt in options:
         if opt.strip().lower() == lower_val:
             return opt
 
-    # 2. Boolean synonym matching for Yes/No dropdowns & radio groups
     if lower_val in _TRUE_SYNONYMS:
         for opt in options:
             opt_lower = opt.strip().lower()
@@ -156,55 +611,14 @@ def _match_option_value(val: str, options: list[str]) -> str | None:
             if opt_lower == "no" or opt_lower.startswith("no "):
                 return opt
 
-    # 3. Numeric-to-range matching (e.g. "6 years" -> "5+ years", "2" -> "1-3 years")
     num_match = _NUMBER_RE.search(val)
     if num_match:
         try:
             num = float(num_match.group(0))
         except ValueError:
             num = None
-
         if num is not None:
-            # First pass: strict half-open [low, high) ranges or exact high match
-            closed_matches: list[tuple[float, float, str]] = []
-            plus_matches: list[tuple[float, str]] = []
-
-            for opt in options:
-                closed = _RANGE_CLOSED_RE.search(opt)
-                if closed:
-                    low = float(closed.group(1))
-                    high = float(closed.group(2))
-                    if low <= num <= high:
-                        closed_matches.append((low, high, opt))
-                    continue
-
-                plus = _RANGE_PLUS_RE.search(opt)
-                if plus:
-                    threshold = float(plus.group(1))
-                    if num >= threshold:
-                        plus_matches.append((threshold, opt))
-                    continue
-
-                lt = _RANGE_LT_RE.search(opt)
-                if lt and num < float(lt.group(1)):
-                    return opt
-
-                gt = _RANGE_GT_RE.search(opt)
-                if gt and num > float(gt.group(1)):
-                    return opt
-
-            if closed_matches:
-                # Prefer range where num < high when sitting on a shared boundary
-                strict_match = next(
-                    (opt for _low, high, opt in closed_matches if num < high),
-                    None,
-                )
-                return strict_match or closed_matches[0][2]
-
-            if plus_matches:
-                # Pick highest matching lower bound (e.g. "5+" over "3+" for 6)
-                plus_matches.sort(key=lambda item: item[0], reverse=True)
-                return plus_matches[0][1]
+            return _match_numeric_to_range_option(num, options)
 
     return None
 
@@ -216,7 +630,11 @@ def _normalize_date_value(val: str) -> tuple[str | None, bool]:
 
     iso_match = _ISO_DATE_RE.fullmatch(cleaned)
     if iso_match:
-        y, m, d = int(iso_match.group(1)), int(iso_match.group(2)), int(iso_match.group(3))
+        y, m, d = (
+            int(iso_match.group(1)),
+            int(iso_match.group(2)),
+            int(iso_match.group(3)),
+        )
         if 1 <= m <= 12 and 1 <= d <= 31:
             return f"{y:04d}-{m:02d}-{d:02d}", True
         return None, False
@@ -252,7 +670,7 @@ def enforce_option_and_type(
     field_type: str,
     options: list[str],
 ) -> tuple[str | None, bool]:
-    """Guardrail #3: Enforce allowed options for select/radio/combobox & normalize number/date."""
+    """Enforce allowed options for select/radio/combobox & normalize number/date."""
     if proposed_value is None:
         return None, False
 
@@ -285,7 +703,7 @@ def is_valid_evidence_id(
     evidence_id: str | None,
     allowed_evidence_ids: set[str],
 ) -> bool:
-    """Guardrail #1: Zero-hallucination verification of cited supporting_evidence_id."""
+    """Zero-hallucination verification of cited supporting_evidence_id."""
     if not evidence_id or not evidence_id.strip():
         return False
     cleaned = evidence_id.strip()
@@ -298,7 +716,7 @@ def gate_confidence(
     score: float,
     proposed_value: str | None,
 ) -> tuple[str | None, float, ResolutionAction]:
-    """Guardrail #2: Enforce exact 0.80 (AUTO_FILL) and 0.50 (GHOST_TEXT) thresholds."""
+    """Enforce exact 0.80 (AUTO_FILL) and 0.50 (GHOST_TEXT) thresholds."""
     if proposed_value is None or not proposed_value.strip() or score < 0.50:
         capped = round(max(0.0, min(score, 0.49)), 4)
         return None, capped, "NEEDS_USER_INPUT"

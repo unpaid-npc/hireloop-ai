@@ -11,6 +11,7 @@ from app.db.models import Candidate, Education, WorkExperience
 from app.db.repository import get_candidate_bundle, get_verified_domain_mapping
 from app.schemas.field_mapping import DistilledField, MappedFieldResult
 from app.services.cache import CacheService, normalize_label_hash
+from app.services.guardrails import is_sensitive_or_legal_field
 
 try:
     import logfire
@@ -191,8 +192,25 @@ async def ats_signature_lookup_node(
         remaining_fields: list[DistilledField] = []
         cache_hits = 0
         db_hits = 0
+        blocked_count = 0
 
         for field in incoming_fields:
+            is_sensitive, block_reason = is_sensitive_or_legal_field(field)
+            if is_sensitive:
+                blocked_count += 1
+                resolved.append(
+                    MappedFieldResult(
+                        field_uid=field.field_uid,
+                        proposed_value=None,
+                        confidence_score=0.0,
+                        action="NEEDS_USER_INPUT",
+                        resolved_tier="GUARDRAIL_BLOCKED",
+                        supporting_evidence_id=None,
+                        reason=block_reason,
+                    )
+                )
+                continue
+
             label_hash = normalize_label_hash(field.label)
             cache_key = f"ats:{portal_domain}:{label_hash}"
 
@@ -236,6 +254,7 @@ async def ats_signature_lookup_node(
             span.set_attribute("remaining_count", len(remaining_fields))
             span.set_attribute("cache_hits", cache_hits)
             span.set_attribute("db_hits", db_hits)
+            span.set_attribute("blocked_count", blocked_count)
 
         return {
             "resolved_fields": resolved,

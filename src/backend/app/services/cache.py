@@ -110,6 +110,38 @@ class CacheService:
         serialized = json.dumps(value)
         await self.set(key, serialized, ttl_seconds=ttl_seconds)
 
+    async def increment(
+        self,
+        key: str,
+        ttl_seconds: int = 86400,
+    ) -> int:
+        """Atomically increment an integer counter with TTL (Redis INCR+EXPIRE or in-memory)."""
+        ttl = max(1, ttl_seconds)
+        if self._use_redis and self._redis is not None:
+            try:
+                count = int(await self._redis.incr(key))
+                if count == 1:
+                    await self._redis.expire(key, ttl)
+                return count
+            except (RedisError, OSError, TimeoutError):
+                pass
+
+        now = time.monotonic()
+        entry = self._memory_store.get(key)
+        if entry is not None:
+            expires_at, raw = entry
+            if expires_at > now:
+                try:
+                    current = int(raw)
+                except ValueError:
+                    current = 0
+                next_val = current + 1
+                self._memory_store[key] = (expires_at, str(next_val))
+                return next_val
+
+        self._memory_store[key] = (now + ttl, "1")
+        return 1
+
     async def check_rate_limit(
         self,
         scope_key: str,

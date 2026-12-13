@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434"
     llm_timeout_seconds: float = 12.0
     llm_daily_call_limit: int = 50
+    confidence_auto_fill: float = 0.80
+    confidence_ghost_text: float = 0.50
+    max_label_length: int = 300
     max_fields_per_request: int = 30
     embedding_provider: Literal["auto", "bge-m3", "gemini", "local-hash"] = "auto"
     gemini_embedding_model: str = "gemini-embedding-001"
@@ -162,6 +165,22 @@ class Settings(BaseSettings):
     def is_logfire_token_configured(self) -> bool:
         token = (self.logfire_token or "").strip()
         return bool(token) and not token.lower().startswith("replace_with_")
+
+    @property
+    def CONFIDENCE_AUTO_FILL(self) -> float:
+        return self.confidence_auto_fill
+
+    @property
+    def CONFIDENCE_GHOST_TEXT(self) -> float:
+        return self.confidence_ghost_text
+
+    @property
+    def LLM_DAILY_CALL_LIMIT(self) -> int:
+        return self.llm_daily_call_limit
+
+    @property
+    def MAX_LABEL_LENGTH(self) -> int:
+        return self.max_label_length
 
 
 @lru_cache(maxsize=1)

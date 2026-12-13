@@ -190,8 +190,10 @@ def test_node_3_batched_llm_structured_mapping_and_omission_fallback() -> None:
         assert by_uid["f-omitted"].action == "NEEDS_USER_INPUT"
         assert by_uid["f-omitted"].reason == "omitted_by_llm"
 
-        # Node 4 pass-through returns empty diff
-        assert await guardrail_validator_node(state, {}) == {}
+        # Node 4 writes to validated_fields without touching resolved_fields
+        node4_diff = await guardrail_validator_node(state, {})
+        assert node4_diff == {"validated_fields": []}
+        assert "resolved_fields" not in node4_diff
 
     asyncio.run(_run())
 
