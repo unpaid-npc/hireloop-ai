@@ -65,8 +65,10 @@ async def map_fields(
         initial_state: FieldMappingState = {
             "candidate_id": candidate_id,
             "portal_domain": portal_domain,
+            "all_fields": {f.field_uid: f for f in payload.fields},
             "unresolved_fields": list(payload.fields),
             "resolved_fields": [],
+            "validated_fields": [],
             "rag_context_chunks": {},
             "candidate_profile_summary": {},
             "tokens_used": 0,
@@ -84,8 +86,11 @@ async def map_fields(
 
         final_state = await field_mapping_graph.ainvoke(initial_state, config=config)
 
+        final_results = final_state.get("validated_fields") or final_state.get(
+            "resolved_fields", []
+        )
         resolved_by_uid: dict[str, MappedFieldResult] = {
-            item.field_uid: item for item in final_state.get("resolved_fields", [])
+            item.field_uid: item for item in final_results
         }
         ordered_results: list[MappedFieldResult] = [
             resolved_by_uid.get(

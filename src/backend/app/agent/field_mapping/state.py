@@ -15,8 +15,10 @@ class FieldMappingState(TypedDict):
 
     candidate_id: str
     portal_domain: str
+    all_fields: dict[str, DistilledField]
     unresolved_fields: list[DistilledField]
     resolved_fields: Annotated[list[MappedFieldResult], operator.add]
+    validated_fields: list[MappedFieldResult]
     rag_context_chunks: dict[str, str]
     candidate_profile_summary: dict[str, Any]
     tokens_used: Annotated[int, operator.add]
