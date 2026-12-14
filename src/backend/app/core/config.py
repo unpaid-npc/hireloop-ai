@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     confidence_ghost_text: float = 0.50
     max_label_length: int = 300
     max_fields_per_request: int = 30
+    max_edits_per_request: int = 20
+    qa_dedup_similarity_threshold: float = 0.92
+    max_edit_value_length: int = 2000
     embedding_provider: Literal["auto", "bge-m3", "gemini", "local-hash"] = "auto"
     gemini_embedding_model: str = "gemini-embedding-001"
     qa_similarity_threshold: float = 0.82
@@ -181,6 +184,18 @@ class Settings(BaseSettings):
     @property
     def MAX_LABEL_LENGTH(self) -> int:
         return self.max_label_length
+
+    @property
+    def MAX_EDITS_PER_REQUEST(self) -> int:
+        return self.max_edits_per_request
+
+    @property
+    def QA_DEDUP_SIMILARITY_THRESHOLD(self) -> float:
+        return self.qa_dedup_similarity_threshold
+
+    @property
+    def MAX_EDIT_VALUE_LENGTH(self) -> int:
+        return self.max_edit_value_length
 
 
 @lru_cache(maxsize=1)
