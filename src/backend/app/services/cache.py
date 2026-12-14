@@ -91,6 +91,15 @@ class CacheService:
                 pass
         self._set_memory_raw(key, value, ttl)
 
+    async def delete(self, key: str) -> None:
+        """Delete a cached key from Redis or the in-memory TTL store."""
+        if self._use_redis and self._redis is not None:
+            try:
+                await self._redis.delete(key)
+            except (RedisError, OSError, TimeoutError):
+                pass
+        self._memory_store.pop(key, None)
+
     async def get_json(self, key: str) -> dict[str, Any] | None:
         raw = await self.get(key)
         if not raw:
