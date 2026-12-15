@@ -396,8 +396,14 @@ async function run() {
   assert.ok(findJobsSrc.includes('Export Excel (.xlsx)'));
   assert.ok(findJobsSrc.includes('Show all open roles in this city'));
   assert.ok(
-    findJobsSrc.includes('Fetching live LinkedIn jobs (usually 20-45s)...'),
-    'FindJobsTab must show calm inline progress status during Apify LinkedIn search',
+    findJobsSrc.includes('Fetching live LinkedIn jobs (usually 30-75s)...'),
+    'FindJobsTab must show calm inline progress status during direct Apify LinkedIn search',
+  );
+  assert.ok(
+    findJobsSrc.includes(
+      'Loading extra direct LinkedIn roles in background...',
+    ) && findJobsSrc.includes("provider: 'fast_portals'"),
+    'FindJobsTab must use progressive two-stage fast_portals + background LinkedIn enrichment for all_portals',
   );
   assert.ok(
     findJobsSrc.includes('useState(50)'),

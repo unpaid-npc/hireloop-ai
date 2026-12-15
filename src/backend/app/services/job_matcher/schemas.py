@@ -3,24 +3,21 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 WorkArrangement = Literal["remote", "hybrid", "onsite", "unknown"]
+ReviewStatusLabel = Literal["Shortlist", "Needs Review"]
 ProviderName = Literal[
-    "career_engine",
-    "adzuna",
-    "theirstack",
-    "serpapi_google_jobs",
-    "apify_linkedin",
-]
-ProviderSelection = Literal[
     "auto",
+    "all_portals",
+    "fast_portals",
     "career_engine",
     "adzuna",
     "theirstack",
     "serpapi_google_jobs",
     "apify_linkedin",
 ]
+ProviderSelection = ProviderName
 
 
 class SearchCriteria(BaseModel):
@@ -31,7 +28,17 @@ class SearchCriteria(BaseModel):
     work_arrangement: Literal["any", "remote", "hybrid", "onsite"] = "any"
     experience_level: Literal["any", "fresher", "experienced"] = "any"
     posted_within_days: int = Field(default=14, ge=1, le=90)
-    max_results: int = Field(default=25, ge=1, le=100)
+    max_results: int = Field(default=50, ge=1, le=100)
+    company_filter: str | None = Field(
+        default=None,
+        max_length=120,
+        description="Optional company name filter (e.g. 'Google', 'Razorpay', 'TCS')",
+    )
+    portal_preference: str | None = Field(
+        default=None,
+        max_length=60,
+        description="Optional portal preference (e.g. 'linkedin', 'indeed', 'naukri', 'all')",
+    )
     # Optional direct ATS targets when using provider='career_engine'
     tracked_companies: list[dict[str, Any]] = Field(default_factory=list)
 
@@ -85,6 +92,17 @@ class JobMatchResult(BaseModel):
     hard_constraint_flags: list[str] = Field(default_factory=list)
     data_completeness: Literal["full", "partial", "limited"] = "partial"
     evaluation_mode: Literal["gemini_structured", "heuristic_fallback"] = "gemini_structured"
+    review_status: ReviewStatusLabel | None = None
+
+    @model_validator(mode="after")
+    def _populate_default_review_status(self) -> JobMatchResult:
+        if self.review_status is None:
+            from app.services.job_matcher.evaluation.status_classifier import (
+                classify_review_status,
+            )
+
+            self.review_status = classify_review_status(self)
+        return self
 
 
 class MatchSearchRequest(BaseModel):

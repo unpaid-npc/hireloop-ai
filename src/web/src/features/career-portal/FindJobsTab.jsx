@@ -47,6 +47,80 @@ const PORTAL_DISPLAY_ORDER = Object.freeze([
   'MyInternships',
 ]);
 
+const MAX_JOBS_OPTIONS = Object.freeze([25, 50, 75]);
+
+const TRACKING_QUERY_PARAMS = new Set([
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_term',
+  'utm_content',
+  'ref',
+  'src',
+  'gh_src',
+  'trk',
+  'refid',
+  'trackingid',
+]);
+
+const COMPANY_ALIAS_MAP = Object.freeze({
+  tcs: ['tcs', 'tata consultancy'],
+  'tata consultancy services': ['tcs', 'tata consultancy'],
+  infy: ['infosys'],
+  infosys: ['infosys'],
+  hcl: ['hcl', 'hcltech'],
+  hcltech: ['hcl', 'hcltech'],
+  jpmc: ['jpmorgan', 'jp morgan', 'j.p. morgan'],
+  jpmorgan: ['jpmorgan', 'jp morgan', 'j.p. morgan'],
+});
+
+function parseCompanyFilterTerms(rawFilter) {
+  const cleaned = String(rawFilter || '').trim();
+  if (!cleaned || /^(any|all|none)$/i.test(cleaned)) {
+    return [];
+  }
+  return cleaned
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesCompanyFilterClient(companyName, rawFilter) {
+  const terms = parseCompanyFilterTerms(rawFilter);
+  if (terms.length === 0) {
+    return true;
+  }
+  const compLower = String(companyName || '')
+    .trim()
+    .toLowerCase();
+  if (!compLower) {
+    return false;
+  }
+  const compAlnum = compLower.replace(/[^a-z0-9]+/g, '');
+
+  for (const term of terms) {
+    const tLower = term.toLowerCase();
+    const variants = COMPANY_ALIAS_MAP[tLower] || [tLower];
+    for (const variant of variants) {
+      const vAlnum = variant.replace(/[^a-z0-9]+/g, '');
+      if (!vAlnum) continue;
+      if (vAlnum.length <= 4) {
+        const boundaryRe = new RegExp(`\\b${escapeRegExp(variant)}\\b`, 'i');
+        if (boundaryRe.test(compLower) || compAlnum === vAlnum) {
+          return true;
+        }
+      } else if (compLower.includes(variant) || compAlnum.includes(vAlnum)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function resolvePortalCategory(job) {
   const rawVia = String(job?.source_metadata?.via || '').toLowerCase();
   const rawUrl = String(
@@ -165,6 +239,85 @@ function normalizeDisplayJob(job, fallbackCompany = 'Company') {
   };
 }
 
+function normalizeJobDedupUrl(rawUrl) {
+  const cleaned = String(rawUrl || '').trim();
+  if (!cleaned) return '';
+  try {
+    const parsed = new URL(cleaned);
+    const proto = parsed.protocol.toLowerCase();
+    if (proto !== 'http:' && proto !== 'https:') {
+      return '';
+    }
+    const keptParams = [];
+    for (const [k, v] of parsed.searchParams.entries()) {
+      if (v && !TRACKING_QUERY_PARAMS.has(k.toLowerCase())) {
+        keptParams.push([k, v]);
+      }
+    }
+    const normPath = parsed.pathname.replace(/\/+$/, '') || '/';
+    const query =
+      keptParams.length > 0
+        ? `?${new URLSearchParams(keptParams).toString()}`
+        : '';
+    return `${proto}//${parsed.host.toLowerCase()}${normPath}${query}`;
+  } catch {
+    return '';
+  }
+}
+
+function normalizeCompanyTitleKey(job) {
+  const comp = String(job?.company || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+  const title = String(job?.title || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+  if (!comp || !title) {
+    return '';
+  }
+  return `${comp}::${title}`;
+}
+
+function mergeUniqueDisplayJobs(existingJobs, incomingJobs, maxTotal = 100) {
+  const seenUrls = new Set();
+  const seenCompanyTitles = new Set();
+  const merged = [];
+
+  const registerAndPush = (job) => {
+    if (merged.length >= maxTotal) {
+      return false;
+    }
+    const urlKeys = [job?.url, job?.job_url, job?.application_url]
+      .map((u) => normalizeJobDedupUrl(u))
+      .filter(Boolean);
+    const compTitleKey = normalizeCompanyTitleKey(job);
+
+    if (urlKeys.some((u) => seenUrls.has(u))) {
+      return false;
+    }
+    if (compTitleKey && seenCompanyTitles.has(compTitleKey)) {
+      return false;
+    }
+
+    for (const u of urlKeys) {
+      seenUrls.add(u);
+    }
+    if (compTitleKey) {
+      seenCompanyTitles.add(compTitleKey);
+    }
+    merged.push(job);
+    return true;
+  };
+
+  for (const job of existingJobs) {
+    registerAndPush(job);
+  }
+  for (const job of incomingJobs) {
+    registerAndPush(job);
+  }
+  return merged;
+}
+
 export default function FindJobsTab({
   gatewayUrl,
   effectiveToken,
@@ -186,10 +339,12 @@ export default function FindJobsTab({
 }) {
   const initialSavedResult = broadResult || scanResult;
   const [roleKeywords, setRoleKeywords] = useState('Software Engineer');
+  const [companyFilter, setCompanyFilter] = useState('');
   const [selectedCity, setSelectedCity] = useState('all_india');
   const [experienceTrack, setExperienceTrack] = useState('fresher');
+  const [maxResults, setMaxResults] = useState(50);
 
-  // 'google_jobs' | 'apify_linkedin' | 'top_companies' | 'custom_url'
+  // 'all_portals' | 'google_jobs' | 'apify_linkedin' | 'top_companies' | 'custom_url'
   const [sourceSelection, setSourceSelection] = useState('top_companies');
   const [userPickedSource, setUserPickedSource] = useState(false);
   const [selectedPackId, setSelectedPackId] = useState('all_top_india');
@@ -219,8 +374,11 @@ export default function FindJobsTab({
   const [minScore, setMinScore] = useState(50);
   const [userPickedMinScore, setUserPickedMinScore] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [linkedinEnriching, setLinkedinEnriching] = useState(false);
   const [exportLoading, setExportLoading] = useState(false);
   const [searchError, setSearchError] = useState(null);
+  const searchRunIdRef = useRef(0);
+  const isMountedRef = useRef(true);
   const [jobsList, setJobsList] = useState(() =>
     Array.isArray(initialSavedResult?.jobs) ? initialSavedResult.jobs : [],
   );
@@ -232,11 +390,24 @@ export default function FindJobsTab({
       ? initialSavedResult.keywords
       : '',
   );
+  const [lastSearchedCompany, setLastSearchedCompany] = useState(() =>
+    typeof initialSavedResult?.companyFilter === 'string'
+      ? initialSavedResult.companyFilter
+      : '',
+  );
   const [lastSourceLabel, setLastSourceLabel] = useState(() =>
     typeof initialSavedResult?.sourceLabel === 'string'
       ? initialSavedResult.sourceLabel
       : '',
   );
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      searchRunIdRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     if (!openPortalMenu) {
@@ -300,7 +471,9 @@ export default function FindJobsTab({
       };
       setProviderState(nextState);
       if (shouldAutoSelect) {
-        if (serpConfigured) {
+        if (serpConfigured && apifyConfigured) {
+          setSourceSelection('all_portals');
+        } else if (serpConfigured) {
           setSourceSelection('google_jobs');
         } else if (apifyConfigured) {
           setSourceSelection('apify_linkedin');
@@ -377,9 +550,19 @@ export default function FindJobsTab({
     [experienceTrack, roleKeywords, selectedCity],
   );
 
+  const companyScopedJobsList = useMemo(() => {
+    const trimmedComp = companyFilter.trim();
+    if (!trimmedComp || sourceSelection === 'custom_url') {
+      return jobsList;
+    }
+    return jobsList.filter((job) =>
+      matchesCompanyFilterClient(job.company, trimmedComp),
+    );
+  }, [jobsList, companyFilter, sourceSelection]);
+
   const portalFilterOptions = useMemo(() => {
     const counts = new Map();
-    for (const job of jobsList) {
+    for (const job of companyScopedJobsList) {
       const cat = job.portalCategory || resolvePortalCategory(job);
       counts.set(cat, (counts.get(cat) || 0) + 1);
     }
@@ -397,7 +580,7 @@ export default function FindJobsTab({
       }
     }
     return ordered;
-  }, [jobsList]);
+  }, [companyScopedJobsList]);
 
   const activePortalFilter = useMemo(() => {
     if (portalFilter === 'all') {
@@ -410,14 +593,14 @@ export default function FindJobsTab({
 
   const filteredJobsList = useMemo(() => {
     if (activePortalFilter === 'all') {
-      return jobsList;
+      return companyScopedJobsList;
     }
-    return jobsList.filter(
+    return companyScopedJobsList.filter(
       (job) =>
         (job.portalCategory || resolvePortalCategory(job)) ===
         activePortalFilter,
     );
-  }, [jobsList, activePortalFilter]);
+  }, [companyScopedJobsList, activePortalFilter]);
 
   const handleUseResumeSkills = () => {
     const sourceText = hasVaultResume
@@ -449,6 +632,9 @@ export default function FindJobsTab({
   };
 
   const resolveBroadBackendProvider = (mode, pState) => {
+    if (mode === 'all_portals') {
+      return 'all_portals';
+    }
     if (mode === 'apify_linkedin') {
       return 'apify_linkedin';
     }
@@ -458,18 +644,29 @@ export default function FindJobsTab({
   const runSearch = async ({
     modeOverride = undefined,
     keywordsOverride = undefined,
+    companyOverride = undefined,
     silentToast = false,
   } = {}) => {
     const activeMode = modeOverride || sourceSelection;
     const activeKeywordsRaw =
       keywordsOverride !== undefined ? keywordsOverride : roleKeywords;
+    const activeCompanyRaw =
+      companyOverride !== undefined ? companyOverride : companyFilter;
+    const trimmedCompany =
+      activeMode === 'custom_url' ? '' : String(activeCompanyRaw || '').trim();
+    const selectedLimit = Math.min(
+      100,
+      Math.max(1, Number(maxResults) || 50),
+    );
     const parsedTerms = String(activeKeywordsRaw || '')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
 
     const isBroadMode =
-      activeMode === 'google_jobs' || activeMode === 'apify_linkedin';
+      activeMode === 'all_portals' ||
+      activeMode === 'google_jobs' ||
+      activeMode === 'apify_linkedin';
     let currentProviders = providerState;
 
     if (isBroadMode) {
@@ -481,6 +678,9 @@ export default function FindJobsTab({
       }
     }
 
+    searchRunIdRef.current += 1;
+    const runId = searchRunIdRef.current;
+    setLinkedinEnriching(false);
     setSearchLoading(true);
     setSearchError(null);
 
@@ -496,31 +696,160 @@ export default function FindJobsTab({
             ? [parsedTerms[0]]
             : [isFresher ? 'Software Engineer Intern' : 'Software Engineer'];
         const extraKeywords = parsedTerms.slice(1);
+        const broadCriteria = {
+          titles,
+          keywords: extraKeywords,
+          location: selectedCityObj.searchCityLabel,
+          country_code: 'in',
+          work_arrangement: selectedCity === 'remote' ? 'remote' : 'any',
+          experience_level:
+            experienceTrack === 'fresher' ? 'fresher' : 'experienced',
+          posted_within_days: 30,
+          max_results: selectedLimit,
+        };
+        if (trimmedCompany) {
+          broadCriteria.company_filter = trimmedCompany;
+        }
+
+        if (activeMode === 'all_portals') {
+          const broadLabel = 'All Portals Combined';
+          const stage1Promise = searchPhaseBJobsBroad(
+            {
+              provider: 'fast_portals',
+              criteria: broadCriteria,
+            },
+            { baseUrl: gatewayUrl, authToken: effectiveToken },
+          );
+          const stage2OutcomePromise = currentProviders.apifyConfigured
+            ? searchPhaseBJobsBroad(
+                {
+                  provider: 'apify_linkedin',
+                  criteria: broadCriteria,
+                },
+                { baseUrl: gatewayUrl, authToken: effectiveToken },
+              )
+                .then((data) => ({ ok: true, data }))
+                .catch(() => ({ ok: false, data: null }))
+            : null;
+
+          const stage1Res = await stage1Promise;
+          if (!isMountedRef.current || searchRunIdRef.current !== runId) {
+            return null;
+          }
+
+          const rawStage1 = Array.isArray(stage1Res?.jobs)
+            ? stage1Res.jobs
+            : [];
+          const normalizedStage1All = rawStage1.map((j) =>
+            normalizeDisplayJob(j),
+          );
+          const stage1Jobs = trimmedCompany
+            ? normalizedStage1All.filter((j) =>
+                matchesCompanyFilterClient(j.company, trimmedCompany),
+              )
+            : normalizedStage1All;
+
+          setJobsList(stage1Jobs);
+          setPortalFilter('all');
+          setHasSearched(true);
+          setLastSearchedKeywords(activeKeywordsRaw);
+          setLastSearchedCompany(trimmedCompany);
+          setLastSourceLabel(broadLabel);
+          if (typeof onBroadResultChange === 'function') {
+            onBroadResultChange({
+              jobs: stage1Jobs,
+              keywords: activeKeywordsRaw,
+              companyFilter: trimmedCompany,
+              sourceLabel: broadLabel,
+            });
+          }
+          if (stage2OutcomePromise) {
+            setLinkedinEnriching(true);
+          }
+          setSearchLoading(false);
+          if (!silentToast) {
+            showToast(
+              'success',
+              `Found ${stage1Jobs.length} open role${stage1Jobs.length === 1 ? '' : 's'} via ${broadLabel}.`,
+            );
+          }
+
+          if (stage2OutcomePromise) {
+            void (async () => {
+              const outcome = await stage2OutcomePromise;
+              if (!isMountedRef.current || searchRunIdRef.current !== runId) {
+                return;
+              }
+              setLinkedinEnriching(false);
+              if (!outcome.ok || !outcome.data) {
+                return;
+              }
+              const rawLinkedIn = Array.isArray(outcome.data?.jobs)
+                ? outcome.data.jobs
+                : [];
+              const normalizedLinkedInAll = rawLinkedIn.map((j) =>
+                normalizeDisplayJob(j),
+              );
+              const normalizedLinkedIn = trimmedCompany
+                ? normalizedLinkedInAll.filter((j) =>
+                    matchesCompanyFilterClient(j.company, trimmedCompany),
+                  )
+                : normalizedLinkedInAll;
+              if (normalizedLinkedIn.length === 0) {
+                return;
+              }
+              const mergedJobs = mergeUniqueDisplayJobs(
+                stage1Jobs,
+                normalizedLinkedIn,
+                100,
+              );
+              const addedCount = mergedJobs.length - stage1Jobs.length;
+              if (addedCount <= 0) {
+                return;
+              }
+              setJobsList(mergedJobs);
+              if (typeof onBroadResultChange === 'function') {
+                onBroadResultChange({
+                  jobs: mergedJobs,
+                  keywords: activeKeywordsRaw,
+                  companyFilter: trimmedCompany,
+                  sourceLabel: broadLabel,
+                });
+              }
+              if (!silentToast) {
+                showToast(
+                  'success',
+                  `Added ${addedCount} direct LinkedIn role${addedCount === 1 ? '' : 's'}.`,
+                );
+              }
+            })();
+          }
+
+          return stage1Jobs;
+        }
+
         const backendProvider = resolveBroadBackendProvider(
           activeMode,
           currentProviders,
         );
-
         const res = await searchPhaseBJobsBroad(
           {
             provider: backendProvider,
-            criteria: {
-              titles,
-              keywords: extraKeywords,
-              location: selectedCityObj.searchCityLabel,
-              country_code: 'in',
-              work_arrangement: selectedCity === 'remote' ? 'remote' : 'any',
-              experience_level:
-                experienceTrack === 'fresher' ? 'fresher' : 'experienced',
-              posted_within_days: 30,
-              max_results: 25,
-            },
+            criteria: broadCriteria,
           },
           { baseUrl: gatewayUrl, authToken: effectiveToken },
         );
+        if (!isMountedRef.current || searchRunIdRef.current !== runId) {
+          return null;
+        }
 
         const rawJobs = Array.isArray(res?.jobs) ? res.jobs : [];
-        const normalized = rawJobs.map((j) => normalizeDisplayJob(j));
+        const normalizedAll = rawJobs.map((j) => normalizeDisplayJob(j));
+        const normalized = trimmedCompany
+          ? normalizedAll.filter((j) =>
+              matchesCompanyFilterClient(j.company, trimmedCompany),
+            )
+          : normalizedAll;
         const broadLabel =
           activeMode === 'apify_linkedin'
             ? 'LinkedIn Direct'
@@ -529,11 +858,13 @@ export default function FindJobsTab({
         setPortalFilter('all');
         setHasSearched(true);
         setLastSearchedKeywords(activeKeywordsRaw);
+        setLastSearchedCompany(trimmedCompany);
         setLastSourceLabel(broadLabel);
         if (typeof onBroadResultChange === 'function') {
           onBroadResultChange({
             jobs: normalized,
             keywords: activeKeywordsRaw,
+            companyFilter: trimmedCompany,
             sourceLabel: broadLabel,
           });
         }
@@ -551,8 +882,27 @@ export default function FindJobsTab({
       let label = '';
 
       if (activeMode === 'top_companies') {
-        trackedCompanies = selectedPack.companies.map((c) => ({ ...c }));
-        label = selectedPack.title;
+        const baseCompanies = selectedPack.companies.map((c) => ({ ...c }));
+        if (trimmedCompany) {
+          const allKnownBoards = VERIFIED_INDIA_SINGLE_PRESETS.map((preset) => ({
+            name: preset.company,
+            careers_url: preset.url,
+            provider: preset.provider,
+            enabled: true,
+          }));
+          const matchedKnown = allKnownBoards.filter((c) =>
+            matchesCompanyFilterClient(c.name, trimmedCompany),
+          );
+          trackedCompanies =
+            matchedKnown.length > 0 ? matchedKnown : baseCompanies;
+          label =
+            matchedKnown.length > 0
+              ? matchedKnown.map((c) => c.name).join(', ')
+              : selectedPack.title;
+        } else {
+          trackedCompanies = baseCompanies;
+          label = selectedPack.title;
+        }
       } else {
         const trimmedUrl = customUrl.trim();
         const entry = {
@@ -607,24 +957,36 @@ export default function FindJobsTab({
         },
         { baseUrl: gatewayUrl, authToken: effectiveToken },
       );
+      if (!isMountedRef.current || searchRunIdRef.current !== runId) {
+        return null;
+      }
 
       const rawJobs = Array.isArray(res?.jobs) ? res.jobs : [];
       const fallbackComp =
         activeMode === 'custom_url'
           ? customCompany.trim() || 'Company'
           : 'Company';
-      const normalized = rawJobs.map((j) =>
+      const normalizedAll = rawJobs.map((j) =>
         normalizeDisplayJob(j, fallbackComp),
       );
+      const normalized = (
+        trimmedCompany
+          ? normalizedAll.filter((j) =>
+              matchesCompanyFilterClient(j.company, trimmedCompany),
+            )
+          : normalizedAll
+      ).slice(0, selectedLimit);
       setJobsList(normalized);
       setPortalFilter('all');
       setHasSearched(true);
       setLastSearchedKeywords(activeKeywordsRaw);
+      setLastSearchedCompany(trimmedCompany);
       setLastSourceLabel(label);
       if (typeof onScanResultChange === 'function') {
         onScanResultChange({
           jobs: normalized,
           keywords: activeKeywordsRaw,
+          companyFilter: trimmedCompany,
           sourceLabel: label,
         });
       }
@@ -636,10 +998,15 @@ export default function FindJobsTab({
       }
       return normalized;
     } catch (err) {
-      setSearchError(formatFriendlyError(err));
+      if (isMountedRef.current && searchRunIdRef.current === runId) {
+        setLinkedinEnriching(false);
+        setSearchError(formatFriendlyError(err));
+      }
       return null;
     } finally {
-      setSearchLoading(false);
+      if (isMountedRef.current && searchRunIdRef.current === runId) {
+        setSearchLoading(false);
+      }
     }
   };
 
@@ -688,9 +1055,14 @@ export default function FindJobsTab({
     setSearchError(null);
 
     try {
+      const trimmedCompany =
+        sourceSelection === 'custom_url' ? '' : companyFilter.trim();
       let jobsToExport = filteredJobsList;
 
-      if (jobsList.length === 0) {
+      if (
+        jobsList.length === 0 ||
+        (jobsToExport.length === 0 && trimmedCompany !== lastSearchedCompany)
+      ) {
         const effectiveExportMode = isSourceMissingKey(
           sourceSelection,
           providerState,
@@ -729,36 +1101,60 @@ export default function FindJobsTab({
             ];
       const exportKeywords = exportTerms.slice(1);
       const defaultMinScore = experienceTrack === 'fresher' ? 50 : 60;
+      const selectedLimit = Math.min(
+        100,
+        Math.max(1, Number(maxResults) || 50),
+      );
+      const exportMaxResults = Math.min(
+        100,
+        Math.max(selectedLimit, jobsToExport.length),
+      );
       const isBroadMode =
+        sourceSelection === 'all_portals' ||
         sourceSelection === 'google_jobs' ||
         sourceSelection === 'apify_linkedin';
+
+      const exportCriteria = {
+        titles: exportTitles,
+        keywords: exportKeywords,
+        location: selectedCityObj.searchCityLabel,
+        country_code: 'in',
+        work_arrangement: selectedCity === 'remote' ? 'remote' : 'any',
+        experience_level:
+          experienceTrack === 'fresher' ? 'fresher' : 'experienced',
+        posted_within_days: 30,
+        max_results: exportMaxResults,
+      };
+      if (trimmedCompany) {
+        exportCriteria.company_filter = trimmedCompany;
+      }
+      if (activePortalFilter !== 'all') {
+        exportCriteria.portal_preference = activePortalFilter.toLowerCase();
+      }
 
       const payload = {
         provider: isBroadMode
           ? resolveBroadBackendProvider(sourceSelection, providerState)
           : 'career_engine',
-        criteria: {
-          titles: exportTitles,
-          keywords: exportKeywords,
-          location: selectedCityObj.searchCityLabel,
-          country_code: 'in',
-          work_arrangement: selectedCity === 'remote' ? 'remote' : 'any',
-          experience_level:
-            experienceTrack === 'fresher' ? 'fresher' : 'experienced',
-          posted_within_days: 30,
-          max_results: 25,
-        },
+        criteria: exportCriteria,
         prefetched_jobs: jobsToExport.map((job) => ({
           title: job.title,
           company: job.company,
           location: job.location,
           url: job.url,
-          job_url: job.url,
-          application_url: job.url,
+          job_url: job.job_url || job.url,
+          application_url: job.application_url || job.url,
           description: job.description || null,
           salary: job.salary || null,
+          posted_at: job.posted_at || null,
           workplace_type: job.workplace_type || null,
           provider: job.source_provider || job.provider || 'career_engine',
+          source_metadata:
+            job.source_metadata && typeof job.source_metadata === 'object'
+              ? job.source_metadata
+              : job.portalCategory
+                ? { via: job.portalCategory }
+                : {},
         })),
         preferences: {
           work_arrangement: selectedCity === 'remote' ? 'remote' : 'any',
@@ -848,7 +1244,21 @@ export default function FindJobsTab({
               />
             </div>
 
-            <label className="block lg:w-[180px]">
+            {sourceSelection !== 'custom_url' && (
+              <label className="block lg:w-[215px]">
+                <span className="hl-eyebrow block">Company (optional)</span>
+                <input
+                  type="text"
+                  aria-label="Company (optional)"
+                  value={companyFilter}
+                  onChange={(e) => setCompanyFilter(e.target.value)}
+                  placeholder="Any company or e.g. Razorpay, Google"
+                  className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
+                />
+              </label>
+            )}
+
+            <label className="block lg:w-[165px]">
               <span className="hl-eyebrow block">City</span>
               <select
                 aria-label="City"
@@ -917,12 +1327,29 @@ export default function FindJobsTab({
                   }}
                   className="hl-input-well px-3 py-1.5 font-mono text-[12px] text-[#242424]"
                 >
+                  <option value="all_portals">All Portals Combined</option>
                   <option value="google_jobs">All India (Google Jobs)</option>
                   <option value="apify_linkedin">
                     LinkedIn Direct (Apify)
                   </option>
                   <option value="top_companies">Top Company Pages</option>
                   <option value="custom_url">Custom Company URL</option>
+                </select>
+              </label>
+
+              <label className="inline-flex items-center gap-2 font-mono text-[12px] text-[#4e4d4d]">
+                <span className="text-[#797776]">Max Jobs</span>
+                <select
+                  aria-label="Max Jobs"
+                  value={maxResults}
+                  onChange={(e) => setMaxResults(Number(e.target.value))}
+                  className="hl-input-well px-3 py-1.5 font-mono text-[12px] text-[#242424]"
+                >
+                  {MAX_JOBS_OPTIONS.map((limitOpt) => (
+                    <option key={limitOpt} value={limitOpt}>
+                      {limitOpt}
+                    </option>
+                  ))}
                 </select>
               </label>
 
@@ -1010,7 +1437,7 @@ export default function FindJobsTab({
                 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2b59d1]"
                 aria-hidden="true"
               />
-              <span>Fetching live LinkedIn jobs (usually 20-45s)...</span>
+              <span>Fetching live LinkedIn jobs (usually 30-75s)...</span>
             </div>
           )}
 
@@ -1124,7 +1551,10 @@ export default function FindJobsTab({
               className="hl-input-well px-3 py-1 font-mono text-[12px]"
             >
               <option value="all">
-                All Portals{jobsList.length > 0 ? ` (${jobsList.length})` : ''}
+                All Portals
+                {companyScopedJobsList.length > 0
+                  ? ` (${companyScopedJobsList.length})`
+                  : ''}
               </option>
               {portalFilterOptions.map((opt) => (
                 <option key={opt.id} value={opt.id}>
@@ -1133,6 +1563,20 @@ export default function FindJobsTab({
               ))}
             </select>
           </label>
+
+          {linkedinEnriching && (
+            <span
+              role="status"
+              aria-live="polite"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#2b59d1]/35 bg-[#cfdaf5]/40 px-3 py-1 font-mono text-[11.5px] text-[#242424]"
+            >
+              <Loader2
+                className="h-3 w-3 shrink-0 animate-spin text-[#2b59d1]"
+                aria-hidden="true"
+              />
+              <span>Loading extra direct LinkedIn roles in background...</span>
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

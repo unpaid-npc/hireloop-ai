@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 from app.core.logging import get_logger, log_structured
 from app.services.cache import get_cache_service
-from app.services.job_matcher.evaluator import ResumeJobEvaluator
+from app.services.job_matcher.evaluation.evaluator import ResumeJobEvaluator
 from app.services.job_matcher.normalizer import (
     infer_work_arrangement,
     normalize_and_deduplicate_jobs,
@@ -44,6 +44,8 @@ def _normalized_criteria_json(criteria: SearchCriteria) -> str:
         "experience_level": criteria.experience_level,
         "posted_within_days": criteria.posted_within_days,
         "max_results": criteria.max_results,
+        "company_filter": " ".join((criteria.company_filter or "").split()).lower() or None,
+        "portal_preference": " ".join((criteria.portal_preference or "").split()).lower() or None,
         "tracked_companies": criteria.tracked_companies,
     }
     return json.dumps(norm, sort_keys=True, separators=(",", ":"), default=str)
@@ -129,7 +131,11 @@ async def run_job_match_workflow(req: MatchRunRequest, *, resume_text: str) -> M
     resolved_provider = (
         resolve_default_broad_provider() if req.provider == "auto" else req.provider
     )
-    max_eval = int(os.getenv("JOB_MATCHER_MAX_EVAL_JOBS", "25"))
+    raw_max_eval = (os.getenv("JOB_MATCHER_MAX_EVAL_JOBS") or "").strip()
+    if raw_max_eval:
+        max_eval = max(1, min(int(raw_max_eval), 100))
+    else:
+        max_eval = max(1, min(max(60, req.criteria.max_results), 100))
     ttl_seconds = int(os.getenv("JOB_MATCHER_CACHE_TTL_SECONDS", "900"))
     cache = get_cache_service()
     warnings: list[str] = []
@@ -197,8 +203,30 @@ async def run_job_match_workflow(req: MatchRunRequest, *, resume_text: str) -> M
         warnings.append(f"Evaluated top {max_eval} of {len(unique_jobs)} unique postings (JOB_MATCHER_MAX_EVAL_JOBS cap).")
 
     evaluator = ResumeJobEvaluator()
-    results = await evaluator.evaluate_batch(to_evaluate, resume_text, req.preferences, req.min_score)
-    results.sort(key=lambda r: r.match_score, reverse=True)
+    results = await evaluator.evaluate_batch(
+        to_evaluate, resume_text, req.preferences, req.min_score
+    )
+    results.sort(
+        key=lambda r: (r.match_score, r.evaluation_mode == "gemini_structured"),
+        reverse=True,
+    )
+
+    fallback_rows = [r for r in results if r.evaluation_mode == "heuristic_fallback"]
+    if fallback_rows:
+        has_rate_limit_fallback = any(
+            "[rate-limited fallback]" in (r.why_it_matches or "").lower()
+            for r in fallback_rows
+        )
+        if has_rate_limit_fallback:
+            warnings.append(
+                f"Gemini rate limit reached during batch evaluation; {len(fallback_rows)} of "
+                f"{len(results)} roles used heuristic fallback estimates (marked Needs Review)."
+            )
+        else:
+            warnings.append(
+                f"Heuristic fallback evaluation used for {len(fallback_rows)} of "
+                f"{len(results)} roles (marked Needs Review)."
+            )
 
     shortlisted = [r for r in results if r.meets_threshold]
     below = [r for r in results if not r.meets_threshold]

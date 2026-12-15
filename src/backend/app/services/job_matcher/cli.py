@@ -7,7 +7,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from app.services.job_matcher.exporter import (
+from app.services.job_matcher.exporters.excel_exporter import (
     build_match_workbook_bytes,
     save_workbook_safely,
 )
@@ -22,8 +22,23 @@ from app.services.job_matcher.schemas import (
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="HireLoop Job Discovery, Resume Matching & Excel Export CLI")
     p.add_argument("--resume", required=True, help="Path to plain-text or Markdown resume file")
-    p.add_argument("--provider", default="career_engine", choices=["career_engine", "adzuna", "theirstack", "serpapi_google_jobs"])
+    p.add_argument(
+        "--provider",
+        default="career_engine",
+        choices=[
+            "auto",
+            "all_portals",
+            "fast_portals",
+            "career_engine",
+            "adzuna",
+            "theirstack",
+            "serpapi_google_jobs",
+            "apify_linkedin",
+        ],
+    )
     p.add_argument("--titles", default="Backend Engineer,Software Engineer,Python Intern")
+    p.add_argument("--company", default=None, help="Optional company filter (e.g. Razorpay, Google)")
+    p.add_argument("--max-results", type=int, default=50)
     p.add_argument("--location", default="India")
     p.add_argument("--country", default="in")
     p.add_argument("--work-arrangement", default="any", choices=["any", "remote", "hybrid", "onsite"])
@@ -44,6 +59,8 @@ async def _main() -> None:
             country_code=args.country,
             work_arrangement=args.work_arrangement,
             posted_within_days=args.days,
+            max_results=max(1, min(args.max_results, 100)),
+            company_filter=args.company,
         ),
         preferences=UserPreferences(
             preferred_locations=[args.location],
