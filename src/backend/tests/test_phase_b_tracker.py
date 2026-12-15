@@ -21,6 +21,7 @@ MEERA_AUTH = {"Authorization": "Bearer dev-token-cand_02_meera"}
 def _setup_isolated_db(monkeypatch, tmp_path: Path) -> Path:
     db_file = tmp_path / "phase_b_tracker_test.db"
     monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db_file.as_posix()}")
+    monkeypatch.setenv("DATABASE_URL_UNPOOLED", "")
     get_settings.cache_clear()
     asyncio.run(dispose_engine())
     return db_file
@@ -34,6 +35,7 @@ def test_alembic_0002_upgrade_and_downgrade_are_strictly_additive(
     backend_dir = Path(__file__).resolve().parents[1]
     alembic_cfg = Config(str(backend_dir / "alembic.ini"))
     alembic_cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+    alembic_cfg.set_main_option("sqlalchemy.url", f"sqlite:///{db_file.as_posix()}")
 
     try:
         command.upgrade(alembic_cfg, "head")

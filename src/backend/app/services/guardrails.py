@@ -80,7 +80,7 @@ _SENSITIVE_FIELD_PATTERNS: tuple[re.Pattern[str], ...] = (
     ),
     # EEO / protected demographic disclosures
     re.compile(
-        r"\b(?:race|ethnicity|gender\s+identity|sexual\s+orientation|veteran\s+status|disability\s+status|voluntary\s+self-?\s?identification|equal\s+employment\s+opportunity|eeo|hispanic\s+or\s+latino|protected\s+veteran)\b",
+        r"\b(?:race|ethnicity|sex|gender(?:\s+identity)?|sexual\s+orientation|veteran\s+status|disability\s+status|voluntary\s+self-?\s?identification|equal\s+employment\s+opportunity|eeo|hispanic\s+or\s+latino|protected\s+veteran)\b",
         re.IGNORECASE,
     ),
 )

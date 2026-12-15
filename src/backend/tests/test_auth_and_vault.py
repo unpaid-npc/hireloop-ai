@@ -532,11 +532,13 @@ def test_vault_upload_auto_indexes_rag_chunks_for_map_fields_and_cleans_up_on_de
     monkeypatch,
     tmp_path: Path,
 ) -> None:
-    from app.agent.state import FieldDescriptor, RetrievedChunk
-    from app.routers.mapping import get_llm_provider_dep
-    from app.schemas.mapping import LLMFieldMappingBatch, LLMFieldSuggestion
+    import json
+    import re
+    from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+    from app.agent.field_mapping.nodes import batched_llm as batched_llm_mod
     from app.services.guardrails import is_blocked_legal_or_sensitive
-    from app.services.llm_provider import BaseLLMProvider, LLMResponse
 
     _setup_env(monkeypatch, tmp_path)
     sent_otps: dict[str, str] = {}
@@ -550,65 +552,63 @@ def test_vault_upload_auto_indexes_rag_chunks_for_map_fields_and_cleans_up_on_de
     monkeypatch.setattr(auth_router_mod, "send_otp_email", _fake_otp)
     monkeypatch.setattr(auth_router_mod, "send_welcome_email", _fake_welcome)
 
-    captured_calls: list[dict[str, Any]] = []
+    captured_prompts: list[str] = []
 
-    class _InspectingVaultLLMProvider(BaseLLMProvider):
-        async def map_fields_batch(
-            self,
-            fields: list[FieldDescriptor],
-            evidence_map: dict[str, list[RetrievedChunk]],
-            candidate_summary: dict[str, Any],
-            approved_facts: list[dict[str, Any]] | None = None,
-            page_context: dict[str, str] | None = None,
-        ) -> LLMResponse:
-            captured_calls.append(
-                {
-                    "fields": fields,
-                    "evidence_map": evidence_map,
-                    "approved_facts": approved_facts or [],
-                    "page_context": page_context or {},
-                }
-            )
-            suggestions: list[LLMFieldSuggestion] = []
-            for f in fields:
-                uid = f.field_uid
-                ev_list = evidence_map.get(uid, [])
-                vault_ev = next(
-                    (ev for ev in ev_list if "vault_" in str(ev.chunk_id)),
-                    None,
+    def _inspecting_vault_model(
+        messages: list[ModelMessage],
+        info: AgentInfo,
+    ) -> ModelResponse:
+        prompt_text = "\n".join(
+            str(getattr(part, "content", ""))
+            for msg in messages
+            for part in getattr(msg, "parts", [])
+        )
+        captured_prompts.append(prompt_text)
+
+        chunk_ids = re.findall(r"\[chunk_id=([^\]]+)\]", prompt_text)
+        vault_chunk = next((cid for cid in chunk_ids if "vault_" in cid), None)
+        field_uids = re.findall(r'"field_uid":\s*"([^"]+)"', prompt_text)
+
+        mappings: list[dict[str, Any]] = []
+        for uid in field_uids:
+            if vault_chunk is not None:
+                mappings.append(
+                    {
+                        "field_uid": uid,
+                        "proposed_value": (
+                            "Led distributed payments migration at FinScale cutting p99 latency by 42%."
+                        ),
+                        "confidence_score": 0.74,
+                        "supporting_evidence_id": vault_chunk,
+                        "reason": "Grounded in uploaded Vault resume chunk",
+                    }
                 )
-                if vault_ev is not None:
-                    suggestions.append(
-                        LLMFieldSuggestion(
-                            field_uid=uid,
-                            proposed_value=(
-                                "Led distributed payments migration at FinScale cutting p99 latency by 42%."
-                            ),
-                            confidence_score=0.74,
-                            supporting_evidence_id=vault_ev.chunk_id,
-                        )
-                    )
-                else:
-                    suggestions.append(
-                        LLMFieldSuggestion(
-                            field_uid=uid,
-                            proposed_value=None,
-                            confidence_score=0.0,
-                            supporting_evidence_id=None,
-                        )
-                    )
-            return LLMResponse(
-                batch=LLMFieldMappingBatch(suggestions=suggestions),
-                provider_name="inspecting-mock",
-                model_id="mock-v1",
-            )
+            else:
+                mappings.append(
+                    {
+                        "field_uid": uid,
+                        "proposed_value": None,
+                        "confidence_score": 0.0,
+                        "supporting_evidence_id": None,
+                        "reason": "No supporting vault chunk found",
+                    }
+                )
+
+        tool_name = info.output_tools[0].name
+        return ModelResponse(
+            parts=[ToolCallPart(tool_name=tool_name, args=json.dumps({"mappings": mappings}))]
+        )
 
     # Verify standalone Sex / Gender Guardrail #4 block on backend
     assert is_blocked_legal_or_sensitive("Sex") is True
     assert is_blocked_legal_or_sensitive("Gender") is True
     assert is_blocked_legal_or_sensitive("Preferred Work Location") is False
 
-    app.dependency_overrides[get_llm_provider_dep] = lambda: _InspectingVaultLLMProvider()
+    monkeypatch.setattr(
+        batched_llm_mod,
+        "_resolve_llm_model",
+        lambda _settings, override=None: FunctionModel(_inspecting_vault_model),
+    )
     try:
         with TestClient(app) as client:
             # Register & verify two separate tenants
@@ -667,14 +667,9 @@ def test_vault_upload_auto_indexes_rag_chunks_for_map_fields_and_cleans_up_on_de
                 )
                 assert app_res.status_code == 200
 
-            # 2. Call /api/v1/map-fields for Owner with screening essay + Sex guardrail + page_context
+            # 2. Call /api/v1/map-fields for Owner with screening essay + Sex guardrail
             map_payload = {
                 "portal_domain": "jobs.ashbyhq.com",
-                "page_context": {
-                    "job_title": "Staff Backend Engineer",
-                    "company_name": "Ramp",
-                    "job_description_excerpt": "Build resilient low-latency financial infrastructure.",
-                },
                 "fields": [
                     {
                         "field_uid": "f_impact",
@@ -700,7 +695,7 @@ def test_vault_upload_auto_indexes_rag_chunks_for_map_fields_and_cleans_up_on_de
             # Standalone Sex field is strictly blocked by Guardrail #4 (never sent to LLM)
             assert owner_mappings["f_sex"]["action"] == "NEEDS_USER_INPUT"
             assert owner_mappings["f_sex"]["proposed_value"] is None
-            assert owner_mappings["f_sex"]["tier_used"] == "GUARDRAIL_BLOCK"
+            assert owner_mappings["f_sex"]["resolved_tier"] == "GUARDRAIL_BLOCKED"
 
             # Screening question receives Vault-grounded Ghost-Text Draft citing vault_<doc_id> chunk
             assert owner_mappings["f_impact"]["action"] == "GHOST_TEXT"
@@ -708,12 +703,11 @@ def test_vault_upload_auto_indexes_rag_chunks_for_map_fields_and_cleans_up_on_de
             assert f"vault_{doc_id}_" in (
                 owner_mappings["f_impact"]["supporting_evidence_id"] or ""
             )
-            assert len(captured_calls) == 1
-            assert captured_calls[0]["page_context"]["company_name"] == "Ramp"
-            assert len(captured_calls[0]["approved_facts"]) >= 1
+            assert len(captured_prompts) == 1
+            assert "f_sex" not in captured_prompts[0]
 
             # 3. Tenant isolation: Other tenant MUST NOT see Owner's Vault RAG chunks
-            captured_calls.clear()
+            captured_prompts.clear()
             other_map = client.post(
                 "/api/v1/map-fields",
                 headers=headers_other,
@@ -727,7 +721,7 @@ def test_vault_upload_auto_indexes_rag_chunks_for_map_fields_and_cleans_up_on_de
             del_res = client.delete(f"/api/v1/documents/{doc_id}", headers=headers_owner)
             assert del_res.status_code == 200
 
-            captured_calls.clear()
+            captured_prompts.clear()
             after_del = client.post(
                 "/api/v1/map-fields",
                 headers=headers_owner,
@@ -746,7 +740,6 @@ def test_vault_upload_auto_indexes_rag_chunks_for_map_fields_and_cleans_up_on_de
             after_mappings = {m["field_uid"]: m for m in after_del.json()["mapped_fields"]}
             assert after_mappings["f_impact_after"]["proposed_value"] is None
     finally:
-        app.dependency_overrides.pop(get_llm_provider_dep, None)
         clear_revoked_tokens_cache()
         auth_router_mod.clear_oauth_states_cache()
         asyncio.run(dispose_engine())
