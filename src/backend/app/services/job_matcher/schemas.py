@@ -144,3 +144,90 @@ class MatchRunResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     shortlisted: list[JobMatchResult] = Field(default_factory=list)
     below_threshold: list[JobMatchResult] = Field(default_factory=list)
+
+
+DraftTone = Literal["concise", "warm", "technical"]
+DraftGenerationMode = Literal["gemini_structured", "heuristic_fallback"]
+
+
+class LLMCoverLetterOutput(BaseModel):
+    """Strict structured-output schema enforced via Gemini responseJsonSchema for cover letters."""
+
+    subject: str = Field(min_length=5, max_length=180)
+    greeting: str = Field(min_length=3, max_length=120)
+    paragraphs: list[str] = Field(min_length=3, max_length=4)
+    sign_off: str = Field(min_length=3, max_length=140)
+    grounded_points: list[str] = Field(default_factory=list, max_length=6)
+
+
+class LLMOutreachOutput(BaseModel):
+    """Strict structured-output schema enforced via Gemini responseJsonSchema for recruiter outreach."""
+
+    linkedin_dm: str = Field(min_length=15, max_length=450)
+    email_subject: str = Field(min_length=5, max_length=180)
+    email_body: str = Field(min_length=25, max_length=2400)
+    talking_points: list[str] = Field(default_factory=list, max_length=5)
+
+
+class CoverLetterDraft(BaseModel):
+    subject: str
+    greeting: str
+    paragraphs: list[str] = Field(min_length=3, max_length=4)
+    sign_off: str
+    grounded_points: list[str] = Field(default_factory=list)
+    generation_mode: DraftGenerationMode = "gemini_structured"
+    draft_only: Literal[True] = True
+
+
+class OutreachDraft(BaseModel):
+    linkedin_dm: str = Field(max_length=450)
+    email_subject: str
+    email_body: str
+    talking_points: list[str] = Field(default_factory=list)
+    generation_mode: DraftGenerationMode = "gemini_structured"
+    draft_only: Literal[True] = True
+
+
+class DraftGenerateRequest(BaseModel):
+    job_title: str = Field(min_length=1, max_length=200)
+    company: str = Field(min_length=1, max_length=160)
+    location: str = Field(default="India", max_length=160)
+    jd_text: str | None = Field(default=None, max_length=30_000)
+    job_url: str | None = Field(default=None, max_length=1000)
+    resume_text: str | None = Field(default=None, max_length=60_000)
+    document_id: str | None = Field(default=None, max_length=64)
+    candidate_name: str | None = Field(default=None, max_length=120)
+    tone: DraftTone = "concise"
+
+
+class DraftGenerateResponse(BaseModel):
+    job_title: str
+    company: str
+    location: str
+    tone: DraftTone
+    cover_letter: CoverLetterDraft
+    outreach: OutreachDraft
+    warnings: list[str] = Field(default_factory=list)
+    draft_only: Literal[True] = True
+
+
+class DraftDocxExportRequest(BaseModel):
+    job_title: str = Field(min_length=1, max_length=200)
+    company: str = Field(min_length=1, max_length=160)
+    location: str = Field(default="India", max_length=160)
+    jd_text: str | None = Field(default=None, max_length=30_000)
+    job_url: str | None = Field(default=None, max_length=1000)
+    resume_text: str | None = Field(default=None, max_length=60_000)
+    document_id: str | None = Field(default=None, max_length=64)
+    candidate_name: str | None = Field(default=None, max_length=120)
+    tone: DraftTone = "concise"
+    cover_letter: CoverLetterDraft | None = None
+    outreach: OutreachDraft | None = None
+    include_outreach: bool = True
+    export_kind: Literal["cover_letter", "application_brief"] = "cover_letter"
+
+
+class LinkedInImportRequest(BaseModel):
+    raw_text: str = Field(min_length=1, max_length=2_000_000)
+    file_format: Literal["auto", "json", "csv"] = "auto"
+    max_rows: int = Field(default=100, ge=1, le=200)

@@ -29,6 +29,10 @@ from app.services.job_matcher.sources.combined import (
     AllPortalsCombinedJobSource,
     FastPortalsCombinedJobSource,
 )
+from app.services.job_matcher.sources.linkedin_import import (
+    LinkedInImportError,
+    parse_linkedin_jobs_payload,
+)
 from app.services.job_matcher.sources.serpapi_google_jobs import SerpApiGoogleJobsSource
 from app.services.job_matcher.sources.theirstack import TheirStackJobSource
 
@@ -137,6 +141,7 @@ __all__ = [
     "FastPortalsCombinedJobSource",
     "JobSource",
     "JobSourceError",
+    "LinkedInImportError",
     "SerpApiGoogleJobsSource",
     "TheirStackJobSource",
     "_is_env_configured",
@@ -150,5 +155,6 @@ __all__ = [
     "list_configured_job_sources",
     "matches_company_filter",
     "parse_company_filter_terms",
+    "parse_linkedin_jobs_payload",
     "resolve_default_broad_provider",
 ]

@@ -41,7 +41,7 @@ _FILL_MID = PatternFill("solid", fgColor="FEF9C3")   # 60-79 / Needs Review
 _FILL_LOW = PatternFill("solid", fgColor="F3F4F6")   # < 60
 
 _PORTAL_MARKERS: tuple[tuple[tuple[str, ...], str], ...] = (
-    (("linkedin", "apify_linkedin"), "LinkedIn"),
+    (("linkedin", "apify_linkedin", "linkedin_import"), "LinkedIn"),
     (("naukri",), "Naukri"),
     (("indeed",), "Indeed"),
     (("internshala",), "Internshala"),
