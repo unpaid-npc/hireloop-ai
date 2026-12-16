@@ -4,9 +4,11 @@ import {
   ChevronDown,
   Download,
   ExternalLink,
+  FileText,
   Loader2,
   Search,
   Sparkles,
+  UploadCloud,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -16,6 +18,7 @@ import {
   scanPhaseBJobs,
   searchPhaseBJobsBroad,
 } from '../../services/phaseBClient.js';
+import DraftOutreachModal from './DraftOutreachModal.jsx';
 import {
   EXPERIENCE_LEVELS,
   GLOBAL_CUSTOM_PRESETS,
@@ -26,6 +29,7 @@ import {
   buildLocationFilterForCity,
   extractResumeKeywordHints,
 } from './indiaDiscoveryConfig.js';
+import LinkedInImportModal from './LinkedInImportModal.jsx';
 
 const BROAD_PROVIDER_IDS = new Set([
   'serpapi_google_jobs',
@@ -131,7 +135,11 @@ function resolvePortalCategory(job) {
   ).toLowerCase();
   const combined = `${rawVia} ${rawUrl} ${rawProvider}`;
 
-  if (combined.includes('linkedin') || rawProvider === 'apify_linkedin') {
+  if (
+    combined.includes('linkedin') ||
+    rawProvider === 'apify_linkedin' ||
+    rawProvider === 'linkedin_import'
+  ) {
     return 'LinkedIn';
   }
   if (combined.includes('naukri')) return 'Naukri';
@@ -150,6 +158,17 @@ function resolvePortalCategory(job) {
 }
 
 function formatSourceBadge(job) {
+  const rawProvider = String(
+    job?.provider || job?.source_provider || '',
+  )
+    .toLowerCase()
+    .replace(/^career_engine:/, '')
+    .trim();
+
+  if (rawProvider === 'linkedin_import') {
+    return 'LinkedIn Import';
+  }
+
   const rawVia = String(job?.source_metadata?.via || '').trim();
   if (rawVia) {
     const cleanedVia = rawVia
@@ -161,13 +180,6 @@ function formatSourceBadge(job) {
       return cleanedVia;
     }
   }
-
-  const rawProvider = String(
-    job?.provider || job?.source_provider || '',
-  )
-    .toLowerCase()
-    .replace(/^career_engine:/, '')
-    .trim();
 
   if (!rawProvider) return '';
   if (rawProvider === 'apify_linkedin') return 'LinkedIn';
@@ -356,8 +368,10 @@ export default function FindJobsTab({
   );
   const [customProvider, setCustomProvider] = useState('auto');
 
-  // Open Portal popover state
+  // Open Portal popover & Slice 2 modals state
   const [openPortalMenu, setOpenPortalMenu] = useState(false);
+  const [draftTargetJob, setDraftTargetJob] = useState(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const portalMenuRef = useRef(null);
 
   // Broad provider availability state
@@ -1027,6 +1041,71 @@ export default function FindJobsTab({
     await runSearch({ keywordsOverride: '' });
   };
 
+  const activeDraftDocId =
+    hasVaultResume && typeof vaultDocumentId === 'string'
+      ? vaultDocumentId.trim()
+      : '';
+  const activeDraftResumeText = (
+    (hasVaultResume ? vaultCvText : '') ||
+    vaultCvText ||
+    fallbackResumeText ||
+    ''
+  ).trim();
+
+  const resolvedCandidateName = useMemo(() => {
+    if (!Array.isArray(vaultFacts) || vaultFacts.length === 0) {
+      return '';
+    }
+    const nameKeys = new Set([
+      'full_name',
+      'candidate_name',
+      'legal_name',
+      'name',
+    ]);
+    const hit = vaultFacts.find(
+      (f) =>
+        nameKeys.has(String(f?.fact_key || '').toLowerCase()) &&
+        typeof f?.fact_value === 'string' &&
+        f.fact_value.trim().length > 0,
+    );
+    return hit ? hit.fact_value.trim() : '';
+  }, [vaultFacts]);
+
+  const handleLinkedInImportSuccess = useCallback(
+    (importResponse) => {
+      const rawImported = Array.isArray(importResponse?.jobs)
+        ? importResponse.jobs
+        : [];
+      const normalizedImported = rawImported.map((item) =>
+        normalizeDisplayJob(item),
+      );
+      setJobsList(normalizedImported);
+      setPortalFilter('all');
+      setHasSearched(true);
+      setLastSearchedKeywords('');
+      setLastSearchedCompany('');
+      setLastSourceLabel('LinkedIn Import');
+      setSearchError(null);
+
+      if (typeof onBroadResultChange === 'function') {
+        onBroadResultChange({
+          jobs: normalizedImported,
+          keywords: '',
+          companyFilter: '',
+          sourceLabel: 'LinkedIn Import',
+        });
+      }
+
+      if (typeof showToast === 'function') {
+        showToast(
+          'success',
+          `Imported ${normalizedImported.length} LinkedIn role${normalizedImported.length === 1 ? '' : 's'}.`,
+        );
+      }
+    },
+    [onBroadResultChange, showToast],
+  );
+
   const handleDownloadExcel = async () => {
     if (exportLoading || searchLoading) {
       return;
@@ -1414,6 +1493,21 @@ export default function FindJobsTab({
                     role="menuitem"
                     onClick={() => {
                       setOpenPortalMenu(false);
+                      setImportModalOpen(true);
+                    }}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left font-mono text-[12px] text-[#242424] transition-colors hover:bg-[#cfdaf5]/55"
+                  >
+                    <span>Import LinkedIn JSON / CSV</span>
+                    <UploadCloud
+                      className="h-3.5 w-3.5 text-[#2b59d1]"
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenPortalMenu(false);
                       onJumpToPasteJd();
                     }}
                     className="flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left font-mono text-[12px] text-[#2b59d1] transition-colors hover:bg-[#cfdaf5]/55"
@@ -1685,6 +1779,14 @@ export default function FindJobsTab({
                       </button>
                       <button
                         type="button"
+                        onClick={() => setDraftTargetJob(job)}
+                        className="hl-btn-subtle cursor-pointer px-3.5 py-2 text-[11.5px]"
+                      >
+                        <FileText className="h-3 w-3" aria-hidden="true" />
+                        <span>Draft</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() =>
                           onSaveScannedJob(job, {
                             fallbackCompany: job.company,
@@ -1739,6 +1841,35 @@ export default function FindJobsTab({
             </div>
           )}
         </div>
+      )}
+
+      {draftTargetJob && (
+        <DraftOutreachModal
+          key={`${draftTargetJob.company}-${draftTargetJob.title}-${draftTargetJob.url || ''}`}
+          isOpen={Boolean(draftTargetJob)}
+          job={draftTargetJob}
+          gatewayUrl={gatewayUrl}
+          effectiveToken={effectiveToken}
+          resumeText={activeDraftResumeText}
+          documentId={activeDraftDocId}
+          candidateName={resolvedCandidateName}
+          resumeSourceLabel={vaultSourceLabel || 'Active Resume'}
+          onClose={() => setDraftTargetJob(null)}
+          showToast={showToast}
+          formatFriendlyError={formatFriendlyError}
+        />
+      )}
+
+      {importModalOpen && (
+        <LinkedInImportModal
+          isOpen={importModalOpen}
+          gatewayUrl={gatewayUrl}
+          effectiveToken={effectiveToken}
+          onClose={() => setImportModalOpen(false)}
+          onImportSuccess={handleLinkedInImportSuccess}
+          showToast={showToast}
+          formatFriendlyError={formatFriendlyError}
+        />
       )}
     </div>
   );

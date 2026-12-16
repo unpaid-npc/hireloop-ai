@@ -322,7 +322,7 @@ def parse_linkedin_jobs_payload(
         raw_id = _extract_string_field(norm_map, _ID_ALIASES)
         if not raw_id:
             digest = hashlib.sha256(
-                f"{company}|{title}|{location}|{job_url}|{idx}".encode("utf-8")
+                f"{company}|{title}|{location}|{job_url}|{idx}".encode()
             ).hexdigest()[:12]
             raw_id = f"li_imp_{digest}"
 

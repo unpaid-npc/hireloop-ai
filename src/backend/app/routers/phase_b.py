@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from typing import Annotated, Any, NoReturn
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
@@ -39,12 +40,26 @@ from app.services.career_ops_client import (
     HealthProbe,
     get_career_ops_client,
 )
+from app.services.job_matcher.drafting import (
+    generate_application_drafts,
+    generate_cover_letter_draft,
+    generate_outreach_draft,
+    resolve_candidate_display_name,
+)
 from app.services.job_matcher.exporter import build_match_workbook_bytes
+from app.services.job_matcher.exporters import (
+    build_application_brief_docx_bytes,
+    build_cover_letter_docx_bytes,
+)
 from app.services.job_matcher.orchestrator import (
     run_job_match_workflow,
     run_job_search_workflow,
 )
 from app.services.job_matcher.schemas import (
+    DraftDocxExportRequest,
+    DraftGenerateRequest,
+    DraftGenerateResponse,
+    LinkedInImportRequest,
     MatchRunRequest,
     MatchRunResponse,
     MatchSearchRequest,
@@ -52,7 +67,9 @@ from app.services.job_matcher.schemas import (
 )
 from app.services.job_matcher.sources import (
     JobSourceError,
+    LinkedInImportError,
     list_configured_job_sources,
+    parse_linkedin_jobs_payload,
     resolve_default_broad_provider,
 )
 
@@ -561,7 +578,7 @@ async def delete_application(
 
 
 async def _resolve_matcher_resume_text(
-    req: MatchRunRequest,
+    req: MatchRunRequest | DraftGenerateRequest | DraftDocxExportRequest,
     candidate_id: str,
     session: AsyncSession,
 ) -> str:
@@ -741,4 +758,219 @@ async def phase_b_export_job_matches_xlsx(
             "Content-Disposition": 'attachment; filename="HireLoop_Job_Matches.xlsx"',
             "Cache-Control": "no-store",
         },
+    )
+
+
+def _sanitize_filename_slug(raw: str | None, *, max_len: int = 36) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9]+", "_", str(raw or "").strip())
+    cleaned = re.sub(r"_+", "_", cleaned).strip("_")
+    return cleaned[:max_len].rstrip("_")
+
+
+def _build_safe_docx_filename(
+    company: str,
+    job_title: str,
+    export_kind: str,
+) -> str:
+    prefix = (
+        "HireLoop_Application_Brief"
+        if export_kind == "application_brief"
+        else "HireLoop_Cover_Letter"
+    )
+    parts = [prefix]
+    company_slug = _sanitize_filename_slug(company, max_len=32)
+    title_slug = _sanitize_filename_slug(job_title, max_len=36)
+    if company_slug:
+        parts.append(company_slug)
+    if title_slug:
+        parts.append(title_slug)
+    return f"{'_'.join(parts)}.docx"
+
+
+def _raise_linkedin_import_http(exc: LinkedInImportError) -> NoReturn:
+    http_status = (
+        status.HTTP_413_CONTENT_TOO_LARGE
+        if exc.code == "IMPORT_PAYLOAD_TOO_LARGE"
+        else status.HTTP_400_BAD_REQUEST
+    )
+    raise HTTPException(
+        status_code=http_status,
+        detail={
+            "error_code": exc.code,
+            "message": str(exc),
+            "retryable": False,
+        },
+    ) from exc
+
+
+@router.post("/drafts/generate", response_model=DraftGenerateResponse)
+async def phase_b_generate_drafts(
+    body: DraftGenerateRequest,
+    candidate_id: Annotated[str, Depends(get_current_candidate_id)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> DraftGenerateResponse:
+    await _enforce_phase_b_rate_limit(candidate_id, "drafts_generate")
+    resume_text = await _resolve_matcher_resume_text(body, candidate_id, session)
+    result = await generate_application_drafts(body, resume_text=resume_text)
+    log_structured(
+        logger,
+        logging.INFO,
+        "[HireLoop] Phase B application drafts generated",
+        candidate_hash=_candidate_hash(candidate_id),
+        tone=result.tone,
+        cover_letter_mode=result.cover_letter.generation_mode,
+        outreach_mode=result.outreach.generation_mode,
+    )
+    return result
+
+
+@router.post("/drafts/export.docx")
+async def phase_b_export_draft_docx(
+    body: DraftDocxExportRequest,
+    candidate_id: Annotated[str, Depends(get_current_candidate_id)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Response:
+    await _enforce_phase_b_rate_limit(candidate_id, "drafts_export")
+
+    has_resume_input = bool(
+        (body.resume_text and body.resume_text.strip())
+        or (body.document_id and body.document_id.strip())
+    )
+    needs_cover_letter = body.cover_letter is None
+    needs_outreach = (
+        body.export_kind == "application_brief" and body.outreach is None
+    ) or (
+        body.cover_letter is None and body.include_outreach and body.outreach is None
+    )
+
+    resume_text = ""
+    if has_resume_input or needs_cover_letter or needs_outreach:
+        resume_text = await _resolve_matcher_resume_text(body, candidate_id, session)
+
+    cover_letter = body.cover_letter
+    outreach = body.outreach
+    reused_passed_draft = not needs_cover_letter and not needs_outreach
+
+    if needs_cover_letter and needs_outreach:
+        generated = await generate_application_drafts(
+            DraftGenerateRequest(
+                job_title=body.job_title,
+                company=body.company,
+                location=body.location,
+                jd_text=body.jd_text,
+                job_url=body.job_url,
+                resume_text=resume_text,
+                candidate_name=body.candidate_name,
+                tone=body.tone,
+            ),
+            resume_text=resume_text,
+        )
+        cover_letter = generated.cover_letter
+        outreach = generated.outreach
+    else:
+        if cover_letter is None:
+            cover_letter = await generate_cover_letter_draft(
+                resume_text=resume_text,
+                job_title=body.job_title,
+                company=body.company,
+                location=body.location,
+                jd_text=body.jd_text,
+                candidate_name=body.candidate_name,
+                tone=body.tone,
+            )
+        if needs_outreach and outreach is None:
+            outreach = await generate_outreach_draft(
+                resume_text=resume_text,
+                job_title=body.job_title,
+                company=body.company,
+                location=body.location,
+                jd_text=body.jd_text,
+                candidate_name=body.candidate_name,
+                tone=body.tone,
+            )
+
+    display_name = resolve_candidate_display_name(body.candidate_name, resume_text)
+    if body.export_kind == "application_brief":
+        if outreach is None:  # pragma: no cover - defensive guard
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "error_code": "OUTREACH_REQUIRED",
+                    "message": "Outreach draft is required for application_brief export.",
+                    "retryable": False,
+                },
+            )
+        docx_bytes = build_application_brief_docx_bytes(
+            display_name,
+            resume_text,
+            body.job_title,
+            body.company,
+            cover_letter,
+            outreach,
+            location=body.location,
+        )
+    else:
+        docx_bytes = build_cover_letter_docx_bytes(
+            display_name,
+            body.job_title,
+            body.company,
+            body.location,
+            cover_letter,
+            outreach,
+            include_outreach=body.include_outreach,
+        )
+
+    filename = _build_safe_docx_filename(
+        body.company,
+        body.job_title,
+        body.export_kind,
+    )
+    log_structured(
+        logger,
+        logging.INFO,
+        "[HireLoop] Phase B draft Word document exported",
+        candidate_hash=_candidate_hash(candidate_id),
+        export_kind=body.export_kind,
+        reused_passed_draft=reused_passed_draft,
+        docx_size_bytes=len(docx_bytes),
+    )
+    return Response(
+        content=docx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.post("/match/import-linkedin", response_model=MatchSearchResponse)
+async def phase_b_import_linkedin_jobs(
+    body: LinkedInImportRequest,
+    candidate_id: Annotated[str, Depends(get_current_candidate_id)],
+) -> MatchSearchResponse:
+    await _enforce_phase_b_rate_limit(candidate_id, "match_import")
+    try:
+        jobs, warnings = parse_linkedin_jobs_payload(
+            body.raw_text,
+            file_format=body.file_format,
+            max_rows=body.max_rows,
+        )
+    except LinkedInImportError as exc:
+        _raise_linkedin_import_http(exc)
+
+    log_structured(
+        logger,
+        logging.INFO,
+        "[HireLoop] Phase B LinkedIn jobs imported",
+        candidate_hash=_candidate_hash(candidate_id),
+        file_format=body.file_format,
+        total_found=len(jobs),
+    )
+    return MatchSearchResponse(
+        provider="linkedin_import",
+        cache_hit=False,
+        total_found=len(jobs),
+        jobs=jobs,
+        warnings=warnings,
     )

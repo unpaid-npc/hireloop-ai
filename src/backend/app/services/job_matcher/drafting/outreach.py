@@ -113,8 +113,7 @@ def build_heuristic_outreach(
     talking_points: list[str] = []
     if matched_skills:
         talking_points.append(f"Direct stack overlap: {', '.join(matched_skills[:4])}")
-    for hl in highlights:
-        talking_points.append(hl)
+    talking_points.extend(highlights)
     talking_points.append(f"Target role alignment: {job_title} at {company}")
 
     return OutreachDraft(

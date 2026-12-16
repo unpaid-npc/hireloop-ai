@@ -14,7 +14,10 @@ import {
 import {
   PhaseBApiError,
   checkPhaseBHealth,
+  exportPhaseBDraftDocx,
   exportPhaseBMatchesXlsx,
+  generatePhaseBDrafts,
+  importPhaseBLinkedInJobs,
   listPhaseBApplications,
   listPhaseBMatchProviders,
   searchPhaseBJobsBroad,
@@ -176,6 +179,82 @@ async function run() {
           }),
       };
     }
+    if (
+      url.includes('/api/v1/phase-b/drafts/generate') &&
+      init.method === 'POST'
+    ) {
+      const body = JSON.parse(init.body);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          job_title: body.job_title,
+          company: body.company,
+          location: body.location || 'India',
+          tone: body.tone || 'concise',
+          draft_only: true,
+          warnings: [],
+          cover_letter: {
+            subject: `Application for ${body.job_title} at ${body.company}`,
+            greeting: `Dear ${body.company} Hiring Team,`,
+            paragraphs: ['Para 1', 'Para 2', 'Para 3'],
+            sign_off: 'Sincerely,\nAarav Sharma',
+            grounded_points: ['Python, FastAPI'],
+            generation_mode: 'heuristic_fallback',
+            draft_only: true,
+          },
+          outreach: {
+            linkedin_dm: 'Hi — reaching out regarding the role.',
+            email_subject: `${body.job_title} at ${body.company}`,
+            email_body: 'Hello Recruiting Team,',
+            talking_points: ['Python, FastAPI'],
+            generation_mode: 'heuristic_fallback',
+            draft_only: true,
+          },
+        }),
+      };
+    }
+    if (
+      url.includes('/api/v1/phase-b/drafts/export.docx') &&
+      init.method === 'POST'
+    ) {
+      return {
+        ok: true,
+        status: 200,
+        blob: async () =>
+          new Blob(['PK-mock-docx'], {
+            type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          }),
+      };
+    }
+    if (
+      url.includes('/api/v1/phase-b/match/import-linkedin') &&
+      init.method === 'POST'
+    ) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          provider: 'linkedin_import',
+          cache_hit: false,
+          total_found: 1,
+          jobs: [
+            {
+              provider: 'linkedin_import',
+              provider_job_id: 'li_imp_1',
+              title: 'Backend Engineer',
+              company: 'Razorpay',
+              location: 'Bengaluru',
+              work_arrangement: 'hybrid',
+              job_url: 'https://www.linkedin.com/jobs/view/999',
+              application_url: 'https://www.linkedin.com/jobs/view/999',
+              source_metadata: { via: 'LinkedIn (Imported)' },
+            },
+          ],
+          warnings: [],
+        }),
+      };
+    }
     if (url.includes('/api/v1/phase-b/applications') && init.method === 'POST') {
       return {
         ok: true,
@@ -267,6 +346,40 @@ async function run() {
     { baseUrl: 'http://127.0.0.1:8002', fetchImpl: mockFetch },
   );
   assert.ok(xlsxBlob instanceof Blob && xlsxBlob.size > 0);
+
+  const generatedDrafts = await generatePhaseBDrafts(
+    {
+      job_title: 'Backend Engineer',
+      company: 'Razorpay',
+      resume_text: 'Python FastAPI Backend Engineer',
+      tone: 'concise',
+    },
+    { baseUrl: 'http://127.0.0.1:8002', fetchImpl: mockFetch },
+  );
+  assert.equal(generatedDrafts.draft_only, true);
+  assert.equal(generatedDrafts.cover_letter.paragraphs.length, 3);
+
+  const docxBlob = await exportPhaseBDraftDocx(
+    {
+      job_title: 'Backend Engineer',
+      company: 'Razorpay',
+      cover_letter: generatedDrafts.cover_letter,
+      outreach: generatedDrafts.outreach,
+    },
+    { baseUrl: 'http://127.0.0.1:8002', fetchImpl: mockFetch },
+  );
+  assert.ok(docxBlob instanceof Blob && docxBlob.size > 0);
+
+  const importedLi = await importPhaseBLinkedInJobs(
+    {
+      raw_text: 'title,company\nBackend Engineer,Razorpay\n',
+      file_format: 'csv',
+    },
+    { baseUrl: 'http://127.0.0.1:8002', fetchImpl: mockFetch },
+  );
+  assert.equal(importedLi.provider, 'linkedin_import');
+  assert.equal(importedLi.total_found, 1);
+
   assert.ok(seenUrls.every((u) => !u.includes(':8001')));
   console.log(
     '[PASS] Phase B health, match providers, broad search, XLSX export, 422 FACT_CHECK_BLOCKED, and Tracker CRUD verified',
@@ -412,6 +525,50 @@ async function run() {
   assert.ok(
     findJobsSrc.includes('experience_level:'),
     'FindJobsTab must send experience_level in search & export criteria',
+  );
+  assert.ok(
+    findJobsSrc.includes('Import LinkedIn JSON / CSV') &&
+      findJobsSrc.includes('<span>Draft</span>') &&
+      findJobsSrc.includes("'LinkedIn Import'") &&
+      findJobsSrc.includes("rawProvider === 'linkedin_import'"),
+    'FindJobsTab must wire Draft button, Import LinkedIn JSON / CSV menu action, and linkedin_import mapping',
+  );
+
+  const draftModalSrc = fs.readFileSync(
+    path.join(
+      webRoot,
+      'src',
+      'features',
+      'career-portal',
+      'DraftOutreachModal.jsx',
+    ),
+    'utf8',
+  );
+  assert.ok(
+    draftModalSrc.includes('role="dialog"') &&
+      draftModalSrc.includes('aria-modal="true"') &&
+      draftModalSrc.includes('Cover Letter') &&
+      draftModalSrc.includes('Recruiter Outreach') &&
+      draftModalSrc.includes('Download Word (.docx)') &&
+      draftModalSrc.includes('Draft only'),
+    'DraftOutreachModal must render accessible dialog with Cover Letter & Recruiter Outreach tabs, Word export, and draft-only notice',
+  );
+
+  const importModalSrc = fs.readFileSync(
+    path.join(
+      webRoot,
+      'src',
+      'features',
+      'career-portal',
+      'LinkedInImportModal.jsx',
+    ),
+    'utf8',
+  );
+  assert.ok(
+    importModalSrc.includes('role="dialog"') &&
+      importModalSrc.includes('aria-modal="true"') &&
+      importModalSrc.includes('2 * 1024 * 1024'),
+    'LinkedInImportModal must render accessible dialog with 2 MB safety cap',
   );
 
   const fresherTrack = EXPERIENCE_LEVELS.find((lvl) => lvl.id === 'fresher');
