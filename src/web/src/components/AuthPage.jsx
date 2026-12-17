@@ -145,7 +145,7 @@ function GitHubIcon() {
 export default function AuthPage({ view = 'login' }) {
   const safeView =
     view === 'signup' || view === 'verify-otp' ? view : 'login';
-  return <AuthSplitScreen key={safeView} authView={safeView} />;
+  return <AuthSplitScreen authView={safeView} />;
 }
 
 function AuthSplitScreen({ authView }) {
@@ -165,6 +165,7 @@ function AuthSplitScreen({ authView }) {
     switchApiMode,
   } = useAuth();
 
+  const [prevAuthView, setPrevAuthView] = useState(authView);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState(pendingEmail || '');
   const [password, setPassword] = useState('');
@@ -178,6 +179,39 @@ function AuthSplitScreen({ authView }) {
   const [infoMessage, setInfoMessage] = useState(null);
   const [oauthFeedback, setOauthFeedback] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  if (authView !== prevAuthView) {
+    setPrevAuthView(authView);
+    setPassword('');
+    setShowPassword(false);
+    setOtpCode('');
+    setErrorMessage(null);
+    setDismissedCallbackError(false);
+    setInfoMessage(null);
+    setOauthFeedback(null);
+    if (pendingEmail) {
+      setEmail(pendingEmail);
+    }
+  }
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return undefined;
+    }
+    const handleKeyDown = (event) => {
+      if (event.key !== 'Escape' || submitting || oauthBusyProvider) {
+        return;
+      }
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+        document.activeElement.blur();
+        return;
+      }
+      closeAuth();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [closeAuth, oauthBusyProvider, submitting]);
 
   const activeErrorMessage =
     errorMessage || (dismissedCallbackError ? null : callbackError);
@@ -366,6 +400,8 @@ function AuthSplitScreen({ authView }) {
         ? `Enter the 6-digit verification code sent to ${pendingEmail || email || 'your email'}.`
         : 'Sign in to access your Document Vault, Browser Extension, and Career Job Portal.';
 
+  const otpTargetEmail = pendingEmail || email || 'your email';
+
   const rightHeading =
     authView === 'login' ? 'Built for Modern Careers' : 'Why HireLoop AI';
 
@@ -385,30 +421,30 @@ function AuthSplitScreen({ authView }) {
   ];
 
   return (
-    <div className="hl-page-enter grid min-h-screen w-full grid-cols-1 bg-[#f6f3f1] text-[#242424] lg:grid-cols-2">
+    <div className="hl-backdrop-enter grid min-h-screen w-full grid-cols-1 bg-[#f6f3f1] text-[#242424] lg:grid-cols-2">
       {/* LEFT PANEL (50% desktop, 100% mobile) — Warm Parchment #f6f3f1 */}
-      <section className="flex min-h-screen flex-col justify-between bg-[#f6f3f1] px-6 py-7 sm:px-12 lg:px-14 xl:px-20">
+      <section className="flex min-h-screen flex-col justify-between bg-[#f6f3f1] px-4 py-6 sm:px-12 sm:py-7 lg:px-14 xl:px-20">
         {/* Top Bar: Clickable Wordmark + Back to Home + Subtle Mode Indicator */}
-        <header className="mx-auto flex w-full max-w-[460px] items-center justify-between gap-3">
+        <header className="mx-auto flex w-full max-w-[460px] items-center justify-between gap-2 sm:gap-3">
           <button
             type="button"
             onClick={closeAuth}
-            className="inline-flex cursor-pointer items-center gap-2.5 text-left transition-opacity duration-200 hover:opacity-75"
+            className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full py-1 pr-2 text-left hover:opacity-80 sm:gap-2.5"
           >
             <HireLoopMark
-              size={26}
+              size={24}
               dotCount={16}
               dotRadius={1.35}
               ringRadius={10}
               color="#242424"
               spinning
             />
-            <span className="hl-serif text-[26px] leading-none tracking-[-0.03em] text-[#242424]">
+            <span className="hl-serif text-[22px] leading-none tracking-[-0.03em] text-[#242424] sm:text-[26px]">
               hireloop
             </span>
           </button>
 
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => switchApiMode(isMockMode ? 'live' : 'mock')}
@@ -417,11 +453,11 @@ function AuthSplitScreen({ authView }) {
                   ? 'Offline Demo Mode — click to switch to Live FastAPI backend'
                   : `Live backend (${apiBaseUrl})`
               }
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#cecac8] bg-[#f6f3f1] px-2.5 py-1 font-mono text-[10.5px] tracking-[0.04em] text-[#4e4d4d] uppercase transition-colors hover:border-[#242424] hover:text-[#242424]"
+              className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[rgba(36,36,36,0.13)] bg-[#faf8f6] px-2.5 py-1 font-mono text-[10.5px] tracking-[0.04em] text-[#4e4d4d] uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] hover:border-[#242424] hover:text-[#242424]"
             >
               <span
                 aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                   isMockMode
                     ? 'bg-[#2b59d1]'
                     : isLoadingProviders
@@ -437,468 +473,548 @@ function AuthSplitScreen({ authView }) {
             <button
               type="button"
               onClick={closeAuth}
-              className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[11px] tracking-[0.06em] text-[#797776] uppercase transition-colors hover:text-[#242424]"
+              className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 font-mono text-[11px] tracking-[0.05em] text-[#797776] uppercase whitespace-nowrap hover:text-[#242424]"
             >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>BACK TO HOME</span>
             </button>
           </div>
         </header>
 
         {/* Main Centered Form Column */}
-        <main className="mx-auto my-auto w-full max-w-[420px] py-10">
-          <h1 className="text-[34px] leading-[1.15] tracking-[-0.02em] text-[#242424] sm:text-[40px]">
-            {leftHeading}
-          </h1>
-          <p className="mt-3 font-mono text-[13.5px] leading-[1.55] text-[#4e4d4d]">
-            {leftSubtitle}
-          </p>
-
-          {!isMockMode && !isLoadingProviders && authProviders?.error && (
-            <div className="mt-5 flex items-start gap-2 rounded-[14px] border border-[#f5b324]/70 bg-[#ecda98]/40 px-3.5 py-2.5 font-mono text-[12px] leading-snug text-[#593d00]">
-              <Info
-                className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                aria-hidden="true"
-              />
-              <span>
-                Could not reach the HireLoop backend. Start the local FastAPI
-                server or switch to Demo mode.
+        <main className="hl-modal-enter mx-auto my-auto w-full max-w-[432px] py-8 sm:py-10">
+          {/* Segmented Sign In / Create Account Track */}
+          {authView === 'login' || authView === 'signup' ? (
+            <div
+              role="tablist"
+              aria-label="Authentication mode"
+              className="hl-segmented-track mb-6 grid grid-cols-2 rounded-full p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authView === 'login'}
+                onClick={() => openAuth('login')}
+                className={`hl-press cursor-pointer rounded-full border py-2 font-mono text-[12px] tracking-[0.02em] uppercase ${
+                  authView === 'login'
+                    ? 'border-[rgba(36,36,36,0.12)] bg-[#fcfbfa] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(36,36,36,0.07)]'
+                    : 'border-transparent bg-transparent text-[#4e4d4d] hover:text-[#242424]'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authView === 'signup'}
+                onClick={() => openAuth('signup')}
+                className={`hl-press cursor-pointer rounded-full border py-2 font-mono text-[12px] tracking-[0.02em] uppercase ${
+                  authView === 'signup'
+                    ? 'border-[rgba(36,36,36,0.12)] bg-[#fcfbfa] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(36,36,36,0.07)]'
+                    : 'border-transparent bg-transparent text-[#4e4d4d] hover:text-[#242424]'
+                }`}
+              >
+                Create Account
+              </button>
+            </div>
+          ) : (
+            <div className="mb-4">
+              <span className="hl-meta-tag hl-meta-tag-blue">
+                EMAIL VERIFICATION
               </span>
             </div>
           )}
 
-          {activeErrorMessage && (
-            <div
-              role="alert"
-              className="mt-5 flex items-start gap-2 rounded-[14px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#9b2226]"
-            >
-              <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <span>{activeErrorMessage}</span>
-            </div>
-          )}
-
-          {infoMessage && (
-            <div className="mt-5 flex items-start gap-2 rounded-[14px] border border-[#34c77b]/60 bg-[#a7fccd]/35 px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#125835]">
-              <ShieldCheck
-                className="mt-0.5 h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-              <span>{infoMessage}</span>
-            </div>
-          )}
-
-          {/* VIEW 1: SIGN UP */}
-          {authView === 'signup' && (
-            <form onSubmit={handleSignupSubmit} className="mt-7 space-y-4">
-              <div>
-                <label
-                  htmlFor="hl-signup-name"
-                  className="block font-mono text-[12.5px] text-[#4e4d4d]"
-                >
-                  Full Name
-                </label>
-                <input
-                  id="hl-signup-name"
-                  type="text"
-                  autoComplete="name"
-                  required
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
-                  placeholder="Enter your full name"
-                  className="hl-input-well mt-1.5 w-full rounded-[12px] bg-[#faf8f6] px-4 py-3 text-[14px]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="hl-signup-email"
-                  className="block font-mono text-[12.5px] text-[#4e4d4d]"
-                >
-                  Email Address
-                </label>
-                <input
-                  id="hl-signup-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="you@example.com"
-                  className="hl-input-well mt-1.5 w-full rounded-[12px] bg-[#faf8f6] px-4 py-3 text-[14px]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="hl-signup-password"
-                  className="block font-mono text-[12.5px] text-[#4e4d4d]"
-                >
-                  Password
-                </label>
-                <div className="relative mt-1.5">
-                  <input
-                    id="hl-signup-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    required
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    placeholder="At least 10 characters with a letter & number"
-                    className="hl-input-well w-full rounded-[12px] bg-[#faf8f6] py-3 pr-11 pl-4 text-[14px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={
-                      showPassword ? 'Hide password' : 'Show password'
-                    }
-                    className="absolute inset-y-0 right-2.5 inline-flex cursor-pointer items-center px-1.5 text-[#797776] hover:text-[#242424]"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-
-                <ul
-                  aria-label="Password requirements"
-                  className="mt-2.5 space-y-1 font-mono text-[12px]"
-                >
-                  {[
-                    {
-                      met: passwordStrength.hasMinLength,
-                      label: 'At least 10 characters',
-                    },
-                    {
-                      met: passwordStrength.hasLetter,
-                      label: 'Contains at least one letter (A-Z)',
-                    },
-                    {
-                      met: passwordStrength.hasNumber,
-                      label: 'Contains at least one number (0-9)',
-                    },
-                  ].map((rule) => (
-                    <li
-                      key={rule.label}
-                      className={`flex items-center gap-1.5 ${
-                        rule.met ? 'text-[#1f7a4c]' : 'text-[#797776]'
-                      }`}
-                    >
-                      <Check
-                        className={`h-3.5 w-3.5 ${
-                          rule.met ? 'opacity-100' : 'opacity-35'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span>{rule.label}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting || !passwordStrength.isValid}
-                className="hl-btn-black mt-2 w-full cursor-pointer py-3.5 text-[13.5px] tracking-[0.04em]"
-              >
-                {submitting && (
-                  <Loader2
-                    className="h-4 w-4 animate-spin"
-                    aria-hidden="true"
-                  />
-                )}
-                <span>
-                  {submitting ? 'CREATING ACCOUNT...' : 'CREATE ACCOUNT'}
-                </span>
-              </button>
-            </form>
-          )}
-
-          {/* VIEW 2: EMAIL OTP VERIFICATION */}
-          {authView === 'verify-otp' && (
-            <form onSubmit={handleVerifyOtpSubmit} className="mt-7 space-y-4">
-              {isMockMode && otpMeta?.mockDevNotice && (
-                <div className="rounded-[18px] border border-[#cecac8] bg-[#cfdaf5]/55 p-4">
-                  <div className="flex items-center gap-1.5 font-mono text-[11px] tracking-[0.06em] text-[#242424] uppercase">
-                    <MailCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Demo Verification Code</span>
-                  </div>
-                  <p className="mt-1.5 font-mono text-[12.5px] leading-relaxed text-[#242424]">
-                    {otpMeta.mockDevNotice}
-                  </p>
-                </div>
+          <div key={authView} className="hl-panel-fade">
+            <h1 className="text-balance text-[32px] leading-[1.15] tracking-[-0.02em] text-[#242424] sm:text-[38px]">
+              {leftHeading}
+            </h1>
+            <p className="mt-2.5 font-mono text-[13.5px] leading-[1.55] text-[#4e4d4d]">
+              {authView === 'verify-otp' ? (
+                <>
+                  Enter the 6-digit verification code sent to{' '}
+                  <span className="font-medium text-[#242424] [overflow-wrap:anywhere]">
+                    {otpTargetEmail}
+                  </span>
+                  .
+                </>
+              ) : (
+                leftSubtitle
               )}
+            </p>
 
-              {!pendingEmail && (
+            {activeErrorMessage && (
+              <div
+                role="alert"
+                className="hl-panel-fade mt-5 flex items-start gap-2.5 rounded-[14px] border border-[#e5484d]/35 bg-[#e5484d]/[0.07] px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#9b2226]"
+              >
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  {activeErrorMessage}
+                </span>
+              </div>
+            )}
+
+            {infoMessage && (
+              <div
+                role="status"
+                className="hl-panel-fade mt-5 flex items-start gap-2.5 rounded-[14px] border border-[#34c77b]/45 bg-[#a7fccd]/28 px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#125835]"
+              >
+                <ShieldCheck
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  {infoMessage}
+                </span>
+              </div>
+            )}
+
+            {/* VIEW 1: SIGN UP */}
+            {authView === 'signup' && (
+              <form onSubmit={handleSignupSubmit} className="mt-6 space-y-4">
                 <div>
                   <label
-                    htmlFor="hl-otp-email"
-                    className="block font-mono text-[12.5px] text-[#4e4d4d]"
+                    htmlFor="hl-signup-name"
+                    className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                  >
+                    Full Name
+                  </label>
+                  <input
+                    id="hl-signup-name"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    value={fullName}
+                    onChange={(event) => setFullName(event.target.value)}
+                    placeholder="Enter your full name"
+                    className="hl-input-well mt-1.5 w-full px-4 py-3 text-[14px]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="hl-signup-email"
+                    className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
                   >
                     Email Address
                   </label>
                   <input
-                    id="hl-otp-email"
+                    id="hl-signup-email"
                     type="email"
                     autoComplete="email"
                     required
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder="you@example.com"
-                    className="hl-input-well mt-1.5 w-full rounded-[12px] bg-[#faf8f6] px-4 py-3 text-[14px]"
+                    className="hl-input-well mt-1.5 w-full px-4 py-3 text-[14px]"
                   />
                 </div>
-              )}
 
-              <div>
-                <div className="flex items-center justify-between gap-2">
+                <div>
                   <label
-                    htmlFor="hl-otp-code"
-                    className="block font-mono text-[12.5px] text-[#4e4d4d]"
+                    htmlFor="hl-signup-password"
+                    className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
                   >
-                    6-Digit Verification Code
+                    Password
                   </label>
-                  <span className="inline-flex items-center gap-1 font-mono text-[11.5px] text-[#1f7a4c]">
-                    <Clock className="h-3 w-3" aria-hidden="true" />
-                    <span>
-                      {otpRemainingSeconds > 0
-                        ? `Expires in ${formatCountdown(otpRemainingSeconds)}`
-                        : 'Code expired'}
-                    </span>
-                  </span>
-                </div>
-
-                <input
-                  id="hl-otp-code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  required
-                  value={otpCode}
-                  onChange={(event) => {
-                    const digitsOnly = event.target.value
-                      .replace(/\D/g, '')
-                      .slice(0, 6);
-                    setOtpCode(digitsOnly);
-                  }}
-                  placeholder="123456"
-                  className="hl-input-well mt-2 w-full rounded-[12px] bg-[#faf8f6] px-3 py-3.5 text-center font-mono text-[24px] tracking-[0.35em]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting || otpCode.length !== 6}
-                className="hl-btn-black w-full cursor-pointer py-3.5 text-[13.5px] tracking-[0.04em]"
-              >
-                {submitting && (
-                  <Loader2
-                    className="h-4 w-4 animate-spin"
-                    aria-hidden="true"
-                  />
-                )}
-                <span>
-                  {submitting ? 'VERIFYING CODE...' : 'VERIFY & CONTINUE'}
-                </span>
-              </button>
-
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleResendOtp}
-                  disabled={resending || resendCooldownRemaining > 0}
-                  className="hl-btn-subtle cursor-pointer px-4 py-2 text-[11.5px]"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    {resendCooldownRemaining > 0
-                      ? `Resend Code (${resendCooldownRemaining}s)`
-                      : 'Resend Code'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => openAuth('signup')}
-                  className="cursor-pointer font-mono text-[12px] text-[#797776] hover:text-[#242424]"
-                >
-                  Change email
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* VIEW 3: LOGIN */}
-          {authView === 'login' && (
-            <form onSubmit={handleLoginSubmit} className="mt-7 space-y-4">
-              <div>
-                <label
-                  htmlFor="hl-login-email"
-                  className="block font-mono text-[12.5px] text-[#4e4d4d]"
-                >
-                  Email Address
-                </label>
-                <input
-                  id="hl-login-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="you@example.com"
-                  className="hl-input-well mt-1.5 w-full rounded-[12px] bg-[#faf8f6] px-4 py-3 text-[14px]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="hl-login-password"
-                  className="block font-mono text-[12.5px] text-[#4e4d4d]"
-                >
-                  Password
-                </label>
-                <div className="relative mt-1.5">
-                  <input
-                    id="hl-login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    required
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    placeholder="Enter your password"
-                    className="hl-input-well w-full rounded-[12px] bg-[#faf8f6] py-3 pr-11 pl-4 text-[14px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={
-                      showPassword ? 'Hide password' : 'Show password'
-                    }
-                    className="absolute inset-y-0 right-2.5 inline-flex cursor-pointer items-center px-1.5 text-[#797776] hover:text-[#242424]"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="hl-btn-black mt-2 w-full cursor-pointer py-3.5 text-[13.5px] tracking-[0.04em]"
-              >
-                {submitting && (
-                  <Loader2
-                    className="h-4 w-4 animate-spin"
-                    aria-hidden="true"
-                  />
-                )}
-                <span>{submitting ? 'LOGGING IN...' : 'LOG IN'}</span>
-              </button>
-            </form>
-          )}
-
-          {/* Single-line 'or' divider + Stacked Full-Width Pill OAuth Buttons */}
-          {(authView === 'login' || authView === 'signup') && (
-            <div className="mt-7">
-              <div className="flex items-center gap-3.5">
-                <span className="h-px flex-1 bg-[#cecac8]" aria-hidden="true" />
-                <span className="shrink-0 font-mono text-[12px] text-[#797776]">
-                  or
-                </span>
-                <span className="h-px flex-1 bg-[#cecac8]" aria-hidden="true" />
-              </div>
-
-              <div className="mt-5 flex flex-col gap-3">
-                {oauthButtons.map(({ id, label, enabled, Icon }) => {
-                  const isBusy = oauthBusyProvider === id;
-                  return (
+                  <div className="relative mt-1.5">
+                    <input
+                      id="hl-signup-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      required
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder="At least 10 characters with a letter & number"
+                      className="hl-input-well w-full py-3 pr-11 pl-4 text-[14px]"
+                    />
                     <button
-                      key={id}
                       type="button"
-                      onClick={() => handleOAuthClick(id)}
-                      disabled={Boolean(oauthBusyProvider) || submitting}
-                      aria-disabled={!enabled && !isBusy ? 'true' : undefined}
-                      className={`flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-[100px] border px-5 py-3 font-mono text-[13.5px] transition-colors disabled:opacity-50 ${
-                        enabled
-                          ? 'border-[#cecac8] bg-[#ffffff]/85 text-[#242424] hover:border-[#242424] hover:bg-[#ffffff]'
-                          : 'border-[#cecac8] bg-[#faf8f6] text-[#4e4d4d] hover:border-[#242424]/50 hover:text-[#242424]'
-                      }`}
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={
+                        showPassword ? 'Hide password' : 'Show password'
+                      }
+                      className="hl-press absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[8px] text-[#797776] hover:text-[#242424]"
                     >
-                      {isBusy ? (
-                        <Loader2
-                          className="h-4 w-4 animate-spin"
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+
+                  <ul
+                    aria-label="Password requirements"
+                    className="mt-2.5 space-y-1 font-mono text-[12px]"
+                  >
+                    {[
+                      {
+                        met: passwordStrength.hasMinLength,
+                        label: 'At least 10 characters',
+                      },
+                      {
+                        met: passwordStrength.hasLetter,
+                        label: 'Contains at least one letter (A-Z)',
+                      },
+                      {
+                        met: passwordStrength.hasNumber,
+                        label: 'Contains at least one number (0-9)',
+                      },
+                    ].map((rule) => (
+                      <li
+                        key={rule.label}
+                        className={`flex items-center gap-1.5 transition-colors duration-150 ${
+                          rule.met ? 'text-[#125835]' : 'text-[#797776]'
+                        }`}
+                      >
+                        <Check
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            rule.met ? 'opacity-100' : 'opacity-35'
+                          }`}
                           aria-hidden="true"
                         />
-                      ) : (
-                        <Icon />
-                      )}
-                      <span>{isBusy ? 'Redirecting...' : label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {oauthFeedback && (
-                <div
-                  role="status"
-                  className="mt-3.5 rounded-[14px] border border-[#cecac8] bg-[#cfdaf5]/35 px-3.5 py-2.5 font-mono text-[12px] leading-relaxed text-[#4e4d4d]"
-                >
-                  {oauthFeedback}
+                        <span>{rule.label}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              )}
-            </div>
-          )}
 
-          {/* Bottom Auth View Switch Link */}
-          <p className="mt-8 text-center font-mono text-[13px] text-[#4e4d4d]">
-            {authView === 'signup' ? (
-              <>
-                Already have an account?{' '}
                 <button
-                  type="button"
-                  onClick={() => openAuth('login')}
-                  className="cursor-pointer font-medium text-[#242424] underline underline-offset-4 transition-opacity hover:opacity-70"
+                  type="submit"
+                  disabled={submitting || !passwordStrength.isValid}
+                  className="hl-btn-black mt-2 min-h-[46px] w-full cursor-pointer py-3.5 text-[13.5px] tracking-[0.04em] shadow-[0_1px_2px_rgba(36,36,36,0.16)]"
                 >
-                  Log in
+                  {submitting && (
+                    <Loader2
+                      className="h-4 w-4 shrink-0 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>
+                    {submitting ? 'CREATING ACCOUNT...' : 'CREATE ACCOUNT'}
+                  </span>
                 </button>
-              </>
-            ) : authView === 'login' ? (
-              <>
-                Don&apos;t have an account?{' '}
-                <button
-                  type="button"
-                  onClick={() => openAuth('signup')}
-                  className="cursor-pointer font-medium text-[#242424] underline underline-offset-4 transition-opacity hover:opacity-70"
-                >
-                  Sign up
-                </button>
-              </>
-            ) : (
-              <>
-                Already verified?{' '}
-                <button
-                  type="button"
-                  onClick={() => openAuth('login')}
-                  className="cursor-pointer font-medium text-[#242424] underline underline-offset-4 transition-opacity hover:opacity-70"
-                >
-                  Log in
-                </button>
-              </>
+              </form>
             )}
-          </p>
+
+            {/* VIEW 2: EMAIL OTP VERIFICATION */}
+            {authView === 'verify-otp' && (
+              <form onSubmit={handleVerifyOtpSubmit} className="mt-6 space-y-4">
+                {isMockMode && otpMeta?.mockDevNotice && (
+                  <div className="rounded-[16px] border border-[rgba(43,89,209,0.2)] bg-[#cfdaf5]/40 p-4">
+                    <div className="flex items-center gap-1.5 font-mono text-[11px] tracking-[0.06em] text-[#1e429f] uppercase">
+                      <MailCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Demo Verification Code</span>
+                    </div>
+                    <p className="mt-1.5 font-mono text-[12.5px] leading-relaxed text-[#242424] [overflow-wrap:anywhere]">
+                      {otpMeta.mockDevNotice}
+                    </p>
+                  </div>
+                )}
+
+                {!pendingEmail && (
+                  <div>
+                    <label
+                      htmlFor="hl-otp-email"
+                      className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                    >
+                      Email Address
+                    </label>
+                    <input
+                      id="hl-otp-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="you@example.com"
+                      className="hl-input-well mt-1.5 w-full px-4 py-3 text-[14px]"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="hl-otp-code"
+                      className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                    >
+                      6-Digit Verification Code
+                    </label>
+                    <span
+                      className={`hl-meta-tag hl-tabular gap-1 ${
+                        otpRemainingSeconds > 0
+                          ? 'hl-meta-tag-green'
+                          : 'hl-meta-tag-amber'
+                      }`}
+                    >
+                      <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>
+                        {otpRemainingSeconds > 0
+                          ? `Expires in ${formatCountdown(otpRemainingSeconds)}`
+                          : 'Code expired'}
+                      </span>
+                    </span>
+                  </div>
+
+                  <input
+                    id="hl-otp-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    required
+                    value={otpCode}
+                    onChange={(event) => {
+                      const digitsOnly = event.target.value
+                        .replace(/\D/g, '')
+                        .slice(0, 6);
+                      setOtpCode(digitsOnly);
+                    }}
+                    placeholder="123456"
+                    className="hl-input-well hl-tabular mt-2 w-full py-3.5 pr-3 pl-[calc(0.75rem+0.38em)] text-center font-mono text-[24px] tracking-[0.38em]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting || otpCode.length !== 6}
+                  className="hl-btn-black min-h-[46px] w-full cursor-pointer py-3.5 text-[13.5px] tracking-[0.04em] shadow-[0_1px_2px_rgba(36,36,36,0.16)]"
+                >
+                  {submitting && (
+                    <Loader2
+                      className="h-4 w-4 shrink-0 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>
+                    {submitting ? 'VERIFYING CODE...' : 'VERIFY & CONTINUE'}
+                  </span>
+                </button>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleResendOtp}
+                    disabled={resending || resendCooldownRemaining > 0}
+                    className="hl-btn-subtle hl-tabular cursor-pointer px-4 py-2 text-[11.5px]"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 shrink-0 ${resending ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {resendCooldownRemaining > 0
+                        ? `Resend Code (${resendCooldownRemaining}s)`
+                        : 'Resend Code'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openAuth('signup')}
+                    className="hl-press cursor-pointer rounded-full px-2.5 py-1 font-mono text-[12px] text-[#797776] hover:text-[#242424]"
+                  >
+                    Change email
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* VIEW 3: LOGIN */}
+            {authView === 'login' && (
+              <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+                <div>
+                  <label
+                    htmlFor="hl-login-email"
+                    className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                  >
+                    Email Address
+                  </label>
+                  <input
+                    id="hl-login-email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@example.com"
+                    className="hl-input-well mt-1.5 w-full px-4 py-3 text-[14px]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="hl-login-password"
+                    className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                  >
+                    Password
+                  </label>
+                  <div className="relative mt-1.5">
+                    <input
+                      id="hl-login-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      required
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder="Enter your password"
+                      className="hl-input-well w-full py-3 pr-11 pl-4 text-[14px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={
+                        showPassword ? 'Hide password' : 'Show password'
+                      }
+                      className="hl-press absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[8px] text-[#797776] hover:text-[#242424]"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="hl-btn-black mt-2 min-h-[46px] w-full cursor-pointer py-3.5 text-[13.5px] tracking-[0.04em] shadow-[0_1px_2px_rgba(36,36,36,0.16)]"
+                >
+                  {submitting && (
+                    <Loader2
+                      className="h-4 w-4 shrink-0 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{submitting ? 'LOGGING IN...' : 'LOG IN'}</span>
+                </button>
+              </form>
+            )}
+
+            {/* Single-line 'or' divider + Stacked Secondary OAuth Buttons */}
+            {(authView === 'login' || authView === 'signup') && (
+              <div className="mt-6">
+                <div className="flex items-center gap-3.5">
+                  <span
+                    className="h-px flex-1 bg-[rgba(36,36,36,0.12)]"
+                    aria-hidden="true"
+                  />
+                  <span className="shrink-0 font-mono text-[11.5px] tracking-[0.04em] text-[#797776] uppercase">
+                    or continue with
+                  </span>
+                  <span
+                    className="h-px flex-1 bg-[rgba(36,36,36,0.12)]"
+                    aria-hidden="true"
+                  />
+                </div>
+
+                <div className="mt-4 flex flex-col gap-2.5">
+                  {oauthButtons.map(({ id, label, enabled, Icon }) => {
+                    const isBusy = oauthBusyProvider === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => handleOAuthClick(id)}
+                        disabled={Boolean(oauthBusyProvider) || submitting}
+                        data-configured={
+                          isLoadingProviders || enabled ? 'true' : 'false'
+                        }
+                        aria-disabled={
+                          !isLoadingProviders && !enabled && !isBusy
+                            ? 'true'
+                            : undefined
+                        }
+                        className="hl-oauth-btn cursor-pointer"
+                      >
+                        {isBusy ? (
+                          <Loader2
+                            className="h-4 w-4 shrink-0 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Icon />
+                        )}
+                        <span>{isBusy ? 'Redirecting...' : label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {oauthFeedback && (
+                  <div
+                    role="status"
+                    className="hl-panel-fade mt-3.5 rounded-[14px] border border-[rgba(43,89,209,0.2)] bg-[#cfdaf5]/32 px-3.5 py-2.5 font-mono text-[12px] leading-relaxed text-[#4e4d4d] [overflow-wrap:anywhere]"
+                  >
+                    {oauthFeedback}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Calm Non-Jumping Backend Unreachable Status (below form so inputs never shift) */}
+            {!isMockMode && !isLoadingProviders && authProviders?.error && (
+              <div
+                role="status"
+                className="hl-panel-fade mt-4 flex items-start gap-2 rounded-[14px] border border-[#f5b324]/55 bg-[#ecda98]/35 px-3.5 py-2.5 font-mono text-[12px] leading-snug text-[#593d00]"
+              >
+                <Info
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1">
+                  Could not reach the HireLoop backend. Start the local FastAPI
+                  server or switch to Demo mode.
+                </span>
+              </div>
+            )}
+
+            {/* Bottom Auth View Switch Link */}
+            <p className="mt-7 text-center font-mono text-[13px] text-[#4e4d4d]">
+              {authView === 'signup' ? (
+                <>
+                  Already have an account?{' '}
+                  <button
+                    type="button"
+                    onClick={() => openAuth('login')}
+                    className="hl-press cursor-pointer font-medium text-[#242424] underline decoration-[#242424]/40 underline-offset-4 hover:decoration-[#242424]"
+                  >
+                    Log in
+                  </button>
+                </>
+              ) : authView === 'login' ? (
+                <>
+                  Don&apos;t have an account?{' '}
+                  <button
+                    type="button"
+                    onClick={() => openAuth('signup')}
+                    className="hl-press cursor-pointer font-medium text-[#242424] underline decoration-[#242424]/40 underline-offset-4 hover:decoration-[#242424]"
+                  >
+                    Sign up
+                  </button>
+                </>
+              ) : (
+                <>
+                  Already verified?{' '}
+                  <button
+                    type="button"
+                    onClick={() => openAuth('login')}
+                    className="hl-press cursor-pointer font-medium text-[#242424] underline decoration-[#242424]/40 underline-offset-4 hover:decoration-[#242424]"
+                  >
+                    Log in
+                  </button>
+                </>
+              )}
+            </p>
+          </div>
         </main>
 
         {/* Minimal Quiet Footer Line */}
@@ -925,12 +1041,12 @@ function AuthSplitScreen({ authView }) {
               <li key={id} className="flex items-start gap-4">
                 <span
                   aria-hidden="true"
-                  className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#141416]"
+                  className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] text-[#141416]"
                   style={{ backgroundColor: bg }}
                 >
                   <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
                 </span>
-                <div>
+                <div className="min-w-0 flex-1">
                   <p className="font-mono text-[14.5px] font-medium leading-snug text-[#f6f3f1]">
                     {title}
                   </p>
@@ -951,10 +1067,10 @@ function AuthSplitScreen({ authView }) {
               {CAREER_STACK_LOGOS.map((brand) => (
                 <div
                   key={brand.id}
-                  className="inline-flex items-center gap-2.5 text-[#f6f3f1]/75"
+                  className="inline-flex min-w-0 items-center gap-2.5 text-[#f6f3f1]/75"
                 >
                   <BrandLogoMark id={brand.id} size={18} monochrome />
-                  <span className="font-mono text-[12.5px] tracking-[-0.02em]">
+                  <span className="truncate font-mono text-[12.5px] tracking-[-0.02em]">
                     {brand.name}
                   </span>
                 </div>
