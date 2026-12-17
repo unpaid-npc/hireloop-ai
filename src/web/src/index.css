@@ -111,6 +111,7 @@
   /* Motion Tokens (smooth ease-out / ease-in-out — never bouncy spring) */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-press: 150ms;
   --dur-fast: 200ms;
   --dur-base: 400ms;
   --dur-slow: 800ms;
@@ -251,7 +252,7 @@
   transition:
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out),
     opacity var(--dur-fast) var(--ease-out);
 }
 
@@ -287,7 +288,7 @@
   transition:
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out),
     opacity var(--dur-fast) var(--ease-out);
 }
 
@@ -324,7 +325,7 @@
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out),
     opacity var(--dur-fast) var(--ease-out);
 }
 
@@ -348,7 +349,7 @@
   gap: 6px;
   background-color: transparent;
   color: var(--color-off-black);
-  border: 1px solid var(--color-ash);
+  border: 1px solid rgba(36, 36, 36, 0.16);
   border-radius: 100px;
   font-family: var(--font-mono);
   font-size: 12px;
@@ -357,15 +358,20 @@
   letter-spacing: -0.02em;
   text-transform: uppercase;
   transition:
-    background-color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out),
-    opacity var(--dur-fast) var(--ease-out);
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out),
+    transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out);
 }
 
 .hl-btn-subtle:hover:not(:disabled) {
   border-color: var(--color-off-black);
-  background-color: rgba(36, 36, 36, 0.04);
+  background-color: rgba(36, 36, 36, 0.045);
+}
+
+.hl-btn-subtle:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .hl-btn-subtle:disabled {
@@ -387,24 +393,144 @@ a:hover > .hl-nudge-arrow {
 
 /* Hairline Input Well on Parchment */
 .hl-input-well {
-  background-color: var(--color-parchment);
-  border: 1px solid var(--color-ash);
-  border-radius: 16px;
+  background-color: #f7f4f2;
+  border: 1px solid rgba(36, 36, 36, 0.16);
+  border-radius: 14px;
   color: var(--color-off-black);
   font-family: var(--font-mono);
   transition:
-    border-color var(--dur-fast) var(--ease-out),
-    background-color var(--dur-fast) var(--ease-out);
+    border-color var(--dur-press) var(--ease-out),
+    background-color var(--dur-press) var(--ease-out),
+    box-shadow var(--dur-press) var(--ease-out);
 }
 
 .hl-input-well::placeholder {
   color: var(--color-smoke);
 }
 
-.hl-input-well:focus {
+@media (hover: hover) and (pointer: fine) {
+  .hl-input-well:hover:not(:disabled):not(:focus) {
+    border-color: rgba(36, 36, 36, 0.28);
+  }
+}
+
+.hl-input-well:focus,
+.hl-input-well:focus-visible {
   border-color: var(--color-lake-blue);
-  background-color: #faf8f6;
+  background-color: #fcfbfa;
+  box-shadow: 0 0 0 3px rgba(43, 89, 209, 0.14);
   outline: none;
+}
+
+.hl-input-well:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Career Portal Craft Utilities (Layered Parchment Depth, Tabular Figures & Micro-Tags) */
+.hl-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.hl-press {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out),
+    box-shadow var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out);
+}
+
+.hl-press:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.hl-portal-surface {
+  background-color: #faf8f6;
+  border: 1px solid rgba(36, 36, 36, 0.12);
+  border-radius: 28px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 1px 3px rgba(36, 36, 36, 0.04),
+    0 8px 22px -12px rgba(36, 36, 36, 0.06);
+}
+
+@media (min-width: 768px) {
+  .hl-portal-surface {
+    border-radius: 34px;
+  }
+}
+
+.hl-portal-well {
+  background-color: #f1ede9;
+  border: 1px solid rgba(36, 36, 36, 0.09);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 1px rgba(36, 36, 36, 0.025);
+}
+
+.hl-job-row {
+  background-color: #fcfbfa;
+  border: 1px solid rgba(36, 36, 36, 0.11);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    0 1px 2px rgba(36, 36, 36, 0.025);
+  transition:
+    border-color var(--dur-press) var(--ease-out),
+    background-color var(--dur-press) var(--ease-out),
+    box-shadow var(--dur-press) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hl-job-row:hover {
+    background-color: #ffffff;
+    border-color: rgba(36, 36, 36, 0.24);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      0 4px 14px -4px rgba(36, 36, 36, 0.07),
+      0 1px 3px rgba(36, 36, 36, 0.04);
+  }
+}
+
+.hl-segmented-track {
+  background-color: #ece7e3;
+  border: 1px solid rgba(36, 36, 36, 0.1);
+  box-shadow: inset 0 1px 2px rgba(36, 36, 36, 0.035);
+}
+
+.hl-meta-tag {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+  border-radius: 7px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  border: 1px solid rgba(36, 36, 36, 0.1);
+  background-color: rgba(36, 36, 36, 0.038);
+  color: var(--color-graphite);
+}
+
+.hl-meta-tag-blue {
+  border-color: rgba(43, 89, 209, 0.24);
+  background-color: rgba(207, 218, 245, 0.45);
+  color: #1e429f;
+}
+
+.hl-meta-tag-green {
+  border-color: rgba(52, 199, 123, 0.42);
+  background-color: rgba(167, 252, 205, 0.34);
+  color: #125835;
+}
+
+.hl-meta-tag-amber {
+  border-color: rgba(245, 179, 36, 0.5);
+  background-color: rgba(254, 243, 199, 0.72);
+  color: #92400e;
 }
 
 /* Logic Chip (illustrations) */
@@ -846,11 +972,31 @@ a:hover > .hl-nudge-arrow {
 @keyframes hlModalEnter {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(6px) scale(0.98);
   }
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes hlPopoverEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes hlPanelFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -872,11 +1018,43 @@ a:hover > .hl-nudge-arrow {
 }
 
 .hl-backdrop-enter {
-  animation: hlBackdropEnter 200ms var(--ease-out) both;
+  animation: hlBackdropEnter 160ms var(--ease-out) both;
 }
 
 .hl-modal-enter {
-  animation: hlModalEnter 240ms var(--ease-out) both;
+  transform-origin: center;
+  animation: hlModalEnter 190ms var(--ease-out) both;
+}
+
+.hl-modal-surface {
+  background-color: #faf8f6;
+  border: 1px solid rgba(36, 36, 36, 0.14);
+  border-radius: 28px;
+  box-shadow:
+    0 24px 60px -12px rgba(36, 36, 36, 0.24),
+    0 4px 14px -2px rgba(36, 36, 36, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+@media (min-width: 768px) {
+  .hl-modal-surface {
+    border-radius: 34px;
+  }
+}
+
+.hl-popover-menu {
+  background-color: #fcfbfa;
+  border: 1px solid rgba(36, 36, 36, 0.14);
+  box-shadow:
+    0 14px 34px -6px rgba(36, 36, 36, 0.15),
+    0 3px 8px -2px rgba(36, 36, 36, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  transform-origin: top right;
+  animation: hlPopoverEnter 150ms var(--ease-out) both;
+}
+
+.hl-panel-fade {
+  animation: hlPanelFade 160ms var(--ease-out) both;
 }
 
 /* Reduced Motion Accessibility Override */
@@ -890,7 +1068,14 @@ a:hover > .hl-nudge-arrow {
     scroll-behavior: auto !important;
   }
 
-  .hl-reveal {
+  .hl-reveal,
+  .hl-modal-enter,
+  .hl-popover-menu,
+  .hl-btn-blue:active,
+  .hl-btn-black:active,
+  .hl-btn-ghost:active,
+  .hl-btn-subtle:active,
+  .hl-press:active {
     opacity: 1 !important;
     transform: none !important;
   }

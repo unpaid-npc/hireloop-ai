@@ -180,7 +180,7 @@ export default function LinkedInImportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#242424]/45 p-4 backdrop-blur-[2px]"
+      className="hl-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-[#242424]/45 p-4 backdrop-blur-[3px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -191,10 +191,10 @@ export default function LinkedInImportModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="hl-linkedin-import-modal-title"
-        className="hl-card flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden p-5 sm:p-7"
+        className="hl-modal-surface hl-modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden p-5 sm:p-7"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[#cecac8]/80 pb-4">
-          <div>
+        <div className="flex items-start justify-between gap-4 border-b border-[#242424]/10 pb-4">
+          <div className="min-w-0 flex-1">
             <p className="hl-eyebrow">Offline Job List Import</p>
             <h3
               id="hl-linkedin-import-modal-title"
@@ -225,20 +225,23 @@ export default function LinkedInImportModal({
           className="mt-4 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1"
         >
           {errorInfo && (
-            <div className="rounded-[18px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-4 py-3 font-mono text-[12.5px] text-[#9b2226]">
+            <div className="hl-panel-fade rounded-[18px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-4 py-3 font-mono text-[12.5px] text-[#9b2226] [overflow-wrap:anywhere]">
               <p className="font-medium">{errorInfo.title}</p>
               <p className="mt-0.5">{errorInfo.message}</p>
             </div>
           )}
 
           {/* File Picker Box */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-dashed border-[#cecac8] bg-[#f6f3f1] px-4 py-3.5">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#cecac8] bg-[#cfdaf5]/55 text-[#2b59d1]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-dashed border-[#242424]/20 bg-[#f1ede9] px-4 py-3.5 transition-colors hover:border-[#242424]/35">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#242424]/12 bg-[#cfdaf5]/60 text-[#2b59d1]">
                 <UploadCloud className="h-4 w-4" aria-hidden="true" />
               </span>
-              <div className="font-mono text-[12px]">
-                <p className="font-medium text-[#242424]">
+              <div className="min-w-0 flex-1 font-mono text-[12px]">
+                <p
+                  title={selectedFileName || undefined}
+                  className="truncate font-medium text-[#242424]"
+                >
                   {selectedFileName || 'Upload .json or .csv file (max 2 MB)'}
                 </p>
                 <p className="text-[11.5px] text-[#797776]">
@@ -248,7 +251,7 @@ export default function LinkedInImportModal({
               </div>
             </div>
 
-            <div>
+            <div className="shrink-0">
               <input
                 ref={fileInputRef}
                 id="hl-linkedin-file-input"
@@ -282,7 +285,7 @@ export default function LinkedInImportModal({
                 aria-label="Import format"
                 value={fileFormat}
                 onChange={(e) => setFileFormat(e.target.value)}
-                className="hl-input-well px-2.5 py-1 font-mono text-[11.5px]"
+                className="hl-input-well cursor-pointer px-2.5 py-1 font-mono text-[11.5px]"
               >
                 <option value="auto">Auto-detect</option>
                 <option value="json">JSON</option>
@@ -302,7 +305,7 @@ export default function LinkedInImportModal({
             className="hl-input-well w-full p-3.5 font-mono text-[12px] leading-[1.5]"
           />
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#cecac8]/80 pt-4">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#242424]/10 pt-4">
             <button
               type="button"
               onClick={onClose}
