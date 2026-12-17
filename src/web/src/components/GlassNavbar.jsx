@@ -160,14 +160,14 @@ export default function GlassNavbar({
     <>
       {/* M1: Dismissible #000000 Top Announcement Strip */}
       <div
-        className="hl-announce-wrap bg-[#000000] text-[#f6f3f1]"
+        className="hl-announce-wrap border-b border-[var(--line)] bg-[#062014] text-[#f4efe2]"
         data-collapsed={announceDismissed ? 'true' : 'false'}
         aria-hidden={announceDismissed ? 'true' : undefined}
       >
         <div className="hl-announce-inner">
           <div className="mx-auto flex max-w-[1432px] items-center justify-between gap-3 px-4 py-2.5 sm:px-10">
             <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 text-center">
-              <p className="min-w-0 font-mono text-[12px] leading-[1.35] tracking-[-0.02em] text-[#f6f3f1]/95 sm:text-[13px]">
+              <p className="min-w-0 text-[12px] leading-[1.35] tracking-[-0.01em] text-[#f4efe2]/90 sm:text-[13px]">
                 HireLoop AI is Live &mdash; Real-time Vault sync &amp; verified
                 PDF tailoring.
               </p>
@@ -179,7 +179,7 @@ export default function GlassNavbar({
                     ? go('extension')
                     : go('home', 'install-guide')
                 }
-                className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#f6f3f1]/75 px-3 py-1 font-mono text-[11px] leading-none tracking-[-0.01em] text-[#f6f3f1] uppercase hover:bg-[#f6f3f1] hover:text-[#000000]"
+                className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#D9FE9A]/60 px-3 py-1 text-[11px] font-semibold leading-none tracking-[0.08em] text-[#D9FE9A] uppercase hover:bg-[#D9FE9A] hover:text-[#03110c]"
               >
                 <span>GET EXTENSION</span>
               </button>
@@ -190,7 +190,7 @@ export default function GlassNavbar({
               tabIndex={announceDismissed ? -1 : 0}
               onClick={() => setAnnounceDismissed(true)}
               aria-label="Dismiss announcement"
-              className="hl-press inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#f6f3f1]/75 hover:bg-[#f6f3f1]/15 hover:text-[#ffffff]"
+              className="hl-press inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#f4efe2]/75 hover:bg-[#f4efe2]/15 hover:text-[#ffffff]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -198,16 +198,17 @@ export default function GlassNavbar({
         </div>
       </div>
 
-      {/* M3: Sticky Translucent Parchment Nav (76px height, blur 14px) */}
-      <header className="hl-frosted-nav sticky top-0 z-40 border-b border-[rgba(36,36,36,0.1)]">
+      {/* Obsidian-emerald floating nav band (gradient + 14px blur, solid <=760px) */}
+      <header className="hl-bar">
         <nav
           aria-label="Primary navigation"
           className="mx-auto flex h-[76px] max-w-[1432px] items-center justify-between gap-3 px-4 sm:h-[80px] sm:gap-4 sm:px-10"
         >
-          {/* Left: hireloop Wordmark + Rotating Dotted-Circle SVG Mark */}
+          {/* Left: crisp HireLoop AI emblem */}
           <button
             type="button"
             onClick={() => go('home')}
+            aria-label="HireLoop AI home"
             className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full py-1 pr-2 text-left hover:opacity-80"
           >
             <HireLoopMark
@@ -215,11 +216,11 @@ export default function GlassNavbar({
               dotCount={16}
               dotRadius={1.35}
               ringRadius={10.5}
-              color="#242424"
+              color="#D9FE9A"
               spinning
             />
-            <span className="hl-serif text-[24px] leading-none tracking-[-0.03em] text-[#242424] sm:text-[26px]">
-              hireloop
+            <span className="text-[19px] leading-none font-semibold tracking-[-0.03em] text-[#f4efe2] sm:text-[21px]">
+              HireLoop <span className="text-[#7FB59A]">AI</span>
             </span>
           </button>
 
@@ -248,16 +249,19 @@ export default function GlassNavbar({
                 const active =
                   activePage === 'home' && currentPublicSection === item.id;
                 return (
-                  <button
+                  <a
                     key={item.id}
-                    type="button"
+                    href={`#${item.id}`}
                     aria-current={active ? 'location' : undefined}
                     data-active={active ? 'true' : 'false'}
-                    onClick={() => go('home', item.id)}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      go('home', item.id);
+                    }}
                     className="hl-nav-link cursor-pointer"
                   >
                     {item.label}
-                  </button>
+                  </a>
                 );
               })}
             </div>
@@ -269,9 +273,9 @@ export default function GlassNavbar({
               <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
                 <div
                   title={getIdentityTitle(user)}
-                  className="inline-flex max-w-[210px] min-w-0 items-center gap-2 rounded-full border border-[rgba(36,36,36,0.12)] bg-[#faf8f6] px-2.5 py-1.5 font-mono text-[12px] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.82)]"
+                  className="inline-flex max-w-[210px] min-w-0 items-center gap-2 rounded-full border border-[var(--line)] bg-[#062014] px-2.5 py-1.5 text-[12px] text-[#f4efe2]"
                 >
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#cfdaf5] font-mono text-[10px] font-medium text-[#1e429f]">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#D9FE9A] text-[10px] font-semibold text-[#03110c]">
                     {getInitials(user)}
                   </span>
                   <span className="min-w-0 flex-1 truncate">
@@ -284,7 +288,7 @@ export default function GlassNavbar({
                     signOut();
                     go('home');
                   }}
-                  className="hl-btn-ghost shrink-0 cursor-pointer px-4 py-2 text-[12.5px]"
+                  className="hl-cta-ghost shrink-0 !min-h-[40px] !px-4 text-[12.5px]"
                 >
                   <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>LOG OUT</span>
@@ -295,18 +299,18 @@ export default function GlassNavbar({
                 <button
                   type="button"
                   onClick={() => openAuth('login')}
-                  className="hl-btn-black group shrink-0 cursor-pointer px-5 py-2.5 text-[13px]"
+                  className="hl-cta-ghost group shrink-0 !min-h-[44px] !px-5 text-[13px]"
                 >
                   <span>LOG IN</span>
                   <span aria-hidden="true" className="hl-nudge-arrow">
                     &rsaquo;
                   </span>
                 </button>
-                {/* Single Lake Blue Primary Action Button in the Viewport */}
+                {/* Single terracotta primary action */}
                 <button
                   type="button"
                   onClick={() => openAuth('signup')}
-                  className="hl-btn-blue group shrink-0 cursor-pointer px-5 py-2.5 text-[13px]"
+                  className="hl-cta-warm group shrink-0 !min-h-[44px] !px-5 text-[13px]"
                 >
                   <span>SIGN UP</span>
                   <span aria-hidden="true" className="hl-nudge-arrow">
@@ -322,7 +326,7 @@ export default function GlassNavbar({
               aria-expanded={mobileOpen}
               aria-controls="hl-mobile-nav-drawer"
               aria-label="Toggle navigation menu"
-              className="hl-press inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[rgba(36,36,36,0.14)] bg-[#faf8f6] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] hover:border-[#242424] lg:hidden"
+              className="hl-press inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--line)] bg-[#062014] text-[#f4efe2] hover:border-[#D9FE9A] lg:hidden"
             >
               {mobileOpen ? (
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -338,25 +342,25 @@ export default function GlassNavbar({
           id="hl-mobile-nav-drawer"
           data-open={mobileOpen ? 'true' : 'false'}
           aria-hidden={!mobileOpen}
-          className="hl-mobile-drawer bg-[#f6f3f1]/95 lg:hidden"
+          className="hl-mobile-drawer hl-bar-drawer lg:hidden"
         >
           <div className="hl-mobile-drawer-inner">
-            <div className="mx-auto flex max-w-[1432px] flex-col gap-2 border-t border-[rgba(36,36,36,0.08)] px-4 py-4 sm:px-10">
+            <div className="mx-auto flex max-w-[1432px] flex-col gap-2 px-4 py-4 sm:px-10">
               {isAuthenticated ? (
                 <>
                   <div
                     title={getIdentityTitle(user)}
-                    className="mb-1 flex min-w-0 items-center gap-2.5 rounded-[14px] border border-[rgba(36,36,36,0.1)] bg-[#faf8f6] px-3.5 py-2.5 sm:hidden"
+                    className="mb-1 flex min-w-0 items-center gap-2.5 rounded-[14px] border border-[var(--line)] bg-[#062014] px-3.5 py-2.5 sm:hidden"
                   >
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#cfdaf5] font-mono text-[11px] font-medium text-[#1e429f]">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#D9FE9A] text-[11px] font-semibold text-[#03110c]">
                       {getInitials(user)}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-mono text-[12.5px] font-medium text-[#242424]">
+                      <p className="truncate text-[12.5px] font-semibold text-[#f4efe2]">
                         {user?.full_name || user?.email}
                       </p>
                       {user?.full_name && user?.email && (
-                        <p className="truncate font-mono text-[11px] text-[#797776]">
+                        <p className="truncate text-[11px] text-[#f4efe2]/60">
                           {user.email}
                         </p>
                       )}
@@ -373,10 +377,10 @@ export default function GlassNavbar({
                         tabIndex={mobileOpen ? 0 : -1}
                         aria-current={active ? 'page' : undefined}
                         onClick={() => go(item.id)}
-                        className={`hl-press flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[14px] border px-4 py-2.5 font-mono text-[13px] uppercase ${
+                        className={`hl-press flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[14px] border px-4 py-2.5 text-[13px] font-semibold tracking-[0.06em] uppercase ${
                           active
-                            ? 'border-[rgba(36,36,36,0.2)] bg-[#faf8f6] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]'
-                            : 'border-[rgba(36,36,36,0.1)] bg-transparent text-[#4e4d4d]'
+                            ? 'border-[#D9FE9A]/40 bg-[#D9FE9A]/10 text-[#D9FE9A]'
+                            : 'border-[var(--line)] bg-transparent text-[#f4efe2]/80'
                         }`}
                       >
                         <span className="flex min-w-0 items-center gap-2.5">
@@ -386,7 +390,7 @@ export default function GlassNavbar({
                         {active && (
                           <span
                             aria-hidden="true"
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2b59d1]"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#D9FE9A]"
                           />
                         )}
                       </button>
@@ -399,7 +403,7 @@ export default function GlassNavbar({
                       signOut();
                       go('home');
                     }}
-                    className="hl-btn-ghost mt-1 w-full cursor-pointer py-2.5 text-[13px]"
+                    className="hl-cta-ghost mt-1 w-full !min-h-[44px] text-[13px]"
                   >
                     <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>LOG OUT</span>
@@ -419,17 +423,17 @@ export default function GlassNavbar({
                           tabIndex={mobileOpen ? 0 : -1}
                           aria-current={active ? 'location' : undefined}
                           onClick={() => go('home', item.id)}
-                          className={`hl-press flex cursor-pointer items-center justify-between gap-2 rounded-[12px] border px-3.5 py-2.5 text-left font-mono text-[12px] uppercase ${
+                          className={`hl-press flex cursor-pointer items-center justify-between gap-2 rounded-[12px] border px-3.5 py-2.5 text-left text-[12px] font-semibold tracking-[0.06em] uppercase ${
                             active
-                              ? 'border-[rgba(36,36,36,0.2)] bg-[#faf8f6] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]'
-                              : 'border-[rgba(36,36,36,0.1)] bg-transparent text-[#4e4d4d]'
+                              ? 'border-[#D9FE9A]/40 bg-[#D9FE9A]/10 text-[#D9FE9A]'
+                              : 'border-[var(--line)] bg-transparent text-[#f4efe2]/80'
                           }`}
                         >
                           <span className="min-w-0 truncate">{item.label}</span>
                           {active && (
                             <span
                               aria-hidden="true"
-                              className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2b59d1]"
+                              className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#D9FE9A]"
                             />
                           )}
                         </button>
@@ -444,7 +448,7 @@ export default function GlassNavbar({
                         setMobileOpen(false);
                         openAuth('login');
                       }}
-                      className="hl-btn-black cursor-pointer py-2.5 text-[13px]"
+                      className="hl-cta-ghost !min-h-[44px] text-[13px]"
                     >
                       <span>LOG IN</span>
                       <span aria-hidden="true">&rsaquo;</span>
@@ -456,7 +460,7 @@ export default function GlassNavbar({
                         setMobileOpen(false);
                         openAuth('signup');
                       }}
-                      className="hl-btn-blue cursor-pointer py-2.5 text-[13px]"
+                      className="hl-cta-warm !min-h-[44px] text-[13px]"
                     >
                       <span>SIGN UP</span>
                       <span aria-hidden="true">&rsaquo;</span>

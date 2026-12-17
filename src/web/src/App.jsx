@@ -11,6 +11,8 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 
 import AuthPage from './components/AuthPage.jsx';
+import ParticleBrainCanvas from './components/cinematic/ParticleBrainCanvas.jsx';
+import ScrollProgressPill from './components/cinematic/ScrollProgressPill.jsx';
 import DocumentVaultSection from './components/DocumentVaultSection.jsx';
 import ExtensionHubPage from './components/ExtensionHubPage.jsx';
 import Footer from './components/Footer.jsx';
@@ -322,8 +324,20 @@ function AppShell() {
     );
   };
 
+  const isHome = page === 'home';
+
   return (
-    <div className="min-h-screen bg-[#f6f3f1] text-[#242424] selection:bg-[#cfdaf5] selection:text-[#242424]">
+    <div
+      className={`min-h-screen selection:bg-[#cfdaf5] selection:text-[#242424] ${
+        isHome ? 'text-[#f4efe2]' : 'bg-[#f6f3f1] text-[#242424]'
+      }`}
+    >
+      {isHome && (
+        <>
+          <ParticleBrainCanvas publicView />
+          <ScrollProgressPill />
+        </>
+      )}
       {transitionTick > 0 && (
         <div key={transitionTick} aria-hidden="true" className="hl-route-bar" />
       )}
@@ -339,7 +353,7 @@ function AppShell() {
           {renderMain()}
         </div>
       </main>
-      <Footer onNavigate={navigate} />
+      {!isHome && <Footer onNavigate={navigate} />}
     </div>
   );
 }

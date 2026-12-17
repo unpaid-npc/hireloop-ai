@@ -1,0 +1,281 @@
+import { useState } from 'react';
+
+const GLYPHS = {
+  9: ['01110', '10001', '10001', '01111', '00001', '10001', '01110'],
+  8: ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+  '%': ['11001', '11010', '00010', '00100', '01000', '01011', '10011'],
+};
+
+const STEP = 16;
+const RADIUS = 5.4;
+
+function buildDots(text) {
+  const dots = [];
+  let offset = 0;
+  [...text].forEach((ch) => {
+    const rows = GLYPHS[ch];
+    rows.forEach((row, y) => {
+      [...row].forEach((cell, x) => {
+        if (cell === '1') {
+          dots.push({
+            key: `${offset}-${x}-${y}`,
+            cx: (offset + x) * STEP + STEP / 2,
+            cy: y * STEP + STEP / 2,
+            color: (x + y) % 3 === 0 ? '#7FB59A' : '#D9FE9A',
+          });
+        }
+      });
+    });
+    offset += 6;
+  });
+  return { dots, cols: offset - 1 };
+}
+
+const NUMERAL = buildDots('98%');
+
+function DotMatrixNumeral() {
+  const width = NUMERAL.cols * STEP;
+  const height = 7 * STEP;
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="h-auto w-full max-w-[460px]"
+      role="img"
+      aria-label="98 percent"
+    >
+      {NUMERAL.dots.map((d) => (
+        <circle key={d.key} cx={d.cx} cy={d.cy} r={RADIUS} fill={d.color} />
+      ))}
+    </svg>
+  );
+}
+
+const COLUMNS = ['Manual / Chrome Autofill', 'Cloud Vision Bots', 'HireLoop AI'];
+
+const ROWS = [
+  {
+    id: 'cold',
+    label: 'Cold-start cost',
+    cells: [
+      'Re-type every field on every application.',
+      'Sends full pages to a cloud model on every run.',
+    ],
+    stat: '98.36%',
+    statLabel: 'cold-start savings',
+  },
+  {
+    id: 'recall',
+    label: 'Field recall',
+    cells: [
+      'Guesses by field name and misses custom questions.',
+      'Depends on a remote model call for each field.',
+    ],
+    stat: '100%',
+    statLabel: 'Tier 2 recall',
+  },
+  {
+    id: 'speed',
+    label: 'Known-field speed',
+    cells: [
+      'Fast only for the basics it already remembers.',
+      'Waits on network and model latency.',
+    ],
+    stat: '<15ms',
+    statLabel: 'Tier 1 speed',
+  },
+];
+
+const EXTRA_ROWS = [
+  {
+    id: 'honesty',
+    label: 'Honesty Guard',
+    cells: [
+      'Nothing checks what you paste in.',
+      'Can phrase claims your resume never made.',
+    ],
+    stat: '422',
+    statLabel: 'blocks unsupported claims',
+  },
+  {
+    id: 'cookies',
+    label: 'LinkedIn Cookie Safety',
+    cells: [
+      'Not applicable.',
+      'Often needs your session cookies.',
+    ],
+    stat: '0',
+    statLabel: 'LinkedIn cookies touched',
+  },
+  {
+    id: 'exports',
+    label: 'Tailored Exports',
+    cells: [
+      'You format documents by hand.',
+      'Usually no document output.',
+    ],
+    stat: '.docx + .xlsx',
+    statLabel: 'tailored exports',
+    small: true,
+  },
+];
+
+const METRICS = [
+  { value: '160+', label: 'ATS Providers' },
+  { value: '0', label: 'Hallucinated Claims' },
+  { value: '4', label: 'Live Services' },
+];
+
+const EQ_BARS = [0.5, 0.8, 0.35, 1, 0.6, 0.9, 0.45, 0.75, 0.3, 0.85, 0.55, 0.7];
+
+function Row({ row }) {
+  return (
+    <div className="grid grid-cols-1 gap-3 border-t border-[var(--line)] py-6 md:grid-cols-3 md:gap-6">
+      {row.cells.map((text, i) => (
+        <div key={COLUMNS[i]} className="text-[14px] leading-[1.5] text-[#f4efe2]/55">
+          <span className="mb-1 block font-mono text-[10px] tracking-[0.18em] text-[#f4efe2]/35 uppercase md:hidden">
+            {COLUMNS[i]}
+          </span>
+          {text}
+        </div>
+      ))}
+      <div className="rounded-2xl border border-[#D9FE9A]/25 bg-[#D9FE9A]/[0.06] px-5 py-4">
+        <span className="mb-1 block font-mono text-[10px] tracking-[0.18em] text-[#7FB59A] uppercase md:hidden">
+          HireLoop AI
+        </span>
+        <div
+          className="leading-[0.95] font-semibold tracking-[-0.05em] text-[#D9FE9A] tabular-nums"
+          style={{
+            fontSize: row.small
+              ? 'clamp(24px, min(2.6vw, 4.4svh), 48px)'
+              : 'clamp(34px, min(3.9vw, 6.4svh), 74px)',
+          }}
+        >
+          {row.stat}
+        </div>
+        <p className="mt-2 text-[13px] text-[#f4efe2]/70">{row.statLabel}</p>
+      </div>
+    </div>
+  );
+}
+
+export default function BenchmarkMatrix() {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div>
+      {/* Proof block */}
+      <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-2">
+        <div>
+          <DotMatrixNumeral />
+          <p className="mt-6 max-w-[440px] text-[clamp(17px,min(1.5vw,2.4svh),24px)] leading-[1.42] font-medium tracking-[-0.012em] text-[#f4efe2]/85">
+            Token cost reduction vs. cloud browser bots
+          </p>
+        </div>
+
+        <div
+          className="relative overflow-hidden rounded-[28px] border border-white/10 p-6 sm:p-8"
+          style={{
+            background:
+              'linear-gradient(180deg,rgba(30,38,33,.7),rgba(9,14,11,.88))',
+          }}
+        >
+          <div className="flex items-end gap-1.5" style={{ height: 44 }} aria-hidden="true">
+            {EQ_BARS.map((h, i) => (
+              <span
+                key={`${h}-${i}`}
+                className="hl-eq-bar w-1.5 flex-1 rounded-full bg-[#D9FE9A]/80"
+                style={{
+                  height: `${h * 100}%`,
+                  animationDelay: `${i * 90}ms`,
+                }}
+              />
+            ))}
+          </div>
+          <p className="mt-6 font-mono text-[11px] tracking-[0.2em] text-[#7FB59A] uppercase">
+            Architecture Proof
+          </p>
+          <blockquote className="hl-quote mt-3 text-[clamp(22px,2.2vw,30px)] leading-[1.25] text-[#f4efe2]">
+            Tier 1 heuristics resolve known fields locally. The model is only
+            called when they cannot.
+          </blockquote>
+          <p className="mt-4 text-[13px] text-[#f4efe2]/50">
+            HireLoop engineering notes
+          </p>
+        </div>
+      </div>
+
+      <dl className="mt-10 grid grid-cols-1 divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-[var(--line)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        {METRICS.map((m) => (
+          <div key={m.label} className="px-6 py-5">
+            <dt className="font-mono text-[11px] tracking-[0.18em] text-[#f4efe2]/50 uppercase">
+              {m.label}
+            </dt>
+            <dd className="mt-1 text-[34px] leading-none font-semibold tracking-[-0.04em] text-[#f4efe2] tabular-nums">
+              {m.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      {/* Benchmark table */}
+      <div className="mt-20 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(220px,0.8fr)_3fr]">
+        <div className="lg:sticky lg:top-28 lg:self-start">
+          <p className="font-mono text-[11px] tracking-[0.22em] text-[#7FB59A] uppercase">
+            Benchmarks
+          </p>
+          <h3 className="mt-3 text-[clamp(28px,min(3.4vw,5.8svh),60px)] leading-[1.02] font-semibold tracking-[-0.045em] text-balance text-[#f4efe2]">
+            Built to be measured.
+          </h3>
+          <p className="mt-4 text-[15px] leading-[1.5] text-[#f4efe2]/60">
+            Three ways to apply, compared on the things that decide cost,
+            speed, and trust.
+          </p>
+        </div>
+
+        <div>
+          <div className="hidden grid-cols-3 gap-6 pb-4 md:grid">
+            {COLUMNS.map((c, i) => (
+              <div
+                key={c}
+                className={`font-mono text-[11px] tracking-[0.18em] uppercase ${
+                  i === 2 ? 'text-[#D9FE9A]' : 'text-[#f4efe2]/45'
+                }`}
+              >
+                {c}
+              </div>
+            ))}
+          </div>
+          {ROWS.map((row) => (
+            <Row key={row.id} row={row} />
+          ))}
+
+          <div
+            id="benchmark-extra"
+            className="grid transition-[grid-template-rows] duration-700 ease-[var(--ease)]"
+            style={{ gridTemplateRows: expanded ? '1fr' : '0fr' }}
+            aria-hidden={expanded ? undefined : 'true'}
+            inert={expanded ? undefined : ''}
+          >
+            <div className="min-h-0 overflow-hidden">
+              {EXTRA_ROWS.map((row) => (
+                <Row key={row.id} row={row} />
+              ))}
+            </div>
+          </div>
+
+          <div className="border-t border-[var(--line)] pt-6">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls="benchmark-extra"
+              onClick={() => setExpanded((prev) => !prev)}
+              className="hl-cta-ghost"
+            >
+              {expanded ? '− Show fewer' : '+ See all six benchmarks'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
