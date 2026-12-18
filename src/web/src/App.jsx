@@ -72,6 +72,16 @@ const PAGE_LABELS = Object.freeze({
   vault: 'Personal Document Vault',
 });
 
+function AmbientPlates() {
+  return (
+    <>
+      <div aria-hidden="true" className="hl-plate hl-plate-emerald" />
+      <div aria-hidden="true" className="hl-plate hl-plate-cream" />
+      <div aria-hidden="true" className="hl-plate hl-plate-haze" />
+    </>
+  );
+}
+
 function WelcomeBanner({ onNavigate }) {
   const { isAuthenticated, user, returnNotice, dismissReturnNotice } =
     useAuth();
@@ -253,7 +263,8 @@ function AppShell() {
 
   if (activeAuthPage && !isAuthenticated) {
     return (
-      <div className="min-h-screen bg-[#03110c] text-[#f4efe2] selection:bg-[#D9FE9A]/25 selection:text-[#f4efe2]">
+      <div className="relative min-h-screen bg-[#03110c] text-[#f4efe2] selection:bg-[#D9FE9A]/25 selection:text-[#f4efe2]">
+        <AmbientPlates />
         {transitionTick > 0 && (
           <div
             key={transitionTick}
@@ -261,7 +272,13 @@ function AppShell() {
             className="hl-route-bar"
           />
         )}
-        <AuthPage view={activeAuthPage} />
+        <div
+          key={activeAuthPage}
+          data-view="auth"
+          className="hl-view-enter relative z-10"
+        >
+          <AuthPage view={activeAuthPage} />
+        </div>
       </div>
     );
   }
@@ -302,7 +319,12 @@ function AppShell() {
   const isHome = page === 'home';
 
   return (
-    <div className="relative min-h-screen bg-transparent text-[#f4efe2] selection:bg-[#D9FE9A]/25 selection:text-[#f4efe2]">
+    <div
+      className={`relative min-h-screen bg-transparent text-[#f4efe2] selection:bg-[#D9FE9A]/25 selection:text-[#f4efe2] ${
+        isHome ? '' : 'hl-workspace'
+      }`}
+    >
+      <AmbientPlates />
       {isHome && (
         <>
           <ParticleBrainCanvas publicView />
@@ -320,7 +342,7 @@ function AppShell() {
       />
       <main className="relative z-10">
         {page === 'home' && <WelcomeBanner onNavigate={navigate} />}
-        <div key={page} className="hl-panel-fade">
+        <div key={page} data-view={page} className="hl-view-enter">
           {renderMain()}
         </div>
       </main>

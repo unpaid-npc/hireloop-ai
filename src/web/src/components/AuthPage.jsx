@@ -336,9 +336,6 @@ function AuthSplitScreen({ authView }) {
 
   const otpTargetEmail = pendingEmail || email || 'your email';
 
-  const rightHeading =
-    authView === 'login' ? 'Built for Modern Careers' : 'Why HireLoop AI';
-
   const oauthButtons = [
     {
       id: 'google',
@@ -355,7 +352,7 @@ function AuthSplitScreen({ authView }) {
   ];
 
   return (
-    <div className="hl-backdrop-enter grid min-h-screen w-full grid-cols-1 text-[#f4efe2] lg:grid-cols-2">
+    <div className="hl-workspace hl-backdrop-enter grid min-h-screen w-full grid-cols-1 text-[#f4efe2] lg:grid-cols-2">
       {/* LEFT PANEL (50% desktop, 100% mobile) — Obsidian Night #03110c */}
       <section className="flex min-h-screen flex-col justify-between px-4 py-6 sm:px-12 sm:py-7 lg:px-14 xl:px-20">
         {/* Top Bar: Clickable Wordmark + Back to Home + Subtle Mode Indicator */}
