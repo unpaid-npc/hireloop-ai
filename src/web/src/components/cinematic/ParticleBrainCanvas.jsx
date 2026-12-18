@@ -19,6 +19,7 @@ import {
   Points,
   Scene,
   ShaderMaterial,
+  Vector4,
   WebGLRenderer,
 } from 'three';
 import { useEffect, useRef } from 'react';
@@ -38,6 +39,9 @@ uniform float uLearn;
 uniform float uScatter;
 uniform float uOpacity;
 uniform float uRipple;
+uniform float uSize;
+uniform vec4 uHole;
+uniform float uHoleAmt;
 varying vec3 vCol;
 varying float vAlpha;
 varying float vR;
@@ -48,7 +52,7 @@ void main() {
   gl_Position = projectionMatrix * mv;
   float edge = uLearn * 1.04;
   float lit = 1.0 - smoothstep(edge - 0.04, edge, aA.x);
-  vec3 c = mix(vec3(0.0588, 0.2902, 0.1725), aCol, lit);
+  vec3 c = mix(vec3(0.1176, 0.5412, 0.3137), aCol, lit);
   if (uRipple > 0.5) {
     float rp = fract(aA.w * 0.62 - uTime * 0.11);
     float band = smoothstep(0.0, 0.06, rp) * (1.0 - smoothstep(0.06, 0.28, rp));
@@ -56,16 +60,21 @@ void main() {
     lit = max(lit, band);
   }
   vCol = c;
-  vAlpha = uOpacity * (0.52 + 0.38 * lit);
+  // uAlpha feather: fade particles behind readable hero copy / CTAs
+  vec2 wp = (modelMatrix * vec4(p, 1.0)).xy;
+  float hd = max(abs(wp.x - uHole.x) / max(uHole.z, 0.001), abs(wp.y - uHole.y) / max(uHole.w, 0.001));
+  float uAlpha = mix(1.0, 0.1 + 0.9 * smoothstep(0.75, 1.35, hd), uHoleAmt);
+  vAlpha = uOpacity * uAlpha * (0.64 + 0.36 * lit);
   vR = aA.z;
   float dirSign = mod(floor(aA.z * 977.0), 2.0) * 2.0 - 1.0;
   vAng = fract(aA.z * 91.7) * 6.2831853 + uTime * (0.25 + aA.y * 0.5) * dirSign;
-  gl_PointSize = (1.75 + aA.y * 1.55) * uPx * (5.4 / -mv.z) * 1.6;
+  gl_PointSize = (1.95 + aA.y * 1.65) * uSize * uPx * (5.4 / -mv.z) * 1.65;
 }
 `;
 
 const FRAG = /* glsl */ `
 precision mediump float;
+uniform float uSolid;
 varying vec3 vCol;
 varying float vAlpha;
 varying float vR;
@@ -84,7 +93,7 @@ void main() {
   float s = sin(vAng);
   q = mat2(c, -s, s, c) * q;
   float d = sdTri(q * 1.25) / 1.25;
-  float a = vR > 0.62
+  float a = (vR > 0.62 && uSolid < 0.5)
     ? 1.0 - smoothstep(0.0, 0.07, abs(d + 0.09))
     : 1.0 - smoothstep(-0.02, 0.04, d);
   if (a < 0.01) discard;
@@ -154,14 +163,22 @@ function writeCommon(i, { aA, aDir, rnd }, distance) {
   aDir[i * 3 + 2] = (dz / l) * m;
 }
 
+const gauss = (a, b, ca, cb, sa, sb) => Math.exp(-(((a - ca) / sa) ** 2 + ((b - cb) / sb) ** 2));
+
+/**
+ * Anatomical 3/4 side-profile brain. Axes: +z = anterior (frontal pole), -z = posterior (occipital),
+ * +y = superior, x = lateral. Cerebrum is an ellipsoid sculpted by lobe gaussians (frontal / parietal /
+ * occipital dome, temporal lobe with Sylvian tuck), plus a striated cerebellum and a tapered brainstem.
+ * Cortical folds are a phase field: crowns are dense + bright, sulci are sparse + dim + recessed.
+ */
 function createBrainGeometry(count) {
   return buildGeometry(count, (ctx) => {
-    const { pos, aCol, rnd } = ctx;
-    const cerebellumCount = Math.floor(count * 0.07);
+    const { pos, aA, aCol, rnd } = ctx;
+    const cerebellumCount = Math.floor(count * 0.08);
+    const stemCount = Math.floor(count * 0.035);
     let i = 0;
     while (i < count) {
-      const cerebellum = i < cerebellumCount;
-      // Uniform direction on sphere
+      const part = i < cerebellumCount ? 1 : i < cerebellumCount + stemCount ? 2 : 0;
       const u = rnd() * 2 - 1;
       const th = rnd() * Math.PI * 2;
       const rr = Math.sqrt(1 - u * u);
@@ -169,96 +186,109 @@ function createBrainGeometry(count) {
       const dy = u;
       const dz = rr * Math.sin(th);
 
-      // Sulci / gyri phase field
-      const phase = 11 * dz + 3.2 * Math.sin(6 * dy + 2.1 * dx) + 2.2 * Math.sin(9 * dx + 4 * dz) + 4 * Math.sin(5 * dy);
-      const ridge = Math.abs(Math.sin(phase)); // 1 at gyrus crown, 0 in sulcus
-      // Reject-sample: denser along crowns
-      if (rnd() > 0.3 + 0.7 * ridge) continue;
-      const groove = Math.pow(1 - ridge, 2.5);
-
       let x;
       let y;
       let z;
-      let side = dx >= 0 ? 1 : -1;
-      if (cerebellum) {
-        const k = 1 - 0.12 * groove * 1.4;
-        const shell = 0.9 + rnd() * 0.1;
-        x = dx * 0.55 * k * shell;
-        y = -0.55 + dy * 0.3 * k * shell;
-        z = -0.82 + dz * 0.38 * k * shell;
-        side = 0;
+      let ridge;
+      if (part === 1) {
+        // Cerebellum: fine horizontal folia tucked under the occipital pole
+        ridge = 0.5 + 0.5 * Math.sin(46 * dy + 3 * dz);
+        if (rnd() > 0.25 + 0.75 * ridge) continue;
+        const k = 1 - 0.09 * (1 - ridge);
+        x = dx * 0.4 * k;
+        y = -0.47 + dy * 0.19 * k;
+        z = -0.74 + dz * 0.3 * k;
+      } else if (part === 2) {
+        // Brainstem: tapered, slightly back-leaning column
+        const t = rnd();
+        const rad = 0.115 - 0.055 * t;
+        x = Math.cos(th) * rad;
+        z = -0.28 - 0.14 * t + Math.sin(th) * rad;
+        y = -0.3 - 0.66 * t;
+        ridge = 0.45 + 0.2 * Math.sin(30 * t + th);
       } else {
-        const k = 1 - 0.1 * groove;
-        const shell = 0.93 + rnd() * 0.07;
-        // Hemisphere ellipsoid
-        x = side * 0.5 + dx * 0.58 * k * shell;
-        y = dy * (dy < 0 ? 0.5 : 0.7) * k * shell;
-        z = dz * 0.98 * k * shell;
-        // Temporal lobe bulge on the lower flanks
-        const temporal = Math.exp(-(((z - 0.12) / 0.4) ** 2)) * Math.exp(-(((y + 0.32) / 0.22) ** 2));
-        y -= 0.1 * temporal;
-        x += side * 0.05 * temporal;
+        const lat = Math.abs(dx);
+        let k = 1;
+        k += 0.1 * gauss(dz, dy, 0.75, 0.35, 0.45, 0.55); // frontal dome
+        k += 0.07 * gauss(dz, dy, -0.15, 0.95, 0.55, 0.35); // parietal crown
+        k += 0.09 * gauss(dz, dy, -0.9, 0.1, 0.35, 0.5); // occipital pole
+        k += 0.2 * lat * gauss(dz, dy, 0.3, -0.6, 0.4, 0.28); // temporal lobe
+        k += 0.08 * lat * gauss(dz, dy, 0.82, -0.5, 0.2, 0.2); // temporal pole
+        k -= 0.17 * lat * gauss(dz, dy, 0.52, -0.12, 0.26, 0.11); // Sylvian fissure tuck
+        k -= 0.12 * gauss(dz, dy, -0.55, -0.72, 0.4, 0.25); // recess above cerebellum
+
+        const phase =
+          11 * dz + 6 * dy + 2.8 * Math.sin(6 * dy + 2 * dx) + 2.2 * Math.sin(9 * dz + 4 * dx) + 1.5 * Math.sin(14 * dy);
+        ridge = Math.pow(0.5 + 0.5 * Math.sin(phase), 0.8);
+        // Central sulcus: one deep, long groove that reads at a glance
+        const central = Math.exp(-(((dz - 0.1 - 0.28 * dy) / 0.045) ** 2));
+        if (dy > -0.25 && lat > 0.3) ridge *= 1 - 0.85 * central;
+        if (rnd() > 0.22 + 0.78 * ridge) continue;
+        const groove = 1 - ridge;
+        const kk = k * (1 - 0.085 * groove * groove);
+        const shell = 0.94 + rnd() * 0.06;
+        x = dx * 0.53 * kk * shell;
+        y = 0.06 + dy * (dy < 0 ? 0.45 : 0.64) * kk * shell;
+        z = dz * 1.0 * kk * shell;
         // Longitudinal fissure
-        if (Math.abs(x) < 0.05) x = side * 0.05;
+        if (dy > 0.2 && Math.abs(x) < 0.035) x = (dx >= 0 ? 1 : -1) * 0.035;
       }
       pos[i * 3] = x;
       pos[i * 3 + 1] = y;
       pos[i * 3 + 2] = z;
 
-      // Colour
+      // Colour: crowns bright, sulci dark; cream-lit dorsal surface
       const top = clamp01((y + 0.1) / 0.6);
       let col = mix3(EMERALD, SAGE, clamp01(0.35 * ridge + rnd() * 0.65));
       const roll = rnd();
-      if (roll < 0.14) col = HAZE;
-      else if (roll < 0.2) col = LIME;
-      if (!cerebellum && top > 0.55 && rnd() < 0.7) col = mix3(col, CREAM, 0.7 + rnd() * 0.3);
-      aCol[i * 3] = col[0];
-      aCol[i * 3 + 1] = col[1];
-      aCol[i * 3 + 2] = col[2];
+      if (roll < 0.12) col = HAZE;
+      else if (roll < 0.24) col = LIME;
+      if (part === 0 && top > 0.45 && rnd() < 0.72) col = mix3(col, CREAM, 0.7 + rnd() * 0.3);
+      const bri = 0.4 + 0.6 * ridge;
+      aCol[i * 3] = col[0] * bri;
+      aCol[i * 3 + 1] = col[1] * bri;
+      aCol[i * 3 + 2] = col[2] * bri;
       writeCommon(i, ctx, 0);
+      aA[i * 4 + 1] = 0.12 + 0.88 * ridge * (0.4 + 0.6 * rnd()); // crowns get bigger dots
       i += 1;
     }
   });
 }
 
+/**
+ * Biometric fingerprint: 28 crisp concentric whorl ridges with clean gaps between them.
+ */
 function createFingerprintGeometry(count) {
-  const RIDGES = 30;
+  const RIDGES = 28;
   return buildGeometry(count, (ctx) => {
     const { pos, aCol, rnd } = ctx;
-    // Ridge weights proportional to circumference
-    const weights = [];
+    // Points per ridge proportional to circumference so dot spacing stays even
     let total = 0;
-    for (let k = 1; k <= RIDGES; k += 1) {
-      weights.push(k);
-      total += k;
-    }
+    for (let k = 1; k <= RIDGES; k += 1) total += k;
     let i = 0;
     while (i < count) {
       let pick = rnd() * total;
       let k = 1;
-      for (let j = 0; j < RIDGES; j += 1) {
-        pick -= weights[j];
+      for (let j = 1; j <= RIDGES; j += 1) {
+        pick -= j;
         if (pick <= 0) {
-          k = j + 1;
+          k = j;
           break;
         }
       }
       const rk = k / RIDGES;
       const th = rnd() * Math.PI * 2;
       // Broken ridge gaps (pores / minutiae)
-      if (Math.sin(th * 7 + k * 2.1) > 0.93) continue;
-      const warp = 1 + 0.06 * Math.sin(3 * th + k * 0.3) + 0.035 * Math.sin(5 * th - k * 0.17);
-      const jitter = (rnd() - 0.5) * 0.008;
-      const r = (rk + jitter) * warp;
-      const cy = -0.12 * (1 - rk);
-      const x = r * 0.78 * Math.cos(th);
-      const y = r * Math.sin(th) + cy;
-      const z = 0.12 * (1 - rk * rk) + (rnd() - 0.5) * 0.02;
-      pos[i * 3] = x;
-      pos[i * 3 + 1] = y;
-      pos[i * 3 + 2] = z;
-      let col = mix3(LIME, HAZE, clamp01(rk * 0.8 + rnd() * 0.3));
-      if (rnd() < 0.1) col = SAGE;
+      if (Math.sin(th * 5 + k * 2.3) > 0.965) continue;
+      // Whorl: inner ridges tighter and offset, outer ridges relax toward an ellipse
+      const warp = 1 + 0.045 * Math.sin(2 * th + k * 0.35) + 0.025 * Math.sin(4 * th - k * 0.2);
+      const r = rk * warp + (rnd() - 0.5) * 0.0016; // hair-thin jitter keeps gaps crisp
+      const cx = 0.05 * (1 - rk) * Math.sin(k * 0.5);
+      const cy = -0.1 * (1 - rk);
+      pos[i * 3] = r * 0.8 * Math.cos(th) + cx;
+      pos[i * 3 + 1] = r * Math.sin(th) + cy;
+      pos[i * 3 + 2] = 0.1 * (1 - rk * rk) + (rnd() - 0.5) * 0.004;
+      const col = mix3(LIME, HAZE, clamp01(rk * 0.85 + rnd() * 0.15));
       aCol[i * 3] = col[0];
       aCol[i * 3 + 1] = col[1];
       aCol[i * 3 + 2] = col[2];
@@ -279,10 +309,14 @@ function createMaterial(px, ripple) {
     uniforms: {
       uTime: { value: 0 },
       uPx: { value: px },
-      uLearn: { value: ripple ? 2 : 0.3 },
-      uScatter: { value: 1 },
-      uOpacity: { value: 0 },
+      uLearn: { value: ripple ? 2 : 0.52 },
+      uScatter: { value: 0 },
+      uOpacity: { value: ripple ? 0 : 1 },
       uRipple: { value: ripple ? 1 : 0 },
+      uSize: { value: ripple ? 0.72 : 1 },
+      uSolid: { value: ripple ? 1 : 0 },
+      uHole: { value: new Vector4(0, 0, 1, 1) },
+      uHoleAmt: { value: 0 },
     },
   });
 }
@@ -317,8 +351,8 @@ export default function ParticleBrainCanvas({ publicView = true }) {
     const camera = new PerspectiveCamera(FOV, 1, 0.1, 50);
     camera.position.z = CAM_Z;
 
-    const brainGeo = createBrainGeometry(mobile ? 9000 : 16000);
-    const printGeo = createFingerprintGeometry(mobile ? 11000 : 24000);
+    const brainGeo = createBrainGeometry(mobile ? 5500 : 10000);
+    const printGeo = createFingerprintGeometry(mobile ? 7500 : 14000);
     const brainMat = createMaterial(1, false);
     const printMat = createMaterial(1, true);
     const brain = new Points(brainGeo, brainMat);
@@ -361,6 +395,19 @@ export default function ParticleBrainCanvas({ publicView = true }) {
       };
     };
 
+    // Readable-copy zone (hero text + CTAs): particles feather out behind it
+    const clearOf = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) return null;
+      return {
+        cx: r.left + window.scrollX + r.width / 2,
+        cy: r.top + window.scrollY + r.height / 2,
+        hw: Math.min(r.width / 2, 460),
+        hh: r.height / 2,
+      };
+    };
+
     const num = (el, name, fallback) => {
       const v = parseFloat(el.getAttribute(name));
       return Number.isFinite(v) ? v : fallback;
@@ -379,6 +426,7 @@ export default function ParticleBrainCanvas({ publicView = true }) {
           bl: num(el, 'data-bl', 0.45),
           isPrint,
           box: boxOf(isPrint ? el.querySelector('[data-print]') : el.querySelector('[data-slot]')),
+          clear: clearOf(el.querySelector('[data-clear]')),
         };
       });
     };
@@ -386,8 +434,12 @@ export default function ParticleBrainCanvas({ publicView = true }) {
     // Scroll state
     let scrollY = window.scrollY;
     let lenis = null;
+    let scrollEndTimer = 0;
     const onScroll = () => {
       scrollY = lenis ? lenis.scroll : window.scrollY;
+      // Rect lookups happen once scrolling settles, never per frame
+      window.clearTimeout(scrollEndTimer);
+      scrollEndTimer = window.setTimeout(measure, 160);
       if (reduced) {
         frame(1);
       }
@@ -413,10 +465,10 @@ export default function ParticleBrainCanvas({ publicView = true }) {
       x: 0,
       y: 0,
       scale: 1,
-      op: 0,
-      scatter: 1,
+      op: 1,
+      scatter: 0,
       rot: -1.3,
-      learn: 0.3,
+      learn: 0.52,
       born: 0,
       printX: 0,
       printY: 0,
@@ -426,7 +478,7 @@ export default function ParticleBrainCanvas({ publicView = true }) {
       tpx: 0,
       tpy: 0,
       t: 0,
-      intro: 0,
+      intro: 1,
       init: false,
       printInit: false,
     };
@@ -488,7 +540,7 @@ export default function ParticleBrainCanvas({ publicView = true }) {
         tx = wa.x + (wb.x - wa.x) * e;
         ty = wa.y + (wb.y - wa.y) * e;
         ts = wa.s + (wb.s - wa.s) * e;
-        tsc = Math.sin(Math.PI * e) * 0.8;
+        tsc = Math.sin(Math.PI * e) * 0.28;
         top = A.o + (B.o - A.o) * e;
         rotT = A.r + (B.r - A.r) * e;
         learnT = A.lv + (B.lv - A.lv) * e;
@@ -499,9 +551,9 @@ export default function ParticleBrainCanvas({ publicView = true }) {
         ty = wa.y;
         ts = wa.s;
         top = A.o * (1 - clamp01(e / 0.65));
-        tsc = hasNext ? e * 0.8 : e;
+        tsc = hasNext ? e * 0.28 : e * 0.28;
         rotT = A.r;
-        learnT = A.lv + (B.lv - A.lv) * e;
+        learnT = hasNext ? A.lv + (B.lv - A.lv) * e : 1;
         brainBox = wa;
       } else if (bBrain) {
         const wb = toWorld(bBrain);
@@ -509,7 +561,7 @@ export default function ParticleBrainCanvas({ publicView = true }) {
         ty = wb.y;
         ts = wb.s;
         top = B.o * e;
-        tsc = 1 - e;
+        tsc = (1 - e) * 0.28;
         rotT = B.r;
         learnT = B.lv;
         brainBox = wb;
@@ -593,6 +645,15 @@ export default function ParticleBrainCanvas({ publicView = true }) {
         brainMat.uniforms.uLearn.value = S.learn;
         brainMat.uniforms.uScatter.value = S.scatter;
         brainMat.uniforms.uOpacity.value = clamp01(S.op) * ci;
+        // Feather brain behind hero copy while the hero section owns the screen
+        const cs = e < 0.5 ? A.clear : B.clear;
+        const csAmt = cs ? (e < 0.5 ? 1 - smooth(e / 0.5) : smooth((e - 0.5) / 0.5)) : 0;
+        if (cs && csAmt > 0.001) {
+          const cc = canvasY + (KH * vh) / 2;
+          const u = unitsPerPx();
+          brainMat.uniforms.uHole.value.set((cs.cx - vw / 2) * u, -(cs.cy - cc) * u, cs.hw * u, cs.hh * u);
+        }
+        brainMat.uniforms.uHoleAmt.value = csAmt * 0.92;
       }
       if (printVisible) {
         print.position.set(S.printX, S.printY, 0);
@@ -600,7 +661,7 @@ export default function ParticleBrainCanvas({ publicView = true }) {
         print.rotation.y = S.px * 0.12;
         print.rotation.x = S.py * 0.06;
         printMat.uniforms.uTime.value = t;
-        printMat.uniforms.uScatter.value = (1 - S.born) * 1.6;
+        printMat.uniforms.uScatter.value = (1 - S.born) * 0.7;
         printMat.uniforms.uOpacity.value = S.born;
       }
       renderer.render(scene, camera);
@@ -621,11 +682,12 @@ export default function ParticleBrainCanvas({ publicView = true }) {
 
     resize();
     measure();
+    frame(0.016);
 
     // Lenis smooth scroll (public view only, never under reduced motion)
     let tick = null;
     if (!reduced) {
-      lenis = new Lenis({ lerp: 0.1, smoothWheel: true });
+      lenis = new Lenis({ duration: 0.9, smoothWheel: true, wheelMultiplier: 1.0 });
       lenis.on('scroll', onScroll);
       tick = (time) => lenis.raf(time * 1000);
       gsap.ticker.add(tick);
@@ -648,8 +710,9 @@ export default function ParticleBrainCanvas({ publicView = true }) {
     const ro = new ResizeObserver(scheduleMeasure);
     ro.observe(document.body);
     const root = document.getElementById('root');
+    // Direct children only: deep subtree mutations (reel, folders) must not force layout reads
     const mo = new MutationObserver(scheduleMeasure);
-    if (root) mo.observe(root, { childList: true, subtree: true });
+    if (root) mo.observe(root, { childList: true, subtree: false });
 
     let loop = null;
     if (reduced) {
@@ -667,6 +730,7 @@ export default function ParticleBrainCanvas({ publicView = true }) {
 
     return () => {
       window.clearTimeout(remeasureTimer);
+      window.clearTimeout(scrollEndTimer);
       ro.disconnect();
       mo.disconnect();
       window.removeEventListener('scroll', onScroll);

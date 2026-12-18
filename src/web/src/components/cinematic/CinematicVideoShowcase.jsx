@@ -1,7 +1,5 @@
-import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-
-const VIDEO_SRC = '/media/hireloop-demo.mp4';
 
 const BENEFITS = [
   {
@@ -22,255 +20,339 @@ const BENEFITS = [
   },
 ];
 
-const STAGES = [
-  {
-    id: 'distill',
-    tag: '01',
-    title: 'DOM Distillation',
-    sub: 'The extension reads the form locally and keeps only the fields that matter.',
-  },
-  {
-    id: 'match',
-    tag: '02',
-    title: '50+ LinkedIn Match',
-    sub: 'Jobs are scored against your approved facts. Best fits rise to the top.',
-  },
-  {
-    id: 'autofill',
-    tag: '03',
-    title: 'One-Click HITL Autofill',
-    sub: 'Fields fill in. Uncertain answers wait for your Tab. Submit stays yours.',
-  },
+const SCENE_MS = 5200;
+const FADE_MS = 700;
+
+const SCENES = [
+  { id: 'cut', label: 'The problem' },
+  { id: 'memory', label: 'Verified facts' },
+  { id: 'vault', label: 'Document Vault' },
+  { id: 'portal', label: 'Career Portal' },
+  { id: 'autofill', label: 'Autofill' },
 ];
 
-function StageDistill() {
-  const nodes = [
-    '<form class="application">',
-    '  <div data-noise>…</div>',
-    '  <input name="full_name">',
-    '  <div data-tracking>…</div>',
-    '  <input type="email">',
-    '  <shadow-root> <input name="phone">',
-    '  <input type="file" accept=".pdf">',
-  ];
-  const kept = new Set([2, 4, 5, 6]);
+const VAULT_FACTS = ['Full name', 'Email', 'Phone', 'Resume PDF'];
+
+function Words({ text, className = '', step = 90, start = 0 }) {
+  return text.split(' ').map((word, i) => (
+    <span key={`${word}-${i}`} className={`hl-rs-mask ${className}`}>
+      <span className="hl-rs-word" style={{ animationDelay: `${start + i * step}ms` }}>
+        {word}
+      </span>
+      {' '}
+    </span>
+  ));
+}
+
+function SceneCut() {
   return (
-    <div className="grid h-full grid-cols-1 gap-4 p-5 sm:grid-cols-2 sm:p-8">
-      <div className="rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[11.5px] leading-[1.9] text-[#f4efe2]/60">
-        {nodes.map((line, i) => (
-          <div
-            key={line}
-            className={kept.has(i) ? 'text-[#D9FE9A]' : 'opacity-40 line-through'}
-          >
-            {line}
-          </div>
+    <div className="absolute inset-0 flex items-center px-[7cqw]">
+      <div aria-hidden="true" className="hl-rs-glow hl-rs-glow-a" />
+      <div aria-hidden="true" className="hl-rs-glow hl-rs-glow-b" />
+      <h3 className="relative max-w-[17ch] text-[7.2cqw] leading-[0.98] font-semibold tracking-[-0.05em] text-[#f4efe2]">
+        <Words text="Your career history" className="text-[#f4efe294]" />
+        <Words text="shouldn't live in" className="text-[#f4efe294]" start={320} />
+        <Words text="50 tabs." start={640} step={160} />
+      </h3>
+    </div>
+  );
+}
+
+function SceneMemory() {
+  return (
+    <div className="absolute inset-0">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 400 225"
+        className="absolute top-1/2 right-[2%] h-[118%] w-auto -translate-y-1/2"
+      >
+        {[18, 32, 46, 60, 74, 88, 102].map((r, i) => (
+          <ellipse
+            key={r}
+            cx="200"
+            cy="112"
+            rx={r * 0.84}
+            ry={r}
+            fill="none"
+            stroke={i % 2 ? '#B5C27A' : '#D9FE9A'}
+            strokeWidth="1.1"
+            className="hl-rs-ring"
+            style={{ animationDelay: `${i * 130}ms`, opacity: 1 - i * 0.09 }}
+          />
         ))}
-      </div>
-      <div className="flex flex-col justify-center gap-3">
-        <p className="font-mono text-[11px] tracking-[0.2em] text-[#7FB59A] uppercase">
-          Distilled locally
-        </p>
-        {['Full name', 'Email', 'Phone (Shadow DOM)', 'Resume PDF'].map((f) => (
-          <div
-            key={f}
-            className="hl-reel-in rounded-xl border border-[#D9FE9A]/30 bg-[#D9FE9A]/10 px-4 py-2.5 text-[14px] font-semibold text-[#f4efe2]"
-          >
-            {f}
-          </div>
-        ))}
+      </svg>
+      <div className="relative flex h-full items-center px-[7cqw]">
+        <h3 className="max-w-[14ch] text-[6.2cqw] leading-[1] font-semibold tracking-[-0.05em] text-[#f4efe2]">
+          <Words text="This one remembers" className="text-[#f4efe294]" />
+          <Words text="every verified fact." start={360} />
+        </h3>
       </div>
     </div>
   );
 }
 
-function StageMatch() {
-  const jobs = [
-    { role: 'Software Engineer', co: 'LinkedIn Jobs', score: 95 },
-    { role: 'Backend Developer', co: 'LinkedIn Jobs', score: 88 },
-    { role: 'Platform Engineer', co: 'LinkedIn Jobs', score: 81 },
-    { role: 'Data Engineer', co: 'LinkedIn Jobs', score: 74 },
-  ];
+function SceneVault() {
   return (
-    <div className="flex h-full flex-col justify-center gap-2.5 p-5 sm:p-8">
-      <p className="font-mono text-[11px] tracking-[0.2em] text-[#7FB59A] uppercase">
-        50+ jobs ranked by fit
-      </p>
-      {jobs.map((job) => (
-        <div
-          key={job.role}
-          className="hl-reel-in flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3"
-        >
-          <div className="min-w-0">
-            <p className="truncate text-[14px] font-semibold text-[#f4efe2]">{job.role}</p>
-            <p className="font-mono text-[11px] text-[#f4efe2]/50">{job.co}</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2.5">
-            <div className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-white/10 sm:block">
-              <div
-                className="h-full rounded-full bg-[#D9FE9A]"
-                style={{ width: `${job.score}%` }}
-              />
+    <div className="absolute inset-0 flex items-center justify-center [perspective:1400px]">
+      <div className="hl-rs-tilt relative aspect-[16/10] w-[66%] overflow-hidden rounded-[1.4cqw] border border-[#f4efe2]/14 bg-[#0a1410]/90 shadow-[0_5cqw_9cqw_-3cqw_rgba(0,0,0,0.85)]">
+        <div className="flex items-center gap-[0.6cqw] border-b border-[#f4efe2]/10 px-[1.4cqw] py-[1cqw]">
+          <span className="h-[0.8cqw] w-[0.8cqw] rounded-full bg-[#f4efe2]/20" />
+          <span className="h-[0.8cqw] w-[0.8cqw] rounded-full bg-[#f4efe2]/20" />
+          <span className="h-[0.8cqw] w-[0.8cqw] rounded-full bg-[#f4efe2]/20" />
+          <span className="ml-[1.4cqw] rounded-full bg-[#f4efe2]/8 px-[1.2cqw] py-[0.3cqw] font-mono text-[1.1cqw] text-[#f4efe2]/55">
+            hireloop.ai / vault
+          </span>
+        </div>
+        <div className="grid grid-cols-[1fr_1fr] gap-[3cqw] p-[2.2cqw]">
+          <div>
+            <p className="font-mono text-[1.05cqw] tracking-[0.18em] text-[#7FB59A] uppercase">
+              Document Vault
+            </p>
+            <div className="mt-[1.2cqw] space-y-[0.9cqw]">
+              {VAULT_FACTS.map((f, i) => (
+                <div
+                  key={f}
+                  className="hl-rs-fact flex items-center justify-between rounded-[0.7cqw] border border-[#D9FE9A]/25 bg-[#D9FE9A]/8 px-[1.2cqw] py-[0.9cqw] text-[1.55cqw] font-medium text-[#f4efe2]"
+                  style={{ animationDelay: `${500 + i * 380}ms` }}
+                >
+                  <span>{f}</span>
+                  <span className="font-mono text-[1.05cqw] text-[#D9FE9A]">verified</span>
+                </div>
+              ))}
             </div>
-            <span className="font-mono text-[12px] text-[#D9FE9A] tabular-nums">
-              {job.score}%
-            </span>
+          </div>
+          <div>
+            <p className="font-mono text-[1.05cqw] tracking-[0.18em] text-[#f4efe2]/45 uppercase">
+              Application form
+            </p>
+            <div className="mt-[1.2cqw] space-y-[0.9cqw]">
+              {VAULT_FACTS.map((f, i) => (
+                <div
+                  key={f}
+                  className="relative h-[3.5cqw] rounded-[0.7cqw] border border-[#f4efe2]/12 bg-[#f4efe2]/4"
+                >
+                  <span
+                    className="hl-rs-fill absolute inset-y-[0.9cqw] left-[1.2cqw] rounded-full bg-[#D9FE9A]/70"
+                    style={{ animationDelay: `${1100 + i * 380}ms`, width: `${46 + ((i * 17) % 30)}%` }}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-      ))}
-    </div>
-  );
-}
-
-function StageAutofill() {
-  const fields = [
-    { label: 'Full name', value: 'Filled from your vault', state: 'ok' },
-    { label: 'Email', value: 'Filled from your vault', state: 'ok' },
-    { label: 'Why this role?', value: 'Tab to accept suggestion', state: 'ghost' },
-  ];
-  return (
-    <div className="flex h-full flex-col justify-center gap-3 p-5 sm:p-8">
-      {fields.map((f) => (
-        <div key={f.label} className="hl-reel-in">
-          <p className="mb-1 font-mono text-[10.5px] tracking-[0.16em] text-[#f4efe2]/50 uppercase">
-            {f.label}
-          </p>
-          <div
-            className={`rounded-xl border px-4 py-2.5 text-[14px] ${
-              f.state === 'ok'
-                ? 'border-[#7FB59A]/50 bg-[#17663d]/30 text-[#f4efe2]'
-                : 'border-dashed border-white/25 text-[#f4efe2]/45 italic'
-            }`}
-          >
-            {f.value}
-          </div>
-        </div>
-      ))}
-      <div className="mt-1 flex items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3">
-        <span className="text-[13px] text-[#f4efe2]/70">Submit stays with you</span>
-        <span className="rounded-full bg-white/10 px-3 py-1 font-mono text-[11px] text-[#f4efe2]/60">
-          Waiting for review
-        </span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 100 60"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        >
+          {VAULT_FACTS.map((f, i) => (
+            <path
+              key={f}
+              d={`M44 ${22 + i * 8.6} C 50 ${22 + i * 8.6}, 52 ${22 + i * 8.6}, 58 ${22 + i * 8.6}`}
+              fill="none"
+              stroke="#D9FE9A"
+              strokeWidth="0.35"
+              strokeLinecap="round"
+              pathLength="1"
+              className="hl-rs-thread"
+              style={{ animationDelay: `${900 + i * 380}ms` }}
+            />
+          ))}
+        </svg>
       </div>
     </div>
   );
 }
 
-function DemoReel({ playing }) {
-  const [stage, setStage] = useState(0);
+const PORTAL_ROWS = [
+  { role: 'Staff Platform Engineer', score: 96, from: 2, to: 0 },
+  { role: 'Backend Engineer', score: 91, from: 0, to: 1 },
+  { role: 'Software Engineer', score: 88, from: 1, to: 2 },
+];
+
+function ScenePortal() {
+  const ROW = 6.6; // cqw per row slot
+  return (
+    <div className="absolute inset-0 flex items-center justify-center [perspective:1400px]">
+      <div className="hl-rs-tilt-r w-[58%] overflow-hidden rounded-[1.4cqw] border border-[#f4efe2]/14 bg-[#0a1410]/92 shadow-[0_5cqw_9cqw_-3cqw_rgba(0,0,0,0.85)]">
+        <div className="flex items-center justify-between border-b border-[#f4efe2]/10 px-[2cqw] py-[1.2cqw]">
+          <p className="font-mono text-[1.1cqw] tracking-[0.18em] text-[#7FB59A] uppercase">
+            Career Portal
+          </p>
+          <p className="font-mono text-[1.1cqw] text-[#f4efe2]/55">
+            <span className="hl-rs-count text-[#D9FE9A] tabular-nums" />
+            {' '}LinkedIn jobs ranked
+          </p>
+        </div>
+        <div className="relative m-[2cqw]" style={{ height: `${ROW * 3}cqw` }}>
+          {PORTAL_ROWS.map((row) => (
+            <div
+              key={row.role}
+              className="hl-rs-rank absolute inset-x-0 flex items-center justify-between rounded-[0.8cqw] border border-[#f4efe2]/10 bg-[#f4efe2]/4 px-[1.6cqw]"
+              style={{
+                top: 0,
+                height: `${ROW - 1}cqw`,
+                '--from': `${row.from * ROW}cqw`,
+                '--to': `${row.to * ROW}cqw`,
+              }}
+            >
+              <span className="text-[1.7cqw] font-medium text-[#f4efe2]">{row.role}</span>
+              <span className="flex items-center gap-[1.4cqw]">
+                <span className="h-[0.5cqw] w-[10cqw] overflow-hidden rounded-full bg-[#f4efe2]/12">
+                  <span
+                    className="hl-rs-bar block h-full rounded-full bg-[#D9FE9A]"
+                    style={{ width: `${row.score}%` }}
+                  />
+                </span>
+                <span className="w-[4.2cqw] text-right font-mono text-[1.7cqw] font-medium text-[#D9FE9A] tabular-nums">
+                  {row.score}%
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SceneAutofill() {
+  const fields = [
+    ['Full name', 'Parth Lalit'],
+    ['Email', 'parth@hireloop.ai'],
+    ['Phone', '+91 98•• •••• 21'],
+  ];
+  return (
+    <div className="absolute inset-0 flex items-center justify-center gap-[4cqw] px-[6cqw]">
+      <div className="hl-rs-tilt w-[40%] overflow-hidden rounded-[1.4cqw] border border-[#f4efe2]/14 bg-[#0a1410]/92 p-[2cqw] shadow-[0_5cqw_9cqw_-3cqw_rgba(0,0,0,0.85)]">
+        <p className="font-mono text-[1.05cqw] tracking-[0.18em] text-[#f4efe2]/45 uppercase">
+          Apply · Greenhouse
+        </p>
+        <div className="mt-[1.4cqw] space-y-[1cqw]">
+          {fields.map(([label, value], i) => (
+            <div key={label}>
+              <p className="text-[1.05cqw] text-[#f4efe2]/50">{label}</p>
+              <div className="mt-[0.3cqw] overflow-hidden rounded-[0.6cqw] border border-[#7FB59A]/35 bg-[#17663d]/25 px-[1.1cqw] py-[0.7cqw]">
+                <span
+                  className="hl-rs-type block whitespace-nowrap text-[1.5cqw] text-[#f4efe2]"
+                  style={{ animationDelay: `${450 + i * 420}ms` }}
+                >
+                  {value}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="mt-[1.6cqw] flex items-center justify-between">
+          <span className="rounded-[0.6cqw] border border-[#f4efe2]/14 px-[1.6cqw] py-[0.7cqw] text-[1.3cqw] text-[#f4efe2]/35">
+            Submit
+          </span>
+          <span className="hl-rs-pop rounded-full border border-[#D9FE9A]/45 bg-[#D9FE9A]/10 px-[1.2cqw] py-[0.5cqw] font-mono text-[1.05cqw] text-[#D9FE9A]">
+            HITL · you press Submit
+          </span>
+        </div>
+      </div>
+      <div className="max-w-[34%]">
+        <p className="hl-rs-pop font-mono text-[6.4cqw] leading-none font-semibold tracking-[-0.04em] text-[#D9FE9A] tabular-nums" style={{ animationDelay: '300ms' }}>
+          {'<15ms'}
+        </p>
+        <p className="mt-[1.2cqw] text-[3cqw] leading-[1.05] font-semibold tracking-[-0.04em] text-[#f4efe2]">
+          <Words text="Submit stays yours." start={900} />
+        </p>
+      </div>
+    </div>
+  );
+}
+
+const SCENE_VIEWS = {
+  cut: SceneCut,
+  memory: SceneMemory,
+  vault: SceneVault,
+  portal: ScenePortal,
+  autofill: SceneAutofill,
+};
+
+export default function CinematicVideoShowcase() {
+  const [scene, setScene] = useState(0);
+  const [leaving, setLeaving] = useState(null);
+  const [playing, setPlaying] = useState(
+    () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  );
+  const currentRef = useRef(0);
 
   useEffect(() => {
     if (!playing) {
       return undefined;
     }
+    let clearTimer = 0;
     const timer = window.setInterval(() => {
-      setStage((prev) => (prev + 1) % STAGES.length);
-    }, 4200);
-    return () => window.clearInterval(timer);
+      const prev = currentRef.current;
+      const next = (prev + 1) % SCENES.length;
+      currentRef.current = next;
+      setLeaving(prev);
+      setScene(next);
+      window.clearTimeout(clearTimer);
+      clearTimer = window.setTimeout(() => setLeaving(null), FADE_MS);
+    }, SCENE_MS);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(clearTimer);
+    };
   }, [playing]);
 
-  const current = STAGES[stage];
-
-  return (
-    <div className="absolute inset-0 flex flex-col bg-gradient-to-br from-[#062014] via-[#03110c] to-[#0a2a1a]">
-      <div className="flex flex-wrap gap-2 px-5 pt-5 sm:px-8 sm:pt-7">
-        {STAGES.map((s, i) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => setStage(i)}
-            aria-pressed={i === stage}
-            className={`cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-[11px] tracking-[0.08em] transition-colors ${
-              i === stage
-                ? 'border-[#D9FE9A] bg-[#D9FE9A] text-[#03110c]'
-                : 'border-white/15 text-[#f4efe2]/60 hover:text-[#f4efe2]'
-            }`}
-          >
-            {s.tag} {s.title}
-          </button>
-        ))}
+  const renderScene = (index, phase) => {
+    const View = SCENE_VIEWS[SCENES[index].id];
+    return (
+      <div
+        key={`${SCENES[index].id}-${phase}`}
+        className={phase === 'in' ? 'hl-rs-in absolute inset-0' : 'hl-rs-out absolute inset-0'}
+        aria-hidden={phase === 'out' ? 'true' : undefined}
+      >
+        <View />
       </div>
-      <div key={current.id} className="hl-reel-in min-h-0 flex-1 overflow-hidden">
-        {current.id === 'distill' && <StageDistill />}
-        {current.id === 'match' && <StageMatch />}
-        {current.id === 'autofill' && <StageAutofill />}
-      </div>
-      <p className="px-5 pb-16 text-[13px] text-[#f4efe2]/65 sm:px-8 sm:pb-[72px]">
-        {current.sub}
-      </p>
-    </div>
-  );
-}
-
-export default function CinematicVideoShowcase() {
-  const videoRef = useRef(null);
-  const [failed, setFailed] = useState(false);
-  const [muted, setMuted] = useState(true);
-  const [playing, setPlaying] = useState(true);
-
-  function toggleSound() {
-    const video = videoRef.current;
-    const next = !muted;
-    setMuted(next);
-    if (video) {
-      video.muted = next;
-      if (!next) {
-        video.play().catch(() => {});
-      }
-    }
-  }
-
-  function togglePlay() {
-    const video = videoRef.current;
-    if (!failed && video) {
-      if (video.paused) {
-        video.play().catch(() => {});
-      } else {
-        video.pause();
-      }
-    }
-    setPlaying((prev) => !prev);
-  }
+    );
+  };
 
   return (
     <div>
-      <div className="relative aspect-video w-full overflow-hidden rounded-[28px] border border-white/10 bg-[#020a07] shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)] sm:rounded-[36px]">
-        {failed ? (
-          <DemoReel playing={playing} />
-        ) : (
-          <video
-            ref={videoRef}
-            className="absolute inset-0 h-full w-full object-cover"
-            src={VIDEO_SRC}
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="metadata"
-            aria-label="HireLoop AI product demo"
-            onError={() => setFailed(true)}
-          />
-        )}
+      <div
+        role="region"
+        aria-label="HireLoop product film"
+        data-playing={playing ? 'true' : 'false'}
+        className="hl-reel relative aspect-video w-full overflow-hidden rounded-[28px] border border-[#f4efe2]/10 bg-[#020b07] shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)] [container-type:inline-size] sm:rounded-[32px]"
+      >
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[radial-gradient(ellipse_80%_70%_at_30%_20%,#0b3a24_0%,#04150d_55%,#020b07_100%)]"
+        />
+        {leaving !== null && leaving !== scene && renderScene(leaving, 'out')}
+        {renderScene(scene, 'in')}
 
-        {!failed && (
-          <button
-            type="button"
-            onClick={toggleSound}
-            className="absolute bottom-4 left-4 inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/20 bg-[#03110c]/60 px-4 py-2.5 text-[13px] font-semibold text-[#f4efe2] backdrop-blur-md hover:bg-[#03110c]/80 sm:bottom-6 sm:left-6"
-          >
-            {muted ? (
-              <Volume2 className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <VolumeX className="h-4 w-4" aria-hidden="true" />
-            )}
-            <span>{muted ? 'Play with sound' : 'Mute'}</span>
-          </button>
-        )}
+        <div className="absolute bottom-[2.2cqw] left-[2.4cqw] flex items-center gap-[1.2cqw] rounded-full border border-[#f4efe2]/14 bg-[#03110c]/70 px-[1.6cqw] py-[0.8cqw] backdrop-blur-md">
+          <span className="font-mono text-[1.15cqw] text-[#D9FE9A] tabular-nums">
+            {String(scene + 1).padStart(2, '0')} / {String(SCENES.length).padStart(2, '0')}
+          </span>
+          <span className="flex items-center gap-[0.4cqw]" aria-hidden="true">
+            {SCENES.map((s, i) => (
+              <span
+                key={s.id}
+                className={`h-[0.4cqw] rounded-full transition-[width,background-color] duration-500 ${
+                  i === scene ? 'w-[2.4cqw] bg-[#D9FE9A]' : 'w-[0.8cqw] bg-[#f4efe2]/25'
+                }`}
+              />
+            ))}
+          </span>
+          <span className="hidden text-[1.2cqw] text-[#f4efe2]/70 sm:inline">
+            {SCENES[scene].label}
+          </span>
+        </div>
 
         <button
           type="button"
-          onClick={togglePlay}
-          aria-label={playing ? 'Pause demo' : 'Play demo'}
-          className="absolute right-4 bottom-4 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-[#03110c]/60 text-[#f4efe2] backdrop-blur-md hover:bg-[#03110c]/80 sm:right-6 sm:bottom-6"
+          onClick={() => setPlaying((prev) => !prev)}
+          aria-label={playing ? 'Pause film' : 'Play film'}
+          className="hl-press absolute right-[2.4cqw] bottom-[2cqw] inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#f4efe2]/20 bg-[#03110c]/75 text-[#f4efe2] backdrop-blur-md transition-colors hover:border-[#D9FE9A]/60 hover:text-[#D9FE9A] sm:h-11 sm:w-11"
         >
           {playing ? (
             <Pause className="h-4 w-4" aria-hidden="true" />
@@ -286,7 +368,9 @@ export default function CinematicVideoShowcase() {
             <h3 className="text-[clamp(19px,1.5vw,22px)] leading-[1.2] font-semibold tracking-[-0.025em] text-[#f4efe2]">
               {b.title}
             </h3>
-            <p className="mt-2 text-[14px] leading-[1.5] text-[#f4efe2]/60">{b.body}</p>
+            <p className="mt-2 text-[14px] leading-[1.5] text-[#f4efe2]/60">
+              {b.body}
+            </p>
           </li>
         ))}
       </ul>

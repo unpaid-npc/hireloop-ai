@@ -1307,7 +1307,7 @@ export default function FindJobsTab({
                 <button
                   type="button"
                   onClick={handleUseResumeSkills}
-                  className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11.5px] text-[#2b59d1] hover:bg-[#cfdaf5]/45"
+                  className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11.5px] text-[#D9FE9A] hover:bg-[#f4efe2]/[0.07]"
                 >
                   <Sparkles className="h-3 w-3" aria-hidden="true" />
                   <span>Use resume skills</span>
@@ -1370,8 +1370,8 @@ export default function FindJobsTab({
                       onClick={() => handleSelectExperienceTrack(lvl.id)}
                       className={`hl-press flex-1 cursor-pointer rounded-[10px] px-3 py-1.5 font-mono text-[12px] whitespace-nowrap lg:flex-initial ${
                         active
-                          ? 'bg-[#242424] text-[#f6f3f1] shadow-xs'
-                          : 'text-[#4e4d4d] hover:text-[#242424]'
+                          ? 'hl-seg-on'
+                          : 'text-[#f4efe2]/68 hover:text-[#f4efe2]'
                       }`}
                     >
                       {lvl.label}
@@ -1392,10 +1392,10 @@ export default function FindJobsTab({
           </div>
 
           {/* Second Row: Single Slim Toolbar (Source Dropdown + Open Portal Menu) */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#242424]/10 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#f4efe2]/10 pt-3">
             <div className="flex max-w-full flex-wrap items-center gap-2.5">
-              <label className="inline-flex max-w-full items-center gap-2 font-mono text-[12px] text-[#4e4d4d]">
-                <span className="shrink-0 text-[#797776]">Source</span>
+              <label className="inline-flex max-w-full items-center gap-2 font-mono text-[12px] text-[#f4efe2]/75">
+                <span className="shrink-0 text-[#7FB59A]">Source</span>
                 <select
                   aria-label="Job search source"
                   value={sourceSelection}
@@ -1404,7 +1404,7 @@ export default function FindJobsTab({
                     setSourceSelection(e.target.value);
                     setSearchError(null);
                   }}
-                  className="hl-input-well max-w-full cursor-pointer truncate px-3 py-1.5 font-mono text-[12px] text-[#242424]"
+                  className="hl-input-well max-w-full cursor-pointer truncate px-3 py-1.5 font-mono text-[12px] text-[#f4efe2]"
                 >
                   <option value="all_portals">All Portals Combined</option>
                   <option value="google_jobs">All India (Google Jobs)</option>
@@ -1416,13 +1416,13 @@ export default function FindJobsTab({
                 </select>
               </label>
 
-              <label className="inline-flex items-center gap-2 font-mono text-[12px] text-[#4e4d4d]">
-                <span className="shrink-0 text-[#797776]">Max Jobs</span>
+              <label className="inline-flex items-center gap-2 font-mono text-[12px] text-[#f4efe2]/75">
+                <span className="shrink-0 text-[#7FB59A]">Max Jobs</span>
                 <select
                   aria-label="Max Jobs"
                   value={maxResults}
                   onChange={(e) => setMaxResults(Number(e.target.value))}
-                  className="hl-input-well hl-tabular cursor-pointer px-3 py-1.5 font-mono text-[12px] text-[#242424]"
+                  className="hl-input-well hl-tabular cursor-pointer px-3 py-1.5 font-mono text-[12px] text-[#f4efe2]"
                 >
                   {MAX_JOBS_OPTIONS.map((limitOpt) => (
                     <option key={limitOpt} value={limitOpt}>
@@ -1433,7 +1433,7 @@ export default function FindJobsTab({
               </label>
 
               {sourceSelection === 'top_companies' && (
-                <label className="inline-flex max-w-full items-center gap-1.5 font-mono text-[12px] text-[#4e4d4d]">
+                <label className="inline-flex max-w-full items-center gap-1.5 font-mono text-[12px] text-[#f4efe2]/75">
                   <span className="sr-only">Company group</span>
                   <select
                     aria-label="Company group"
@@ -1483,16 +1483,16 @@ export default function FindJobsTab({
                       target="_blank"
                       rel="noreferrer"
                       onClick={() => setOpenPortalMenu(false)}
-                      className="hl-press flex items-center justify-between rounded-[12px] px-3 py-2 font-mono text-[12px] text-[#242424] hover:bg-[#cfdaf5]/50"
+                      className="hl-press flex items-center justify-between rounded-[12px] px-3 py-2 font-mono text-[12px] text-[#f4efe2]/90 hover:bg-[#f4efe2]/[0.07] hover:text-[#D9FE9A]"
                     >
                       <span>{item.platform}</span>
                       <ExternalLink
-                        className="h-3 w-3 shrink-0 text-[#797776]"
+                        className="h-3 w-3 shrink-0 text-[#7FB59A]"
                         aria-hidden="true"
                       />
                     </a>
                   ))}
-                  <div className="my-1 border-t border-[#242424]/10" />
+                  <div className="my-1 border-t border-[#f4efe2]/12" />
                   <button
                     type="button"
                     role="menuitem"
@@ -1500,11 +1500,11 @@ export default function FindJobsTab({
                       setOpenPortalMenu(false);
                       setImportModalOpen(true);
                     }}
-                    className="hl-press flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left font-mono text-[12px] text-[#242424] hover:bg-[#cfdaf5]/50"
+                    className="hl-press flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left font-mono text-[12px] text-[#f4efe2] hover:bg-[#f4efe2]/[0.07]"
                   >
                     <span>Import LinkedIn JSON / CSV</span>
                     <UploadCloud
-                      className="h-3.5 w-3.5 shrink-0 text-[#2b59d1]"
+                      className="h-3.5 w-3.5 shrink-0 text-[#D9FE9A]"
                       aria-hidden="true"
                     />
                   </button>
@@ -1515,7 +1515,7 @@ export default function FindJobsTab({
                       setOpenPortalMenu(false);
                       onJumpToPasteJd();
                     }}
-                    className="hl-press flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left font-mono text-[12px] text-[#2b59d1] hover:bg-[#cfdaf5]/50"
+                    className="hl-press flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left font-mono text-[12px] text-[#D9FE9A] hover:bg-[#f4efe2]/[0.07]"
                   >
                     <span>Paste LinkedIn JD -&gt; Job Fit</span>
                     <ArrowRight
@@ -1533,10 +1533,10 @@ export default function FindJobsTab({
             <div
               role="status"
               aria-live="polite"
-              className="hl-panel-fade flex items-center gap-2.5 rounded-[16px] border border-[#2b59d1]/30 bg-[#cfdaf5]/38 px-4 py-2.5 font-mono text-[12.5px] text-[#242424]"
+              className="hl-panel-fade flex items-center gap-2.5 rounded-[16px] border border-[#7FB59A]/35 bg-[#f4efe2]/[0.05] px-4 py-2.5 font-mono text-[12.5px] text-[#f4efe2]"
             >
               <Loader2
-                className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2b59d1]"
+                className="h-3.5 w-3.5 shrink-0 animate-spin text-[#D9FE9A]"
                 aria-hidden="true"
               />
               <span>Fetching live LinkedIn jobs (usually 30-75s)...</span>
@@ -1545,7 +1545,7 @@ export default function FindJobsTab({
 
           {/* Calm 1-Line Note When Selected Broad Source Key Is Not Configured */}
           {showMissingKeyNotice && (
-            <div className="hl-panel-fade flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#242424]/12 bg-[#cfdaf5]/38 px-4 py-2.5 font-mono text-[12px] text-[#242424]">
+            <div className="hl-panel-fade flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#7FB59A]/30 bg-[#f4efe2]/[0.05] px-4 py-2.5 font-mono text-[12px] text-[#f4efe2]">
               <span className="min-w-0 [overflow-wrap:anywhere]">
                 {sourceSelection === 'apify_linkedin' ? (
                   <>
@@ -1573,7 +1573,7 @@ export default function FindJobsTab({
           {sourceSelection === 'custom_url' && (
             <div className="hl-portal-well hl-panel-fade space-y-3 p-4">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-mono text-[11px] text-[#797776] uppercase">
+                <span className="font-mono text-[11px] text-[#7FB59A] uppercase">
                   Quick pick:
                 </span>
                 {[
@@ -1588,7 +1588,7 @@ export default function FindJobsTab({
                       setCustomUrl(preset.url);
                       setCustomProvider(preset.provider);
                     }}
-                    className="hl-press cursor-pointer rounded-full border border-[#242424]/14 bg-[#fcfbfa] px-2.5 py-0.5 font-mono text-[11px] text-[#4e4d4d] hover:border-[#242424] hover:text-[#242424]"
+                    className="hl-press cursor-pointer rounded-full border border-[#f4efe2]/15 bg-[#f4efe2]/[0.04] px-2.5 py-0.5 font-mono text-[11px] text-[#f4efe2]/80 hover:border-[#f4efe2]/30 hover:text-[#D9FE9A]"
                   >
                     {preset.company}
                   </button>
@@ -1628,7 +1628,7 @@ export default function FindJobsTab({
 
       {/* 2. Single Slim Results & Export Toolbar (Always Visible Above Job List) */}
       <div className="hl-portal-well flex min-h-[48px] flex-col gap-2.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 font-mono text-[12.5px] text-[#4e4d4d]">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 font-mono text-[12.5px] text-[#f4efe2]/72">
           <span
             className="hl-tabular max-w-full truncate"
             title={
@@ -1639,7 +1639,7 @@ export default function FindJobsTab({
           >
             {hasSearched ? (
               <>
-                <strong className="font-medium text-[#242424]">
+                <strong className="font-medium text-[#D9FE9A]">
                   {filteredJobsList.length}
                 </strong>{' '}
                 {filteredJobsList.length === 1 ? 'job' : 'jobs'}
@@ -1677,10 +1677,10 @@ export default function FindJobsTab({
             <span
               role="status"
               aria-live="polite"
-              className="hl-panel-fade inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#2b59d1]/30 bg-[#cfdaf5]/45 px-2.5 py-0.5 font-mono text-[11px] leading-tight text-[#242424]"
+              className="hl-panel-fade inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#7FB59A]/35 bg-[#f4efe2]/[0.05] px-2.5 py-0.5 font-mono text-[11px] leading-tight text-[#D9FE9A]"
             >
               <Loader2
-                className="h-3 w-3 shrink-0 animate-spin text-[#2b59d1]"
+                className="h-3 w-3 shrink-0 animate-spin text-[#D9FE9A]"
                 aria-hidden="true"
               />
               <span className="truncate">
@@ -1691,7 +1691,7 @@ export default function FindJobsTab({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[#4e4d4d]">
+          <label className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[#f4efe2]/72">
             <span className="sr-only">Minimum match score</span>
             <select
               aria-label="Minimum match score"
@@ -1723,7 +1723,7 @@ export default function FindJobsTab({
       </div>
 
       {searchError && (
-        <div className="hl-panel-fade rounded-[20px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-5 py-3.5 font-mono text-[13px] text-[#9b2226] [overflow-wrap:anywhere]">
+        <div className="hl-panel-fade rounded-[20px] border border-[#e5484d]/45 bg-[#e5484d]/15 px-5 py-3.5 font-mono text-[13px] text-[#fca5a5] [overflow-wrap:anywhere]">
           <p className="font-medium">{searchError.title}</p>
           <p className="mt-0.5">{searchError.message}</p>
         </div>
@@ -1745,7 +1745,7 @@ export default function FindJobsTab({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <p
                           title={job.title}
-                          className="line-clamp-2 font-mono text-[14.5px] leading-[1.35] font-medium text-[#242424] [overflow-wrap:anywhere]"
+                          className="line-clamp-2 font-mono text-[14.5px] leading-[1.35] font-medium text-[#f4efe2] [overflow-wrap:anywhere]"
                         >
                           {job.title}
                         </p>
@@ -1766,15 +1766,15 @@ export default function FindJobsTab({
                         )}
                       </div>
 
-                      <p className="mt-1 font-mono text-[12.5px] text-[#4e4d4d] [overflow-wrap:anywhere]">
-                        <span className="font-medium text-[#242424]">
+                      <p className="mt-1 font-mono text-[12.5px] text-[#f4efe2]/68 [overflow-wrap:anywhere]">
+                        <span className="font-medium text-[#f4efe2]">
                           {job.company}
                         </span>{' '}
                         &middot; <span>{job.location}</span>
                       </p>
                     </div>
 
-                    <div className="flex w-full shrink-0 flex-wrap items-center gap-2 border-t border-[#242424]/[0.07] pt-2.5 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0">
+                    <div className="flex w-full shrink-0 flex-wrap items-center gap-2 border-t border-[#f4efe2]/10 pt-2.5 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0">
                       {hasExternalUrl && (
                         <a
                           href={job.url}
@@ -1832,10 +1832,10 @@ export default function FindJobsTab({
 
           {filteredJobsList.length === 0 && (
             <div className="hl-portal-surface px-5 py-10 text-center">
-              <p className="hl-serif text-[20px] text-[#242424]">
+              <p className="hl-serif text-[20px] text-[#f4efe2]">
                 No roles matched this search right now
               </p>
-              <p className="mx-auto mt-1 max-w-[460px] font-mono text-[12.5px] text-[#4e4d4d]">
+              <p className="mx-auto mt-1 max-w-[460px] font-mono text-[12.5px] text-[#f4efe2]/68">
                 Try broadening the city to All India or viewing all open roles
                 without keyword filters.
               </p>
@@ -1843,10 +1843,10 @@ export default function FindJobsTab({
           )}
 
           {showBroadenCityButton && (
-            <div className="hl-portal-well flex flex-wrap items-center justify-between gap-3 px-5 py-3 font-mono text-[12.5px] text-[#4e4d4d]">
+            <div className="hl-portal-well flex flex-wrap items-center justify-between gap-3 px-5 py-3 font-mono text-[12.5px] text-[#f4efe2]/72">
               <span>
                 Want more options in{' '}
-                <strong className="font-medium text-[#242424]">
+                <strong className="font-medium text-[#f4efe2]">
                   {selectedCityObj.label}
                 </strong>
                 ?

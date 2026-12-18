@@ -488,7 +488,7 @@ export default function DraftOutreachModal({
 
   return (
     <div
-      className="hl-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-[#242424]/45 p-4 backdrop-blur-[3px]"
+      className="hl-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-[#020a07]/75 p-4 backdrop-blur-[4px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -502,19 +502,19 @@ export default function DraftOutreachModal({
         className="hl-modal-surface hl-modal-enter flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden p-5 sm:p-7"
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#242424]/10 pb-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[#f4efe2]/12 pb-4">
           <div className="min-w-0 flex-1">
             <p className="hl-eyebrow">Draft Cover Letter &amp; Outreach</p>
             <h3
               id="hl-draft-modal-title"
               title={`${job.title} · ${job.company}`}
-              className="mt-1 truncate text-[22px] text-[#242424]"
+              className="mt-1 truncate text-[22px] text-[#f4efe2]"
             >
               {job.title} &middot; {job.company}
             </h3>
-            <p className="mt-0.5 font-mono text-[12px] text-[#4e4d4d] [overflow-wrap:anywhere]">
+            <p className="mt-0.5 font-mono text-[12px] text-[#f4efe2]/70 [overflow-wrap:anywhere]">
               Grounded in{' '}
-              <strong className="font-medium text-[#242424]">
+              <strong className="font-medium text-[#D9FE9A]">
                 {resumeSourceLabel}
               </strong>
               {job.location ? ` · ${job.location}` : ''}
@@ -534,9 +534,9 @@ export default function DraftOutreachModal({
         </div>
 
         {/* Strictly Draft-Only Human-in-the-Loop Notice */}
-        <div className="mt-3.5 flex items-start gap-2.5 rounded-[16px] border border-[#2b59d1]/25 bg-[#cfdaf5]/42 px-4 py-2.5 font-mono text-[12px] text-[#242424]">
+        <div className="mt-3.5 flex items-start gap-2.5 rounded-[16px] border border-[#7FB59A]/30 bg-[#f4efe2]/[0.05] px-4 py-2.5 font-mono text-[12px] text-[#f4efe2]/90">
           <ShieldCheck
-            className="mt-0.5 h-4 w-4 shrink-0 text-[#2b59d1]"
+            className="mt-0.5 h-4 w-4 shrink-0 text-[#D9FE9A]"
             aria-hidden="true"
           />
           <span>
@@ -565,8 +565,8 @@ export default function DraftOutreachModal({
                   onClick={() => setActiveTab(tab.id)}
                   className={`hl-press inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-[12px] ${
                     selected
-                      ? 'bg-[#242424] text-[#f6f3f1] shadow-xs'
-                      : 'text-[#4e4d4d] hover:text-[#242424]'
+                      ? 'hl-seg-on'
+                      : 'text-[#f4efe2]/68 hover:text-[#f4efe2]'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -577,7 +577,7 @@ export default function DraftOutreachModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[11.5px] text-[#797776]">Tone</span>
+            <span className="font-mono text-[11.5px] text-[#7FB59A]">Tone</span>
             <div
               role="group"
               aria-label="Draft tone"
@@ -594,8 +594,8 @@ export default function DraftOutreachModal({
                     onClick={() => handleToneSelect(opt.id)}
                     className={`hl-press cursor-pointer rounded-full px-3 py-1 font-mono text-[11.5px] disabled:opacity-50 ${
                       active
-                        ? 'bg-[#2b59d1] text-white shadow-xs'
-                        : 'text-[#4e4d4d] hover:text-[#242424]'
+                        ? 'bg-[#D9714A] font-medium text-[#1a0b05] shadow-xs'
+                        : 'text-[#f4efe2]/68 hover:text-[#f4efe2]'
                     }`}
                   >
                     {opt.label}
@@ -609,14 +609,14 @@ export default function DraftOutreachModal({
         {/* Scrollable Body */}
         <div className="mt-3.5 min-h-0 flex-1 space-y-3.5 overflow-y-auto pr-1">
           {errorInfo && (
-            <div className="hl-panel-fade rounded-[18px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-4 py-3 font-mono text-[12.5px] text-[#9b2226] [overflow-wrap:anywhere]">
+            <div className="hl-panel-fade rounded-[18px] border border-[#e5484d]/45 bg-[#e5484d]/15 px-4 py-3 font-mono text-[12.5px] text-[#fca5a5] [overflow-wrap:anywhere]">
               <p className="font-medium">{errorInfo.title}</p>
               <p className="mt-0.5">{errorInfo.message}</p>
             </div>
           )}
 
           {warnings.length > 0 && !loading && (
-            <div className="hl-portal-well hl-panel-fade px-4 py-2.5 font-mono text-[11.5px] text-[#4e4d4d] [overflow-wrap:anywhere]">
+            <div className="hl-portal-well hl-panel-fade px-4 py-2.5 font-mono text-[11.5px] text-[#f4efe2]/75 [overflow-wrap:anywhere]">
               {warnings[0]}
             </div>
           )}
@@ -625,10 +625,10 @@ export default function DraftOutreachModal({
             <div
               role="status"
               aria-live="polite"
-              className="hl-portal-well flex flex-col items-center justify-center gap-2.5 py-12 font-mono text-[13px] text-[#4e4d4d]"
+              className="hl-portal-well flex flex-col items-center justify-center gap-2.5 py-12 font-mono text-[13px] text-[#f4efe2]/75"
             >
               <Loader2
-                className="h-5 w-5 animate-spin text-[#2b59d1]"
+                className="h-5 w-5 animate-spin text-[#D9FE9A]"
                 aria-hidden="true"
               />
               <span>Drafting resume-grounded cover letter and outreach...</span>
@@ -704,12 +704,12 @@ export default function DraftOutreachModal({
                 coverLetter.grounded_points.length > 0 && (
                   <div className="hl-portal-well p-3.5">
                     <p className="hl-eyebrow">Grounded Resume Evidence</p>
-                    <ul className="mt-2 space-y-1 font-mono text-[12px] text-[#4e4d4d]">
+                    <ul className="mt-2 space-y-1 font-mono text-[12px] text-[#f4efe2]/75">
                       {coverLetter.grounded_points.map((pt, idx) => (
                         <li key={idx} className="flex items-start gap-2">
                           <span
                             aria-hidden="true"
-                            className="shrink-0 text-[#2b59d1]"
+                            className="shrink-0 text-[#D9FE9A]"
                           >
                             &bull;
                           </span>
@@ -731,7 +731,7 @@ export default function DraftOutreachModal({
                   <label
                     htmlFor="hl-outreach-linkedin-dm"
                     className={`hl-eyebrow hl-tabular ${
-                      dmLength >= 420 ? 'text-[#92400e]' : ''
+                      dmLength >= 420 ? 'text-[#fde68a]' : ''
                     }`}
                   >
                     LinkedIn Connection / Recruiter Note ({dmLength}/
@@ -800,7 +800,7 @@ export default function DraftOutreachModal({
                 </div>
 
                 <label className="block">
-                  <span className="font-mono text-[11px] text-[#797776]">
+                  <span className="font-mono text-[11px] text-[#7FB59A]">
                     Subject
                   </span>
                   <input
@@ -818,7 +818,7 @@ export default function DraftOutreachModal({
                 </label>
 
                 <label className="block">
-                  <span className="font-mono text-[11px] text-[#797776]">
+                  <span className="font-mono text-[11px] text-[#7FB59A]">
                     Message Body
                   </span>
                   <textarea
@@ -840,12 +840,12 @@ export default function DraftOutreachModal({
                 outreach.talking_points.length > 0 && (
                   <div className="hl-portal-well p-3.5">
                     <p className="hl-eyebrow">Key Talking Points</p>
-                    <ul className="mt-2 space-y-1 font-mono text-[12px] text-[#4e4d4d]">
+                    <ul className="mt-2 space-y-1 font-mono text-[12px] text-[#f4efe2]/75">
                       {outreach.talking_points.map((pt, idx) => (
                         <li key={idx} className="flex items-start gap-2">
                           <span
                             aria-hidden="true"
-                            className="shrink-0 text-[#2b59d1]"
+                            className="shrink-0 text-[#D9FE9A]"
                           >
                             &bull;
                           </span>
@@ -862,7 +862,7 @@ export default function DraftOutreachModal({
         </div>
 
         {/* Footer Actions: Copy, Regenerate, Download Word (.docx) */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#242424]/10 pt-4">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#f4efe2]/12 pt-4">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"

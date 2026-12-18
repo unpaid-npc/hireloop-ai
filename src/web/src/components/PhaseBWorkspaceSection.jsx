@@ -191,7 +191,7 @@ function renderEvalBlockContent(value) {
       return null;
     }
     return (
-      <div className="space-y-1.5 font-mono text-[13px] leading-[1.55] text-[#4e4d4d] [overflow-wrap:anywhere]">
+      <div className="space-y-1.5 font-mono text-[13px] leading-[1.55] text-[#f4efe2]/75 [overflow-wrap:anywhere]">
         {lines.map((line, idx) => {
           const cleaned = cleanMarkdownInline(
             line.replace(/^#{1,6}\s+/, '').replace(/^[-*•]\s+/, ''),
@@ -199,7 +199,7 @@ function renderEvalBlockContent(value) {
           const isBullet = /^[-*•]\s+/.test(line);
           return isBullet ? (
             <div key={idx} className="flex items-start gap-2">
-              <span aria-hidden="true" className="shrink-0 text-[#2b59d1]">
+              <span aria-hidden="true" className="shrink-0 text-[#D9FE9A]">
                 &bull;
               </span>
               <span className="min-w-0 flex-1">{cleaned}</span>
@@ -222,10 +222,10 @@ function renderEvalBlockContent(value) {
       return null;
     }
     return (
-      <ul className="space-y-1.5 font-mono text-[13px] leading-[1.55] text-[#4e4d4d]">
+      <ul className="space-y-1.5 font-mono text-[13px] leading-[1.55] text-[#f4efe2]/75">
         {nonEmpty.map((item, idx) => (
           <li key={idx} className="flex items-start gap-2">
-            <span aria-hidden="true" className="shrink-0 text-[#2b59d1]">
+            <span aria-hidden="true" className="shrink-0 text-[#D9FE9A]">
               &bull;
             </span>
             <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
@@ -254,7 +254,7 @@ function renderEvalBlockContent(value) {
       <div className="space-y-2.5">
         {entries.map(([k, v]) => (
           <div key={k}>
-            <p className="font-mono text-[11px] tracking-[0.05em] text-[#797776] uppercase">
+            <p className="font-mono text-[11px] tracking-[0.05em] text-[#7FB59A] uppercase">
               {formatBlockFieldLabel(k)}
             </p>
             <div className="mt-1">{renderEvalBlockContent(v)}</div>
@@ -326,20 +326,20 @@ function ResumeSourceBar({
 }) {
   return (
     <div className="hl-portal-well flex flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-1 items-center gap-2 font-mono text-[12.5px] text-[#242424]">
+      <div className="flex min-w-0 flex-1 items-center gap-2 font-mono text-[12.5px] text-[#f4efe2]">
         <FolderLock
-          className="h-4 w-4 shrink-0 text-[#2b59d1]"
+          className="h-4 w-4 shrink-0 text-[#D9FE9A]"
           aria-hidden="true"
         />
-        <span className="shrink-0 text-[#4e4d4d]">Source Resume:</span>
+        <span className="shrink-0 text-[#7FB59A]">Source Resume:</span>
         <strong
-          className="min-w-0 truncate font-medium text-[#242424]"
+          className="min-w-0 truncate font-medium text-[#f4efe2]"
           title={sourceLabel}
         >
           {sourceLabel}
         </strong>
         {isLoading && (
-          <span className="shrink-0 text-[#797776]">(Loading...)</span>
+          <span className="shrink-0 text-[#f4efe2]/55">(Loading...)</span>
         )}
       </div>
       <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
@@ -1113,7 +1113,7 @@ export default function PhaseBWorkspaceSection({
     >
       {/* Compact 1-Line Header */}
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-[30px] leading-tight tracking-[-0.025em] sm:text-[36px]">
+        <h2 className="text-[30px] leading-tight tracking-[-0.025em] text-[#f4efe2] sm:text-[36px]">
           Career Job Portal
         </h2>
 
@@ -1129,7 +1129,7 @@ export default function PhaseBWorkspaceSection({
             }
           >
             <FolderLock
-              className="h-3.5 w-3.5 shrink-0 text-[#2b59d1]"
+              className="h-3.5 w-3.5 shrink-0 text-[#D9FE9A]"
               aria-hidden="true"
             />
             <span className="max-w-[175px] truncate sm:max-w-[240px]">
@@ -1152,18 +1152,18 @@ export default function PhaseBWorkspaceSection({
           <span
             className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 font-mono text-[11.5px] uppercase ${
               healthState.available
-                ? 'border-[#34c77b]/50 bg-[#a7fccd]/32 text-[#125835]'
-                : 'border-[#242424]/14 bg-[#faf8f6] text-[#797776]'
+                ? 'border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] text-[#D9FE9A]'
+                : 'border-[#f4efe2]/15 bg-[#f4efe2]/[0.04] text-[#f4efe2]/65'
             }`}
           >
             <span
               aria-hidden="true"
               className={`h-2 w-2 shrink-0 rounded-full ${
                 healthState.available === true
-                  ? 'bg-[#34c77b]'
+                  ? 'bg-[#D9FE9A]'
                   : healthState.available === false
                     ? 'bg-[#f5b324]'
-                    : 'bg-[#797776]'
+                    : 'bg-[#7FB59A]/60'
               }`}
             />
             <span className="whitespace-nowrap">
@@ -1197,14 +1197,14 @@ export default function PhaseBWorkspaceSection({
         >
           <div className="flex items-start justify-between gap-4">
             <div className="flex min-w-0 items-start gap-3.5">
-              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#242424]/12 bg-[#cfdaf5]/65 text-[#242424]">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#D9FE9A]/30 bg-[#f4efe2]/[0.05] text-[#D9FE9A]">
                 <Compass className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="hl-eyebrow text-[#242424]">
+                <p className="hl-eyebrow text-[#D9FE9A]">
                   FIRST TIME HERE? HOW TO USE CAREER JOB PORTAL
                 </p>
-                <p className="mt-1 font-mono text-[13.5px] text-[#4e4d4d]">
+                <p className="mt-1 font-mono text-[13.5px] text-[#f4efe2]/72">
                   Follow these three quick steps &mdash; select any step below
                   to jump directly to that tool.
                 </p>
@@ -1225,11 +1225,13 @@ export default function PhaseBWorkspaceSection({
           <div className="mt-6 grid gap-4 md:grid-cols-3">
             <div className="hl-job-row flex flex-col justify-between p-5">
               <div>
-                <span className="hl-tabular font-mono text-[11px] tracking-[0.06em] text-[#797776] uppercase">
+                <span className="hl-tabular font-mono text-[11px] tracking-[0.06em] text-[#7FB59A] uppercase">
                   01 &middot; START HERE
                 </span>
-                <h3 className="mt-2 text-[20px]">Upload Your Resume</h3>
-                <p className="mt-1.5 font-mono text-[13px] leading-[1.5] text-[#4e4d4d]">
+                <h3 className="mt-2 text-[20px] text-[#f4efe2]">
+                  Upload Your Resume
+                </h3>
+                <p className="mt-1.5 font-mono text-[13px] leading-[1.5] text-[#f4efe2]/70">
                   Add your resume and personal records once in the Document
                   Vault so HireLoop has verified facts to work from.
                 </p>
@@ -1237,7 +1239,7 @@ export default function PhaseBWorkspaceSection({
               <button
                 type="button"
                 onClick={handleOpenVault}
-                className="hl-press mt-4 inline-flex cursor-pointer items-center gap-1.5 self-start font-mono text-[12px] text-[#242424] uppercase hover:opacity-70"
+                className="hl-press mt-4 inline-flex cursor-pointer items-center gap-1.5 self-start font-mono text-[12px] text-[#D9FE9A] uppercase hover:opacity-80"
               >
                 <span>Open Document Vault</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1246,11 +1248,13 @@ export default function PhaseBWorkspaceSection({
 
             <div className="hl-job-row flex flex-col justify-between p-5">
               <div>
-                <span className="hl-tabular font-mono text-[11px] tracking-[0.06em] text-[#797776] uppercase">
+                <span className="hl-tabular font-mono text-[11px] tracking-[0.06em] text-[#7FB59A] uppercase">
                   02 &middot; EVALUATE
                 </span>
-                <h3 className="mt-2 text-[20px]">Discover or Check Job Fit</h3>
-                <p className="mt-1.5 font-mono text-[13px] leading-[1.5] text-[#4e4d4d]">
+                <h3 className="mt-2 text-[20px] text-[#f4efe2]">
+                  Discover or Check Job Fit
+                </h3>
+                <p className="mt-1.5 font-mono text-[13px] leading-[1.5] text-[#f4efe2]/70">
                   Scan live company job boards for openings or paste a job
                   description to see a 1&ndash;5 fit score before applying.
                 </p>
@@ -1259,7 +1263,7 @@ export default function PhaseBWorkspaceSection({
                 <button
                   type="button"
                   onClick={() => setActiveTab('scanner')}
-                  className="hl-press inline-flex cursor-pointer items-center gap-1 font-mono text-[12px] text-[#242424] uppercase hover:opacity-70"
+                  className="hl-press inline-flex cursor-pointer items-center gap-1 font-mono text-[12px] text-[#D9FE9A] uppercase hover:opacity-80"
                 >
                   <span>Find Jobs</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1267,7 +1271,7 @@ export default function PhaseBWorkspaceSection({
                 <button
                   type="button"
                   onClick={() => setActiveTab('evaluator')}
-                  className="hl-press inline-flex cursor-pointer items-center gap-1 font-mono text-[12px] text-[#4e4d4d] uppercase hover:text-[#242424]"
+                  className="hl-press inline-flex cursor-pointer items-center gap-1 font-mono text-[12px] text-[#f4efe2]/72 uppercase hover:text-[#f4efe2]"
                 >
                   <span>Check Job Fit</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1277,11 +1281,13 @@ export default function PhaseBWorkspaceSection({
 
             <div className="hl-job-row flex flex-col justify-between p-5">
               <div>
-                <span className="hl-tabular font-mono text-[11px] tracking-[0.06em] text-[#797776] uppercase">
+                <span className="hl-tabular font-mono text-[11px] tracking-[0.06em] text-[#7FB59A] uppercase">
                   03 &middot; APPLY &amp; TRACK
                 </span>
-                <h3 className="mt-2 text-[20px]">Tailor Honest PDF &amp; Track</h3>
-                <p className="mt-1.5 font-mono text-[13px] leading-[1.5] text-[#4e4d4d]">
+                <h3 className="mt-2 text-[20px] text-[#f4efe2]">
+                  Tailor Honest PDF &amp; Track
+                </h3>
+                <p className="mt-1.5 font-mono text-[13px] leading-[1.5] text-[#f4efe2]/70">
                   Build a fact-checked tailored PDF resume and track every
                   application from Saved to Offer in one place.
                 </p>
@@ -1290,7 +1296,7 @@ export default function PhaseBWorkspaceSection({
                 <button
                   type="button"
                   onClick={() => setActiveTab('tailor')}
-                  className="hl-press inline-flex cursor-pointer items-center gap-1 font-mono text-[12px] text-[#242424] uppercase hover:opacity-70"
+                  className="hl-press inline-flex cursor-pointer items-center gap-1 font-mono text-[12px] text-[#D9FE9A] uppercase hover:opacity-80"
                 >
                   <span>Tailor Resume</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1298,7 +1304,7 @@ export default function PhaseBWorkspaceSection({
                 <button
                   type="button"
                   onClick={() => setActiveTab('tracker')}
-                  className="hl-press inline-flex cursor-pointer items-center gap-1 font-mono text-[12px] text-[#4e4d4d] uppercase hover:text-[#242424]"
+                  className="hl-press inline-flex cursor-pointer items-center gap-1 font-mono text-[12px] text-[#f4efe2]/72 uppercase hover:text-[#f4efe2]"
                 >
                   <span>Saved Jobs</span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1359,8 +1365,8 @@ export default function PhaseBWorkspaceSection({
           aria-live="polite"
           className={`hl-panel-fade mb-6 flex items-center justify-between gap-3 rounded-[20px] border px-5 py-3.5 font-mono text-[13px] ${
             toast.kind === 'success'
-              ? 'border-[#34c77b]/55 bg-[#a7fccd]/35 text-[#125835]'
-              : 'border-[#e5484d]/50 bg-[#e5484d]/10 text-[#9b2226]'
+              ? 'border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] text-[#D9FE9A]'
+              : 'border-[#e5484d]/45 bg-[#e5484d]/15 text-[#fca5a5]'
           }`}
         >
           <div className="flex min-w-0 items-center gap-2.5">
@@ -1408,8 +1414,8 @@ export default function PhaseBWorkspaceSection({
               onClick={() => setActiveTab(tab.id)}
               className={`hl-press inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2.5 font-mono text-[12.5px] uppercase sm:px-5 ${
                 isActive
-                  ? 'bg-[#242424] text-[#f6f3f1] shadow-xs'
-                  : 'text-[#4e4d4d] hover:bg-[#242424]/[0.05] hover:text-[#242424]'
+                  ? 'hl-seg-on'
+                  : 'text-[#f4efe2]/68 hover:bg-[#f4efe2]/[0.06] hover:text-[#f4efe2]'
               }`}
             >
               <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1437,8 +1443,8 @@ export default function PhaseBWorkspaceSection({
               }}
               className={`hl-press hl-tabular cursor-pointer rounded-full border px-4 py-1.5 font-mono text-[12px] ${
                 statusFilter === ''
-                  ? 'border-[#242424] bg-[#242424] text-[#f6f3f1]'
-                  : 'border-[#242424]/15 bg-[#faf8f6] text-[#4e4d4d] hover:border-[#242424] hover:text-[#242424]'
+                  ? 'hl-seg-on'
+                  : 'border-[#f4efe2]/15 bg-[#f4efe2]/[0.04] text-[#f4efe2]/72 hover:border-[#f4efe2]/30 hover:text-[#f4efe2]'
               }`}
             >
               All ({totalAllAppsCount})
@@ -1459,8 +1465,8 @@ export default function PhaseBWorkspaceSection({
                   }}
                   className={`hl-press hl-tabular cursor-pointer rounded-full border px-4 py-1.5 font-mono text-[12px] ${
                     selected
-                      ? 'border-[#242424] bg-[#242424] text-[#f6f3f1]'
-                      : 'border-[#242424]/15 bg-[#faf8f6] text-[#4e4d4d] hover:border-[#242424] hover:text-[#242424]'
+                      ? 'hl-seg-on'
+                      : 'border-[#f4efe2]/15 bg-[#f4efe2]/[0.04] text-[#f4efe2]/72 hover:border-[#f4efe2]/30 hover:text-[#f4efe2]'
                   }`}
                 >
                   {STATUS_LABELS[st]} ({count})
@@ -1470,7 +1476,7 @@ export default function PhaseBWorkspaceSection({
           </div>
 
           {trackerError && (
-            <div className="hl-panel-fade rounded-[20px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-5 py-3.5 font-mono text-[13px] text-[#9b2226] [overflow-wrap:anywhere]">
+            <div className="hl-panel-fade rounded-[20px] border border-[#e5484d]/45 bg-[#e5484d]/15 px-5 py-3.5 font-mono text-[13px] text-[#fca5a5] [overflow-wrap:anywhere]">
               <p className="font-medium">{trackerError.title}</p>
               <p className="mt-0.5">{trackerError.message}</p>
             </div>
@@ -1480,12 +1486,12 @@ export default function PhaseBWorkspaceSection({
           <div className="hl-portal-surface p-6 sm:p-9">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h3 className="hl-tabular text-[24px]">
+                <h3 className="hl-tabular text-[24px] text-[#f4efe2]">
                   {statusFilter
                     ? `${STATUS_LABELS[statusFilter]} Applications (${appsData.total})`
                     : `All Applications (${appsData.total})`}
                 </h3>
-                <p className="mt-1 font-mono text-[13.5px] text-[#4e4d4d]">
+                <p className="mt-1 font-mono text-[13.5px] text-[#f4efe2]/70">
                   Click + Add Application to track a new role, or use Find Jobs
                   to discover openings automatically.
                 </p>
@@ -1604,14 +1610,14 @@ export default function PhaseBWorkspaceSection({
             )}
 
             {appsData.items.length === 0 ? (
-              <div className="rounded-[22px] border border-dashed border-[#242424]/18 bg-[#f2eeea]/65 px-5 py-14 text-center">
-                <p className="hl-serif text-[22px] text-[#242424]">
+              <div className="rounded-[22px] border border-dashed border-[#f4efe2]/16 bg-transparent px-5 py-14 text-center">
+                <p className="hl-serif text-[22px] text-[#f4efe2]">
                   No applications tracked yet
                 </p>
-                <p className="mx-auto mt-2 max-w-[480px] font-mono text-[13.5px] text-[#4e4d4d]">
-                  Click <strong className="font-medium text-[#242424]">+ Add Application</strong>{' '}
+                <p className="mx-auto mt-2 max-w-[480px] font-mono text-[13.5px] text-[#f4efe2]/68">
+                  Click <strong className="font-medium text-[#D9FE9A]">+ Add Application</strong>{' '}
                   above, save a live role from{' '}
-                  <strong className="font-medium text-[#242424]">Find Jobs</strong>, or log
+                  <strong className="font-medium text-[#D9FE9A]">Find Jobs</strong>, or log
                   one from the Chrome Extension while browsing career pages.
                 </p>
               </div>
@@ -1624,7 +1630,7 @@ export default function PhaseBWorkspaceSection({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-mono text-[14.5px] font-medium text-[#242424] [overflow-wrap:anywhere]">
+                        <p className="font-mono text-[14.5px] font-medium text-[#f4efe2] [overflow-wrap:anywhere]">
                           {item.job.company} &mdash; {item.job.role}
                         </p>
                         {item.evaluation?.global_score != null && (
@@ -1638,12 +1644,12 @@ export default function PhaseBWorkspaceSection({
                         target="_blank"
                         rel="noreferrer"
                         title={item.job.canonical_url}
-                        className="mt-1 block truncate font-mono text-[12px] text-[#797776] transition-colors hover:text-[#2b59d1]"
+                        className="mt-1 block truncate font-mono text-[12px] text-[#7FB59A] transition-colors hover:text-[#D9FE9A]"
                       >
                         {item.job.canonical_url}
                       </a>
                       {item.notes && (
-                        <p className="mt-1 font-mono text-[12.5px] text-[#4e4d4d] [overflow-wrap:anywhere]">
+                        <p className="mt-1 font-mono text-[12.5px] text-[#f4efe2]/70 [overflow-wrap:anywhere]">
                           {item.notes}
                         </p>
                       )}
@@ -1674,7 +1680,7 @@ export default function PhaseBWorkspaceSection({
                           handleDeleteApp(item.id, item.job.company)
                         }
                         aria-label={`Remove ${item.job.company}`}
-                        className="hl-press inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#242424]/15 bg-[#f7f4f2] text-[#4e4d4d] hover:border-[#e5484d] hover:bg-[#e5484d]/10 hover:text-[#9b2226]"
+                        className="hl-press inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#f4efe2]/15 bg-[#f4efe2]/[0.03] text-[#f4efe2]/70 hover:border-[#e5484d] hover:bg-[#e5484d]/15 hover:text-[#fca5a5]"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -1718,10 +1724,10 @@ export default function PhaseBWorkspaceSection({
         <div className="hl-portal-surface p-6 sm:p-9">
           <form onSubmit={handleRunEvaluate} className="space-y-5">
             <div>
-              <h3 className="text-[24px]">
+              <h3 className="text-[24px] text-[#f4efe2]">
                 Check How Well a Job Matches Your Resume
               </h3>
-              <p className="mt-1 font-mono text-[13.5px] text-[#4e4d4d]">
+              <p className="mt-1 font-mono text-[13.5px] text-[#f4efe2]/70">
                 Paste any job description below to get an honest fit score
                 before investing time in a full application.
               </p>
@@ -1786,7 +1792,7 @@ export default function PhaseBWorkspaceSection({
               <button
                 type="button"
                 onClick={() => setShowEvalCv((p) => !p)}
-                className="hl-press inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 text-left font-mono text-[12.5px] text-[#4e4d4d] hover:text-[#242424]"
+                className="hl-press inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 text-left font-mono text-[12.5px] text-[#7FB59A] hover:text-[#f4efe2]"
               >
                 {showEvalCv ? (
                   <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1819,7 +1825,7 @@ export default function PhaseBWorkspaceSection({
           </form>
 
           {evalError && (
-            <div className="hl-panel-fade mt-5 rounded-[20px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-5 py-3.5 font-mono text-[13px] text-[#9b2226] [overflow-wrap:anywhere]">
+            <div className="hl-panel-fade mt-5 rounded-[20px] border border-[#e5484d]/45 bg-[#e5484d]/15 px-5 py-3.5 font-mono text-[13px] text-[#fca5a5] [overflow-wrap:anywhere]">
               <p className="font-medium">{evalError.title}</p>
               <p className="mt-0.5">{evalError.message}</p>
             </div>
@@ -1829,25 +1835,25 @@ export default function PhaseBWorkspaceSection({
             <div className="hl-portal-well hl-panel-fade mt-6 space-y-5 p-5 sm:p-6">
               <div className="flex flex-wrap items-center gap-2.5">
                 {evalResult.score != null && (
-                  <span className="hl-tabular rounded-full border border-[#34c77b]/55 bg-[#a7fccd]/42 px-4 py-1.5 font-mono text-[13.5px] font-medium text-[#125835]">
+                  <span className="hl-tabular rounded-full border border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] px-4 py-1.5 font-mono text-[13.5px] font-medium text-[#D9FE9A]">
                     Fit Score: {evalResult.score} / 5.0
                   </span>
                 )}
                 {evalResult.final_decision && (
-                  <span className="rounded-full border border-[#2b59d1]/25 bg-[#cfdaf5]/55 px-4 py-1.5 font-mono text-[13px] text-[#242424] [overflow-wrap:anywhere]">
+                  <span className="rounded-full border border-[#7FB59A]/35 bg-[#f4efe2]/[0.05] px-4 py-1.5 font-mono text-[13px] text-[#f4efe2] [overflow-wrap:anywhere]">
                     Recommendation:{' '}
                     {cleanMarkdownInline(evalResult.final_decision)}
                   </span>
                 )}
                 {coveragePct != null && (
-                  <span className="hl-tabular rounded-full border border-[#242424]/12 bg-[#fcfbfa] px-4 py-1.5 font-mono text-[13px] text-[#242424]">
+                  <span className="hl-tabular rounded-full border border-[#f4efe2]/15 bg-[#f4efe2]/[0.04] px-4 py-1.5 font-mono text-[13px] text-[#f4efe2]">
                     Keyword Coverage: {coveragePct}%
                   </span>
                 )}
               </div>
 
               {evalResult.verdict_lead && (
-                <p className="max-w-[72ch] font-mono text-[14px] leading-[1.55] text-[#4e4d4d] [overflow-wrap:anywhere]">
+                <p className="max-w-[72ch] font-mono text-[14px] leading-[1.55] text-[#f4efe2]/78 [overflow-wrap:anywhere]">
                   {cleanMarkdownInline(evalResult.verdict_lead)}
                 </p>
               )}
@@ -1855,13 +1861,13 @@ export default function PhaseBWorkspaceSection({
               {(coveragePct != null ||
                 matchedKeywords.length > 0 ||
                 missingKeywords.length > 0) && (
-                <div className="space-y-3 rounded-[18px] border border-[#242424]/10 bg-[#fcfbfa] p-4">
+                <div className="space-y-3 rounded-[18px] border border-[#f4efe2]/10 bg-transparent p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="hl-eyebrow hl-tabular text-[#242424]">
+                    <p className="hl-eyebrow hl-tabular text-[#D9FE9A]">
                       Keyword Coverage
                       {coveragePct != null ? ` (${coveragePct}%)` : ''}
                     </p>
-                    <span className="hl-tabular font-mono text-[12px] text-[#797776]">
+                    <span className="hl-tabular font-mono text-[12px] text-[#7FB59A]">
                       {matchedKeywords.length} matched &middot;{' '}
                       {missingKeywords.length} missing
                     </span>
@@ -1869,7 +1875,7 @@ export default function PhaseBWorkspaceSection({
 
                   {matchedKeywords.length > 0 && (
                     <div>
-                      <p className="font-mono text-[11px] tracking-[0.05em] text-[#125835] uppercase">
+                      <p className="font-mono text-[11px] tracking-[0.05em] text-[#D9FE9A] uppercase">
                         Matched in Resume
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1887,7 +1893,7 @@ export default function PhaseBWorkspaceSection({
 
                   {missingKeywords.length > 0 && (
                     <div>
-                      <p className="font-mono text-[11px] tracking-[0.05em] text-[#92400e] uppercase">
+                      <p className="font-mono text-[11px] tracking-[0.05em] text-[#fde68a] uppercase">
                         Missing / Gaps to Address
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1906,12 +1912,12 @@ export default function PhaseBWorkspaceSection({
               )}
 
               {(populatedEvalBlocks.length > 0 || hasReportMarkdown) && (
-                <div className="border-t border-[#242424]/10 pt-4">
+                <div className="border-t border-[#f4efe2]/12 pt-4">
                   <button
                     type="button"
                     onClick={() => setShowEvalDetails((prev) => !prev)}
                     aria-expanded={showEvalDetails}
-                    className="hl-press inline-flex cursor-pointer items-center gap-2 text-left font-mono text-[12.5px] font-medium text-[#242424] uppercase hover:text-[#2b59d1]"
+                    className="hl-press inline-flex cursor-pointer items-center gap-2 text-left font-mono text-[12.5px] font-medium text-[#f4efe2] uppercase hover:text-[#D9FE9A]"
                   >
                     {showEvalDetails ? (
                       <ChevronUp className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -1931,9 +1937,9 @@ export default function PhaseBWorkspaceSection({
                         ? populatedEvalBlocks.map((def) => (
                             <div
                               key={def.key}
-                              className="rounded-[18px] border border-[#242424]/10 bg-[#fcfbfa] p-4"
+                              className="rounded-[18px] border border-[#f4efe2]/10 bg-transparent p-4"
                             >
-                              <p className="hl-eyebrow mb-2 text-[#242424]">
+                              <p className="hl-eyebrow mb-2 text-[#D9FE9A]">
                                 {def.title}
                               </p>
                               {renderEvalBlockContent(
@@ -1942,8 +1948,8 @@ export default function PhaseBWorkspaceSection({
                             </div>
                           ))
                         : hasReportMarkdown && (
-                            <div className="rounded-[18px] border border-[#242424]/10 bg-[#fcfbfa] p-4">
-                              <p className="hl-eyebrow mb-2 text-[#242424]">
+                            <div className="rounded-[18px] border border-[#f4efe2]/10 bg-transparent p-4">
+                              <p className="hl-eyebrow mb-2 text-[#D9FE9A]">
                                 Evaluation Report
                               </p>
                               {renderEvalBlockContent(
@@ -1966,10 +1972,10 @@ export default function PhaseBWorkspaceSection({
           <form onSubmit={handleRunTailor} className="space-y-5">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="max-w-[65ch]">
-                <h3 className="text-[24px]">
+                <h3 className="text-[24px] text-[#f4efe2]">
                   Create a Verified Tailored Resume PDF
                 </h3>
-                <p className="mt-1 font-mono text-[13.5px] text-[#4e4d4d]">
+                <p className="mt-1 font-mono text-[13.5px] text-[#f4efe2]/70">
                   {tailorMode === 'tailor_and_render'
                     ? 'Tailor your real Document Vault resume directly against a target job description with mandatory zero-fabrication verification.'
                     : 'Compare a verified achievement against an exaggerated claim caught by the zero-fabrication fact gate.'}
@@ -1991,8 +1997,8 @@ export default function PhaseBWorkspaceSection({
                   }}
                   className={`hl-press cursor-pointer rounded-full px-3.5 py-2 font-mono text-[11.5px] uppercase ${
                     tailorMode === 'tailor_and_render'
-                      ? 'bg-[#242424] text-[#f6f3f1] shadow-xs'
-                      : 'text-[#4e4d4d] hover:text-[#242424]'
+                      ? 'hl-seg-on'
+                      : 'text-[#f4efe2]/68 hover:text-[#f4efe2]'
                   }`}
                 >
                   AI Tailor From Vault Resume + JD
@@ -2006,8 +2012,8 @@ export default function PhaseBWorkspaceSection({
                   }}
                   className={`hl-press cursor-pointer rounded-full px-3.5 py-2 font-mono text-[11.5px] uppercase ${
                     tailorMode === 'render_payload'
-                      ? 'bg-[#242424] text-[#f6f3f1] shadow-xs'
-                      : 'text-[#4e4d4d] hover:text-[#242424]'
+                      ? 'hl-seg-on'
+                      : 'text-[#f4efe2]/68 hover:text-[#f4efe2]'
                   }`}
                 >
                   Honesty Guard Demo
@@ -2037,7 +2043,7 @@ export default function PhaseBWorkspaceSection({
                       'Loaded a verified achievement from the sample resume. Click "Create Tailored PDF" below to generate your PDF.',
                     );
                   }}
-                  className="hl-press cursor-pointer rounded-full border border-[#34c77b]/55 bg-[#a7fccd]/35 px-4 py-2 font-mono text-[11.5px] text-[#125835] uppercase hover:bg-[#a7fccd]/65"
+                  className="hl-press cursor-pointer rounded-full border border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] px-4 py-2 font-mono text-[11.5px] text-[#D9FE9A] uppercase hover:bg-[#f4efe2]/[0.07]"
                 >
                   Use Verified Sample
                 </button>
@@ -2052,7 +2058,7 @@ export default function PhaseBWorkspaceSection({
                       'Loaded an unverified claim ("999% revenue / Kubernetes"). Click "Create Tailored PDF" below to watch the honesty guard block it.',
                     );
                   }}
-                  className="hl-press cursor-pointer rounded-full border border-[#e5484d]/50 bg-[#e5484d]/10 px-4 py-2 font-mono text-[11.5px] text-[#9b2226] uppercase hover:bg-[#e5484d]/20"
+                  className="hl-press cursor-pointer rounded-full border border-[#e5484d]/45 bg-[#e5484d]/15 px-4 py-2 font-mono text-[11.5px] text-[#fca5a5] uppercase hover:bg-[#e5484d]/25"
                 >
                   Try Honesty Guard
                 </button>
@@ -2060,7 +2066,7 @@ export default function PhaseBWorkspaceSection({
             )}
 
             {tailorHint && (
-              <p className="hl-portal-well hl-panel-fade px-4 py-3 font-mono text-[12.5px] text-[#4e4d4d]">
+              <p className="hl-portal-well hl-panel-fade px-4 py-3 font-mono text-[12.5px] text-[#f4efe2]/78">
                 {tailorHint}
               </p>
             )}
@@ -2132,7 +2138,7 @@ export default function PhaseBWorkspaceSection({
               <button
                 type="button"
                 onClick={() => setShowTailorCv((p) => !p)}
-                className="hl-press inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 text-left font-mono text-[12.5px] text-[#4e4d4d] hover:text-[#242424]"
+                className="hl-press inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 text-left font-mono text-[12.5px] text-[#7FB59A] hover:text-[#f4efe2]"
               >
                 {showTailorCv ? (
                   <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -2167,17 +2173,17 @@ export default function PhaseBWorkspaceSection({
           </form>
 
           {tailorError && (
-            <div className="hl-panel-fade mt-6 rounded-[24px] border border-[#e5484d]/50 bg-[#e5484d]/10 p-5 font-mono [overflow-wrap:anywhere]">
-              <div className="flex items-center gap-2 text-[#9b2226]">
+            <div className="hl-panel-fade mt-6 rounded-[24px] border border-[#e5484d]/45 bg-[#e5484d]/15 p-5 font-mono [overflow-wrap:anywhere]">
+              <div className="flex items-center gap-2 text-[#fca5a5]">
                 <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <p className="text-[14px] font-medium">{tailorError.title}</p>
               </div>
-              <p className="mt-1.5 text-[13px] leading-[1.5] text-[#4e4d4d]">
+              <p className="mt-1.5 text-[13px] leading-[1.5] text-[#f4efe2]/78">
                 {tailorError.message}
               </p>
               {Array.isArray(tailorError.details?.invented) &&
                 tailorError.details.invented.length > 0 && (
-                  <p className="mt-2.5 text-[12.5px] text-[#9b2226]">
+                  <p className="mt-2.5 text-[12.5px] text-[#fca5a5]">
                     Unverified numbers/claims:{' '}
                     <span className="font-medium">
                       {tailorError.details.invented.join(', ')}
@@ -2186,14 +2192,14 @@ export default function PhaseBWorkspaceSection({
                 )}
               {Array.isArray(tailorError.details?.unsupported_facts) &&
                 tailorError.details.unsupported_facts.length > 0 && (
-                  <ul className="mt-2.5 space-y-1 text-[12.5px] text-[#242424]">
+                  <ul className="mt-2.5 space-y-1 text-[12.5px] text-[#f4efe2]">
                     {tailorError.details.unsupported_facts.map((fact, idx) => (
                       <li
                         key={`${fact.kind}-${idx}`}
                         className="flex items-start gap-1.5"
                       >
                         <AlertTriangle
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#e5484d]"
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#fca5a5]"
                           aria-hidden="true"
                         />
                         <span>
@@ -2208,17 +2214,17 @@ export default function PhaseBWorkspaceSection({
           )}
 
           {tailorResult && (
-            <div className="hl-panel-fade mt-6 flex flex-col gap-4 rounded-[24px] border border-[#34c77b]/55 bg-[#a7fccd]/30 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="hl-panel-fade mt-6 flex flex-col gap-4 rounded-[24px] border border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] p-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">
                 <CheckCircle2
-                  className="mt-0.5 h-5 w-5 shrink-0 text-[#125835]"
+                  className="mt-0.5 h-5 w-5 shrink-0 text-[#D9FE9A]"
                   aria-hidden="true"
                 />
                 <div>
-                  <p className="font-mono text-[14px] font-medium text-[#125835]">
+                  <p className="font-mono text-[14px] font-medium text-[#D9FE9A]">
                     Your tailored resume passed verification
                   </p>
-                  <p className="hl-tabular mt-0.5 font-mono text-[12.5px] text-[#1f7a4c]">
+                  <p className="hl-tabular mt-0.5 font-mono text-[12.5px] text-[#f4efe2]/80">
                     {tailorResult.page_count}{' '}
                     {tailorResult.page_count === 1 ? 'page' : 'pages'} &middot;{' '}
                     {Math.max(

@@ -81,84 +81,59 @@ function WelcomeBanner({ onNavigate }) {
   }
 
   return (
-    <div className="hl-panel-fade mx-auto max-w-[1432px] px-4 pt-6 sm:px-10 sm:pt-8">
-      <div className="hl-editorial-card relative overflow-hidden rounded-[24px] p-5 sm:rounded-[28px] sm:p-6">
-        {/* Subtle Mint (#a7fccd) Atmospheric Wash */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-10 -left-10 h-[170px] w-[340px]"
-          style={{
-            background:
-              'radial-gradient(circle at 25% 35%, rgba(167,252,205,0.68) 0%, rgba(167,252,205,0) 72%)',
-            filter: 'blur(34px)',
-          }}
-        />
-
-        <div className="relative z-10 flex items-start justify-between gap-3 sm:gap-4">
-          <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-3.5">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#34c77b]/50 bg-[#a7fccd]/45 text-[#125835]">
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="hl-meta-tag hl-meta-tag-green">SIGNED IN</span>
-              </div>
-              <p className="mt-2 font-mono text-[13.5px] font-medium leading-[1.45] text-[#242424] [overflow-wrap:anywhere] sm:text-[14px]">
-                {returnNotice ||
-                  `Welcome to HireLoop AI, ${user?.full_name || user?.email}!`}
-              </p>
-              <p className="mt-1 font-mono text-[12.5px] leading-[1.45] text-[#4e4d4d] sm:text-[13px]">
-                Choose where to start &mdash; your Document Vault stays synced
-                across every tool.
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    dismissReturnNotice();
-                    onNavigate('vault');
-                  }}
-                  className="hl-btn-black cursor-pointer px-4 py-2 text-[12px] sm:px-5 sm:py-2.5"
-                >
-                  <FolderLock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Open Document Vault</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    dismissReturnNotice();
-                    onNavigate('extension');
-                  }}
-                  className="hl-btn-ghost cursor-pointer px-4 py-2 text-[12px] sm:px-5 sm:py-2.5"
-                >
-                  <Puzzle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Connect Extension</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    dismissReturnNotice();
-                    onNavigate('portal');
-                  }}
-                  className="hl-btn-ghost cursor-pointer px-4 py-2 text-[12px] sm:px-5 sm:py-2.5"
-                >
-                  <Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Career Job Portal</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={dismissReturnNotice}
-            aria-label="Dismiss welcome message"
-            className="hl-btn-subtle h-8 w-8 shrink-0 cursor-pointer p-0 text-[#4e4d4d]"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+    <div
+      role="status"
+      className="hl-panel-fade fixed top-[88px] left-1/2 z-40 flex max-w-[min(94vw,760px)] -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--line)] bg-[#03110c]/80 py-1.5 pr-1.5 pl-3.5 text-[#f4efe2] shadow-[0_8px_30px_rgba(0,0,0,0.35)] backdrop-blur-md"
+    >
+      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#D9FE9A]" aria-hidden="true" />
+      <span className="shrink-0 font-mono text-[10.5px] tracking-[0.16em] text-[#D9FE9A] uppercase">
+        Signed in
+      </span>
+      <span className="hidden min-w-0 truncate font-mono text-[12px] text-[#f4efe2]/70 md:inline">
+        {user?.full_name || user?.email}
+      </span>
+      <span aria-hidden="true" className="mx-0.5 hidden h-4 w-px bg-[var(--line)] sm:block" />
+      <button
+        type="button"
+        onClick={() => {
+          dismissReturnNotice();
+          onNavigate('vault');
+        }}
+        className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium hover:bg-[#f4efe2]/10"
+      >
+        <FolderLock className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Vault</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          dismissReturnNotice();
+          onNavigate('extension');
+        }}
+        className="hl-press hidden shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium hover:bg-[#f4efe2]/10 sm:inline-flex"
+      >
+        <Puzzle className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Extension</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          dismissReturnNotice();
+          onNavigate('portal');
+        }}
+        className="hl-press hidden shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium hover:bg-[#f4efe2]/10 sm:inline-flex"
+      >
+        <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Portal</span>
+      </button>
+      <button
+        type="button"
+        onClick={dismissReturnNotice}
+        aria-label="Dismiss welcome message"
+        className="hl-press inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#f4efe2]/70 hover:bg-[#f4efe2]/10"
+      >
+        <X className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
     </div>
   );
 }
@@ -170,14 +145,14 @@ function AuthRequiredGate({ pageId, onBackHome }) {
   return (
     <section className="mx-auto max-w-[600px] px-4 py-20 text-center sm:px-5 sm:py-28">
       <div className="hl-editorial-card hl-modal-enter p-7 sm:p-11">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[14px] border border-[rgba(43,89,209,0.2)] bg-[#cfdaf5]/55 text-[#1e429f]">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[14px] border border-[#D9FE9A]/30 bg-[#17663d]/40 text-[#D9FE9A]">
           <Lock className="h-5 w-5" aria-hidden="true" />
         </div>
         <p className="hl-eyebrow mt-5">ACCOUNT REQUIRED</p>
-        <h1 className="mt-2.5 text-balance text-[28px] sm:text-[34px]">
+        <h1 className="mt-2.5 text-balance text-[28px] text-[#f4efe2] sm:text-[34px]">
           Sign in to open {label}
         </h1>
-        <p className="mt-3 text-pretty font-mono text-[14px] leading-[1.55] text-[#4e4d4d]">
+        <p className="mt-3 text-pretty font-mono text-[14px] leading-[1.55] text-[#f4efe2]/70">
           Create a free account or log in so your documents, extension link, and
           tracked applications stay private and synchronized.
         </p>
@@ -185,7 +160,7 @@ function AuthRequiredGate({ pageId, onBackHome }) {
           <button
             type="button"
             onClick={() => openAuth('signup')}
-            className="hl-btn-black cursor-pointer px-6 py-3.5 sm:px-7"
+            className="hl-btn-blue cursor-pointer px-6 py-3.5 sm:px-7"
           >
             <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Create Free Account</span>
@@ -202,7 +177,7 @@ function AuthRequiredGate({ pageId, onBackHome }) {
         <button
           type="button"
           onClick={onBackHome}
-          className="hl-press mt-6 inline-flex cursor-pointer items-center rounded-full px-3 py-1 font-mono text-[12px] tracking-[0.04em] text-[#797776] uppercase hover:text-[#242424]"
+          className="hl-press mt-6 inline-flex cursor-pointer items-center rounded-full px-3 py-1 font-mono text-[12px] tracking-[0.04em] text-[#7FB59A] uppercase hover:text-[#f4efe2]"
         >
           Back to Overview
         </button>
@@ -278,7 +253,7 @@ function AppShell() {
 
   if (activeAuthPage && !isAuthenticated) {
     return (
-      <div className="min-h-screen bg-[#f6f3f1] text-[#242424] selection:bg-[#cfdaf5] selection:text-[#242424]">
+      <div className="min-h-screen bg-[#03110c] text-[#f4efe2] selection:bg-[#D9FE9A]/25 selection:text-[#f4efe2]">
         {transitionTick > 0 && (
           <div
             key={transitionTick}
@@ -327,11 +302,7 @@ function AppShell() {
   const isHome = page === 'home';
 
   return (
-    <div
-      className={`min-h-screen selection:bg-[#cfdaf5] selection:text-[#242424] ${
-        isHome ? 'text-[#f4efe2]' : 'bg-[#f6f3f1] text-[#242424]'
-      }`}
-    >
+    <div className="relative min-h-screen bg-transparent text-[#f4efe2] selection:bg-[#D9FE9A]/25 selection:text-[#f4efe2]">
       {isHome && (
         <>
           <ParticleBrainCanvas publicView />
@@ -347,7 +318,7 @@ function AppShell() {
         onSectionChange={setActiveSection}
         onNavigate={navigate}
       />
-      <main>
+      <main className="relative z-10">
         {page === 'home' && <WelcomeBanner onNavigate={navigate} />}
         <div key={page} className="hl-panel-fade">
           {renderMain()}

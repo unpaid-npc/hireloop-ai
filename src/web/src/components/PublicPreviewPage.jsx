@@ -138,7 +138,7 @@ export default function PublicPreviewPage({ onNavigate }) {
   }
 
   return (
-    <div className="relative text-[#f4efe2]">
+    <div className="relative z-10 bg-transparent text-[#f4efe2]">
       {/* 01 Hero */}
       <section
         id="hero"
@@ -146,18 +146,19 @@ export default function PublicPreviewPage({ onNavigate }) {
         data-learn="Your intent"
         data-o="1"
         data-r="-1.3"
-        data-lv="0.3"
-        className="relative flex min-h-svh items-center justify-center overflow-hidden py-28 text-center"
+        data-lv="0.52"
+        className="relative z-10 flex min-h-svh items-center justify-center overflow-hidden py-28 text-center"
       >
         <div
           data-slot
           aria-hidden="true"
           className="pointer-events-none absolute top-1/2 left-1/2 h-[min(86vw,86svh)] w-[min(86vw,86svh)] -translate-x-1/2 -translate-y-1/2"
         />
-        <div className={`${WRAP} relative z-10`}>
+        <div className={`${WRAP} relative z-10`} data-clear>
           <p className={`${EYEBROW} text-[12px]`}>HireLoop AI</p>
           <h1 className="mx-auto mt-5 max-w-[16ch] text-[clamp(34px,min(5.6vw,8.4svh),92px)] leading-[0.98] font-semibold tracking-[-0.055em] text-balance text-[#f4efe2]">
-            Stop re-typing every application. Teach HireLoop once.
+            <span className="text-[#f4efe294]">Stop re-typing every application.</span>{' '}
+            <span className="text-[#f4efe2]">Teach HireLoop once.</span>
           </h1>
           <p className={`${PARA} mx-auto mt-6 max-w-[620px]`}>
             One verified profile powers your job search, your documents, and
@@ -179,8 +180,8 @@ export default function PublicPreviewPage({ onNavigate }) {
               Watch Demo
             </button>
           </div>
-          <dl className="mx-auto mt-14 grid max-w-[640px] grid-cols-1 gap-px overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--line)] text-left sm:grid-cols-2">
-            <div className="bg-[#03110c]/80 px-6 py-5">
+          <dl className="mx-auto mt-14 grid max-w-[640px] grid-cols-1 gap-y-6 text-left sm:grid-cols-2 sm:gap-y-0">
+            <div className="sm:pr-8">
               <dt className="font-mono text-[11px] tracking-[0.18em] text-[#f4efe2]/50 uppercase">
                 Career Portal
               </dt>
@@ -188,7 +189,7 @@ export default function PublicPreviewPage({ onNavigate }) {
                 50+ LinkedIn jobs, ranked by fit
               </dd>
             </div>
-            <div className="bg-[#03110c]/80 px-6 py-5">
+            <div className="border-t border-[var(--line)] pt-6 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-8">
               <dt className="font-mono text-[11px] tracking-[0.18em] text-[#f4efe2]/50 uppercase">
                 Extension
               </dt>
@@ -207,9 +208,9 @@ export default function PublicPreviewPage({ onNavigate }) {
         data-learn="The problem"
         data-o="0.9"
         data-r="-0.8"
-        data-lv="0.4"
+        data-lv="0.58"
         data-bl="0.25"
-        className="scroll-mt-28"
+        className="relative z-10 scroll-mt-28"
       >
         <div className={`${WRAP} ${SPLIT}`}>
           <div
@@ -239,8 +240,8 @@ export default function PublicPreviewPage({ onNavigate }) {
         data-learn="Your vault"
         data-o="1"
         data-r="-1.7"
-        data-lv="0.55"
-        className="scroll-mt-28"
+        data-lv="0.68"
+        className="relative z-10 scroll-mt-28"
       >
         <div className={`${WRAP} ${SPLIT}`}>
           <div>
@@ -279,10 +280,10 @@ export default function PublicPreviewPage({ onNavigate }) {
         data-learn="Your identity"
         data-o="0"
         data-r="-1.7"
-        data-lv="0.62"
+        data-lv="0.72"
         data-bl="0.3"
         data-p="1"
-        className="flex min-h-svh items-center py-24 text-center"
+        className="relative z-10 flex min-h-svh items-center py-24 text-center"
       >
         <div className={WRAP}>
           <h2
@@ -329,7 +330,7 @@ export default function PublicPreviewPage({ onNavigate }) {
         data-learn="Your files"
         data-o="0"
         data-lv="0.7"
-        className="scroll-mt-28 py-[clamp(60px,10svh,130px)]"
+        className="relative z-10 scroll-mt-28 overflow-visible py-[clamp(60px,10svh,130px)]"
       >
         <div className={WRAP}>
           <p className={EYEBROW}>Why HireLoop</p>
@@ -498,12 +499,12 @@ export default function PublicPreviewPage({ onNavigate }) {
         data-o="1"
         data-r="-1.25"
         data-lv="1"
-        className="flex min-h-svh flex-col items-center justify-center py-24 text-center"
+        className="relative z-10 flex flex-col items-center justify-center pt-[clamp(80px,14svh,160px)] pb-[clamp(90px,14svh,170px)] text-center"
       >
         <div
           data-slot
           aria-hidden="true"
-          className="pointer-events-none h-[min(60vw,44svh)] w-[min(60vw,44svh)]"
+          className="pointer-events-none mb-4 h-[min(52vw,40svh)] w-[min(52vw,40svh)]"
         />
         <div className={WRAP}>
           <h2 className="mx-auto max-w-[14ch] text-[clamp(40px,min(6.6vw,9.4svh),124px)] leading-[0.95] font-semibold tracking-[-0.06em] text-balance text-[#f4efe2]">

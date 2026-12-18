@@ -3,18 +3,13 @@ import {
   ArrowLeft,
   Check,
   Clock,
-  Compass,
   Eye,
   EyeOff,
-  FileCheck2,
-  FolderLock,
   Info,
-  Layers,
   Loader2,
   MailCheck,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -27,68 +22,7 @@ import {
   validatePasswordStrength,
   verifyEmailOtp,
 } from '../services/apiAdapter.js';
-import { BrandLogoMark } from './BrandLogos.jsx';
 import HireLoopMark from './HireLoopMark.jsx';
-
-const CAREER_STACK_LOGOS = [
-  { id: 'greenhouse', name: 'Greenhouse' },
-  { id: 'workday', name: 'Workday' },
-  { id: 'lever', name: 'Lever' },
-  { id: 'ashby', name: 'Ashby' },
-  { id: 'linkedin', name: 'LinkedIn' },
-  { id: 'indeed', name: 'Indeed' },
-];
-
-const CAPABILITY_ITEMS = [
-  {
-    id: 'autofill',
-    title: 'Universal Form Autofill',
-    description:
-      'Fill complex career and enterprise web forms in seconds with local-first heuristics.',
-    bg: '#a7fccd',
-    Icon: Sparkles,
-  },
-  {
-    id: 'vault',
-    title: 'Verified Document Vault',
-    description:
-      'Upload resumes and records once; approve every extracted fact before it syncs.',
-    bg: '#a0b5eb',
-    Icon: FolderLock,
-  },
-  {
-    id: 'tailoring',
-    title: 'Zero-Fabrication Tailoring',
-    description:
-      'Generate role-specific PDF resumes strictly grounded in your verified history.',
-    bg: '#f5b324',
-    Icon: FileCheck2,
-  },
-  {
-    id: 'discovery',
-    title: 'Global ATS Job Discovery',
-    description:
-      'Scan open roles across Greenhouse, Workday, Lever, Ashby, LinkedIn, and Indeed.',
-    bg: '#ff9473',
-    Icon: Compass,
-  },
-  {
-    id: 'hitl',
-    title: 'Human-in-the-Loop Control',
-    description:
-      'Confidence-scored review cues; never auto-submits or bypasses security checks.',
-    bg: '#c9c2f2',
-    Icon: ShieldCheck,
-  },
-  {
-    id: 'workspace',
-    title: 'One Synced Workspace',
-    description:
-      'Your Chrome extension, Document Vault, and Career Job Portal stay aligned in real time.',
-    bg: '#cfdaf5',
-    Icon: Layers,
-  },
-];
 
 function formatCountdown(totalSeconds) {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -421,9 +355,9 @@ function AuthSplitScreen({ authView }) {
   ];
 
   return (
-    <div className="hl-backdrop-enter grid min-h-screen w-full grid-cols-1 bg-[#f6f3f1] text-[#242424] lg:grid-cols-2">
-      {/* LEFT PANEL (50% desktop, 100% mobile) — Warm Parchment #f6f3f1 */}
-      <section className="flex min-h-screen flex-col justify-between bg-[#f6f3f1] px-4 py-6 sm:px-12 sm:py-7 lg:px-14 xl:px-20">
+    <div className="hl-backdrop-enter grid min-h-screen w-full grid-cols-1 text-[#f4efe2] lg:grid-cols-2">
+      {/* LEFT PANEL (50% desktop, 100% mobile) — Obsidian Night #03110c */}
+      <section className="flex min-h-screen flex-col justify-between px-4 py-6 sm:px-12 sm:py-7 lg:px-14 xl:px-20">
         {/* Top Bar: Clickable Wordmark + Back to Home + Subtle Mode Indicator */}
         <header className="mx-auto flex w-full max-w-[460px] items-center justify-between gap-2 sm:gap-3">
           <button
@@ -436,10 +370,10 @@ function AuthSplitScreen({ authView }) {
               dotCount={16}
               dotRadius={1.35}
               ringRadius={10}
-              color="#242424"
+              color="#D9FE9A"
               spinning
             />
-            <span className="hl-serif text-[22px] leading-none tracking-[-0.03em] text-[#242424] sm:text-[26px]">
+            <span className="hl-serif hl-wordmark text-[22px] leading-none tracking-[-0.03em] text-[#f4efe2] sm:text-[26px]">
               hireloop
             </span>
           </button>
@@ -453,17 +387,17 @@ function AuthSplitScreen({ authView }) {
                   ? 'Offline Demo Mode — click to switch to Live FastAPI backend'
                   : `Live backend (${apiBaseUrl})`
               }
-              className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[rgba(36,36,36,0.13)] bg-[#faf8f6] px-2.5 py-1 font-mono text-[10.5px] tracking-[0.04em] text-[#4e4d4d] uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] hover:border-[#242424] hover:text-[#242424]"
+              className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#f4efe2]/12 px-2.5 py-1 font-mono text-[10.5px] tracking-[0.06em] text-[#f4efe2]/75 uppercase hover:border-[#f4efe2]/25 hover:text-[#f4efe2]"
             >
               <span
                 aria-hidden="true"
                 className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                   isMockMode
-                    ? 'bg-[#2b59d1]'
+                    ? 'bg-[#D9714A]'
                     : isLoadingProviders
-                      ? 'bg-[#cecac8]'
+                      ? 'bg-[#7FB59A]/50'
                       : authProviders?.backend_reachable
-                        ? 'bg-[#34c77b]'
+                        ? 'bg-[#D9FE9A]'
                         : 'bg-[#f5b324]'
                 }`}
               />
@@ -473,10 +407,10 @@ function AuthSplitScreen({ authView }) {
             <button
               type="button"
               onClick={closeAuth}
-              className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 font-mono text-[11px] tracking-[0.05em] text-[#797776] uppercase whitespace-nowrap hover:text-[#242424]"
+              className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[12.5px] whitespace-nowrap text-[#7FB59A] hover:text-[#f4efe2]"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>BACK TO HOME</span>
+              <span>Back to home</span>
             </button>
           </div>
         </header>
@@ -488,17 +422,17 @@ function AuthSplitScreen({ authView }) {
             <div
               role="tablist"
               aria-label="Authentication mode"
-              className="hl-segmented-track mb-6 grid grid-cols-2 rounded-full p-1"
+              className="mb-7 grid grid-cols-2 rounded-full border border-[var(--line)] bg-black/25 p-1 shadow-[inset_0_1px_3px_rgba(0,0,0,0.45)]"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={authView === 'login'}
                 onClick={() => openAuth('login')}
-                className={`hl-press cursor-pointer rounded-full border py-2 font-mono text-[12px] tracking-[0.02em] uppercase ${
+                className={`hl-press cursor-pointer rounded-full border py-2 text-[13.5px] font-medium tracking-[-0.011em] ${
                   authView === 'login'
-                    ? 'border-[rgba(36,36,36,0.12)] bg-[#fcfbfa] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(36,36,36,0.07)]'
-                    : 'border-transparent bg-transparent text-[#4e4d4d] hover:text-[#242424]'
+                    ? 'border-transparent bg-[#f4efe214] text-[#f4efe2] shadow-[inset_0_1px_0_rgba(244,239,226,0.06)]'
+                    : 'border-transparent bg-transparent text-[#f4efe2]/60 hover:text-[#f4efe2]'
                 }`}
               >
                 Sign In
@@ -508,10 +442,10 @@ function AuthSplitScreen({ authView }) {
                 role="tab"
                 aria-selected={authView === 'signup'}
                 onClick={() => openAuth('signup')}
-                className={`hl-press cursor-pointer rounded-full border py-2 font-mono text-[12px] tracking-[0.02em] uppercase ${
+                className={`hl-press cursor-pointer rounded-full border py-2 text-[13.5px] font-medium tracking-[-0.011em] ${
                   authView === 'signup'
-                    ? 'border-[rgba(36,36,36,0.12)] bg-[#fcfbfa] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(36,36,36,0.07)]'
-                    : 'border-transparent bg-transparent text-[#4e4d4d] hover:text-[#242424]'
+                    ? 'border-transparent bg-[#f4efe214] text-[#f4efe2] shadow-[inset_0_1px_0_rgba(244,239,226,0.06)]'
+                    : 'border-transparent bg-transparent text-[#f4efe2]/60 hover:text-[#f4efe2]'
                 }`}
               >
                 Create Account
@@ -519,21 +453,21 @@ function AuthSplitScreen({ authView }) {
             </div>
           ) : (
             <div className="mb-4">
-              <span className="hl-meta-tag hl-meta-tag-blue">
-                EMAIL VERIFICATION
+              <span className="hl-meta-tag hl-meta-tag-green">
+                Email verification
               </span>
             </div>
           )}
 
           <div key={authView} className="hl-panel-fade">
-            <h1 className="text-balance text-[32px] leading-[1.15] tracking-[-0.02em] text-[#242424] sm:text-[38px]">
+            <h1 className="text-balance text-[32px] leading-[1.05] tracking-[-0.04em] text-[#f4efe2] sm:text-[40px]">
               {leftHeading}
             </h1>
-            <p className="mt-2.5 font-mono text-[13.5px] leading-[1.55] text-[#4e4d4d]">
+            <p className="mt-2.5 text-[14.5px] leading-[1.55] text-[#f4efe2]/65">
               {authView === 'verify-otp' ? (
                 <>
                   Enter the 6-digit verification code sent to{' '}
-                  <span className="font-medium text-[#242424] [overflow-wrap:anywhere]">
+                  <span className="font-medium text-[#D9FE9A] [overflow-wrap:anywhere]">
                     {otpTargetEmail}
                   </span>
                   .
@@ -546,7 +480,7 @@ function AuthSplitScreen({ authView }) {
             {activeErrorMessage && (
               <div
                 role="alert"
-                className="hl-panel-fade mt-5 flex items-start gap-2.5 rounded-[14px] border border-[#e5484d]/35 bg-[#e5484d]/[0.07] px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#9b2226]"
+                className="hl-panel-fade mt-5 flex items-start gap-2.5 rounded-[14px] border border-[#e5484d]/45 bg-[#e5484d]/15 px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#fca5a5]"
               >
                 <AlertCircle
                   className="mt-0.5 h-4 w-4 shrink-0"
@@ -561,7 +495,7 @@ function AuthSplitScreen({ authView }) {
             {infoMessage && (
               <div
                 role="status"
-                className="hl-panel-fade mt-5 flex items-start gap-2.5 rounded-[14px] border border-[#34c77b]/45 bg-[#a7fccd]/28 px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#125835]"
+                className="hl-panel-fade mt-5 flex items-start gap-2.5 rounded-[14px] border border-[#34c77b]/45 bg-[#17663d]/35 px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#D9FE9A]"
               >
                 <ShieldCheck
                   className="mt-0.5 h-4 w-4 shrink-0"
@@ -579,7 +513,7 @@ function AuthSplitScreen({ authView }) {
                 <div>
                   <label
                     htmlFor="hl-signup-name"
-                    className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                    className="block text-[12.5px] font-medium text-[#f4efe2]/60"
                   >
                     Full Name
                   </label>
@@ -598,7 +532,7 @@ function AuthSplitScreen({ authView }) {
                 <div>
                   <label
                     htmlFor="hl-signup-email"
-                    className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                    className="block text-[12.5px] font-medium text-[#f4efe2]/60"
                   >
                     Email Address
                   </label>
@@ -617,7 +551,7 @@ function AuthSplitScreen({ authView }) {
                 <div>
                   <label
                     htmlFor="hl-signup-password"
-                    className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                    className="block text-[12.5px] font-medium text-[#f4efe2]/60"
                   >
                     Password
                   </label>
@@ -638,7 +572,7 @@ function AuthSplitScreen({ authView }) {
                       aria-label={
                         showPassword ? 'Hide password' : 'Show password'
                       }
-                      className="hl-press absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[8px] text-[#797776] hover:text-[#242424]"
+                      className="hl-press absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[8px] text-[#f4efe2]/55 hover:text-[#f4efe2]"
                     >
                       {showPassword ? (
                         <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -669,7 +603,7 @@ function AuthSplitScreen({ authView }) {
                       <li
                         key={rule.label}
                         className={`flex items-center gap-1.5 transition-colors duration-150 ${
-                          rule.met ? 'text-[#125835]' : 'text-[#797776]'
+                          rule.met ? 'text-[#D9FE9A]' : 'text-[#f4efe2]/50'
                         }`}
                       >
                         <Check
@@ -687,7 +621,7 @@ function AuthSplitScreen({ authView }) {
                 <button
                   type="submit"
                   disabled={submitting || !passwordStrength.isValid}
-                  className="hl-btn-black mt-2 min-h-[46px] w-full cursor-pointer py-3.5 text-[13.5px] tracking-[0.04em] shadow-[0_1px_2px_rgba(36,36,36,0.16)]"
+                  className="hl-btn-blue mt-2 min-h-[46px] w-full cursor-pointer py-3.5 text-[14.5px]"
                 >
                   {submitting && (
                     <Loader2
@@ -696,7 +630,7 @@ function AuthSplitScreen({ authView }) {
                     />
                   )}
                   <span>
-                    {submitting ? 'CREATING ACCOUNT...' : 'CREATE ACCOUNT'}
+                    {submitting ? 'Creating account...' : 'Create account'}
                   </span>
                 </button>
               </form>
@@ -706,12 +640,12 @@ function AuthSplitScreen({ authView }) {
             {authView === 'verify-otp' && (
               <form onSubmit={handleVerifyOtpSubmit} className="mt-6 space-y-4">
                 {isMockMode && otpMeta?.mockDevNotice && (
-                  <div className="rounded-[16px] border border-[rgba(43,89,209,0.2)] bg-[#cfdaf5]/40 p-4">
-                    <div className="flex items-center gap-1.5 font-mono text-[11px] tracking-[0.06em] text-[#1e429f] uppercase">
+                  <div className="rounded-[16px] border border-[#7FB59A]/30 bg-[#062014] p-4">
+                    <div className="flex items-center gap-1.5 font-mono text-[11px] tracking-[0.06em] text-[#D9FE9A] uppercase">
                       <MailCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Demo Verification Code</span>
                     </div>
-                    <p className="mt-1.5 font-mono text-[12.5px] leading-relaxed text-[#242424] [overflow-wrap:anywhere]">
+                    <p className="mt-1.5 font-mono text-[12.5px] leading-relaxed text-[#f4efe2]/90 [overflow-wrap:anywhere]">
                       {otpMeta.mockDevNotice}
                     </p>
                   </div>
@@ -721,7 +655,7 @@ function AuthSplitScreen({ authView }) {
                   <div>
                     <label
                       htmlFor="hl-otp-email"
-                      className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                      className="block text-[12.5px] font-medium text-[#f4efe2]/60"
                     >
                       Email Address
                     </label>
@@ -742,7 +676,7 @@ function AuthSplitScreen({ authView }) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label
                       htmlFor="hl-otp-code"
-                      className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                      className="block text-[12.5px] font-medium text-[#f4efe2]/60"
                     >
                       6-Digit Verification Code
                     </label>
@@ -784,7 +718,7 @@ function AuthSplitScreen({ authView }) {
                 <button
                   type="submit"
                   disabled={submitting || otpCode.length !== 6}
-                  className="hl-btn-black min-h-[46px] w-full cursor-pointer py-3.5 text-[13.5px] tracking-[0.04em] shadow-[0_1px_2px_rgba(36,36,36,0.16)]"
+                  className="hl-btn-blue min-h-[46px] w-full cursor-pointer py-3.5 text-[14.5px]"
                 >
                   {submitting && (
                     <Loader2
@@ -793,7 +727,7 @@ function AuthSplitScreen({ authView }) {
                     />
                   )}
                   <span>
-                    {submitting ? 'VERIFYING CODE...' : 'VERIFY & CONTINUE'}
+                    {submitting ? 'Verifying code...' : 'Verify & continue'}
                   </span>
                 </button>
 
@@ -818,7 +752,7 @@ function AuthSplitScreen({ authView }) {
                   <button
                     type="button"
                     onClick={() => openAuth('signup')}
-                    className="hl-press cursor-pointer rounded-full px-2.5 py-1 font-mono text-[12px] text-[#797776] hover:text-[#242424]"
+                    className="hl-press cursor-pointer rounded-full px-2.5 py-1 font-mono text-[12px] text-[#7FB59A] hover:text-[#f4efe2]"
                   >
                     Change email
                   </button>
@@ -832,7 +766,7 @@ function AuthSplitScreen({ authView }) {
                 <div>
                   <label
                     htmlFor="hl-login-email"
-                    className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                    className="block text-[12.5px] font-medium text-[#f4efe2]/60"
                   >
                     Email Address
                   </label>
@@ -851,7 +785,7 @@ function AuthSplitScreen({ authView }) {
                 <div>
                   <label
                     htmlFor="hl-login-password"
-                    className="block font-mono text-[12px] tracking-[0.01em] text-[#4e4d4d]"
+                    className="block text-[12.5px] font-medium text-[#f4efe2]/60"
                   >
                     Password
                   </label>
@@ -872,7 +806,7 @@ function AuthSplitScreen({ authView }) {
                       aria-label={
                         showPassword ? 'Hide password' : 'Show password'
                       }
-                      className="hl-press absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[8px] text-[#797776] hover:text-[#242424]"
+                      className="hl-press absolute top-1/2 right-2 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[8px] text-[#f4efe2]/55 hover:text-[#f4efe2]"
                     >
                       {showPassword ? (
                         <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -886,7 +820,7 @@ function AuthSplitScreen({ authView }) {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="hl-btn-black mt-2 min-h-[46px] w-full cursor-pointer py-3.5 text-[13.5px] tracking-[0.04em] shadow-[0_1px_2px_rgba(36,36,36,0.16)]"
+                  className="hl-btn-blue mt-2 min-h-[46px] w-full cursor-pointer py-3.5 text-[14.5px]"
                 >
                   {submitting && (
                     <Loader2
@@ -894,7 +828,7 @@ function AuthSplitScreen({ authView }) {
                       aria-hidden="true"
                     />
                   )}
-                  <span>{submitting ? 'LOGGING IN...' : 'LOG IN'}</span>
+                  <span>{submitting ? 'Logging in...' : 'Log in'}</span>
                 </button>
               </form>
             )}
@@ -904,14 +838,14 @@ function AuthSplitScreen({ authView }) {
               <div className="mt-6">
                 <div className="flex items-center gap-3.5">
                   <span
-                    className="h-px flex-1 bg-[rgba(36,36,36,0.12)]"
+                    className="h-px flex-1 bg-[#f4efe2]/12"
                     aria-hidden="true"
                   />
-                  <span className="shrink-0 font-mono text-[11.5px] tracking-[0.04em] text-[#797776] uppercase">
+                  <span className="shrink-0 text-[12.5px] text-[#f4efe2]/45">
                     or continue with
                   </span>
                   <span
-                    className="h-px flex-1 bg-[rgba(36,36,36,0.12)]"
+                    className="h-px flex-1 bg-[#f4efe2]/12"
                     aria-hidden="true"
                   />
                 </div>
@@ -952,7 +886,7 @@ function AuthSplitScreen({ authView }) {
                 {oauthFeedback && (
                   <div
                     role="status"
-                    className="hl-panel-fade mt-3.5 rounded-[14px] border border-[rgba(43,89,209,0.2)] bg-[#cfdaf5]/32 px-3.5 py-2.5 font-mono text-[12px] leading-relaxed text-[#4e4d4d] [overflow-wrap:anywhere]"
+                    className="hl-panel-fade mt-3.5 rounded-[14px] border border-[#7FB59A]/30 bg-[#f4efe2]/[0.04] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#f4efe2]/78 [overflow-wrap:anywhere]"
                   >
                     {oauthFeedback}
                   </div>
@@ -964,7 +898,7 @@ function AuthSplitScreen({ authView }) {
             {!isMockMode && !isLoadingProviders && authProviders?.error && (
               <div
                 role="status"
-                className="hl-panel-fade mt-4 flex items-start gap-2 rounded-[14px] border border-[#f5b324]/55 bg-[#ecda98]/35 px-3.5 py-2.5 font-mono text-[12px] leading-snug text-[#593d00]"
+                className="hl-panel-fade mt-4 flex items-start gap-2 rounded-[14px] border border-[#f5b324]/45 bg-[#f5b324]/14 px-3.5 py-2.5 font-mono text-[12px] leading-snug text-[#fde68a]"
               >
                 <Info
                   className="mt-0.5 h-3.5 w-3.5 shrink-0"
@@ -978,14 +912,14 @@ function AuthSplitScreen({ authView }) {
             )}
 
             {/* Bottom Auth View Switch Link */}
-            <p className="mt-7 text-center font-mono text-[13px] text-[#4e4d4d]">
+            <p className="mt-7 text-center text-[13.5px] text-[#f4efe2]/60">
               {authView === 'signup' ? (
                 <>
                   Already have an account?{' '}
                   <button
                     type="button"
                     onClick={() => openAuth('login')}
-                    className="hl-press cursor-pointer font-medium text-[#242424] underline decoration-[#242424]/40 underline-offset-4 hover:decoration-[#242424]"
+                    className="hl-press cursor-pointer font-medium text-[#f4efe2] underline decoration-[#f4efe2]/30 underline-offset-4 hover:decoration-[#f4efe2]"
                   >
                     Log in
                   </button>
@@ -996,7 +930,7 @@ function AuthSplitScreen({ authView }) {
                   <button
                     type="button"
                     onClick={() => openAuth('signup')}
-                    className="hl-press cursor-pointer font-medium text-[#242424] underline decoration-[#242424]/40 underline-offset-4 hover:decoration-[#242424]"
+                    className="hl-press cursor-pointer font-medium text-[#f4efe2] underline decoration-[#f4efe2]/30 underline-offset-4 hover:decoration-[#f4efe2]"
                   >
                     Sign up
                   </button>
@@ -1007,7 +941,7 @@ function AuthSplitScreen({ authView }) {
                   <button
                     type="button"
                     onClick={() => openAuth('login')}
-                    className="hl-press cursor-pointer font-medium text-[#242424] underline decoration-[#242424]/40 underline-offset-4 hover:decoration-[#242424]"
+                    className="hl-press cursor-pointer font-medium text-[#f4efe2] underline decoration-[#f4efe2]/30 underline-offset-4 hover:decoration-[#f4efe2]"
                   >
                     Log in
                   </button>
@@ -1018,67 +952,148 @@ function AuthSplitScreen({ authView }) {
         </main>
 
         {/* Minimal Quiet Footer Line */}
-        <div className="mx-auto w-full max-w-[460px] text-center font-mono text-[11.5px] text-[#797776]">
+        <div className="mx-auto w-full max-w-[460px] text-center text-[12px] text-[#f4efe2]/40">
           Local-first career autofill &middot; Private per-user Document Vault
         </div>
       </section>
 
-      {/* RIGHT PANEL (50% desktop, hidden on small mobile) — Deep Charcoal #141416 */}
-      <aside
-        aria-label="HireLoop AI platform highlights"
-        className="hidden min-h-screen flex-col justify-center bg-[#141416] px-12 py-14 text-[#f6f3f1] lg:flex xl:px-20 xl:py-16"
-      >
-        <div className="mx-auto w-full max-w-[500px]">
-          <h2
-            className="hl-serif text-[36px] leading-[1.15] tracking-[-0.02em] xl:text-[42px]"
-            style={{ color: '#f6f3f1' }}
-          >
-            {rightHeading}
-          </h2>
-
-          <ul className="mt-10 space-y-6">
-            {CAPABILITY_ITEMS.map(({ id, title, description, bg, Icon }) => (
-              <li key={id} className="flex items-start gap-4">
-                <span
-                  aria-hidden="true"
-                  className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] text-[#141416]"
-                  style={{ backgroundColor: bg }}
-                >
-                  <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-mono text-[14.5px] font-medium leading-snug text-[#f6f3f1]">
-                    {title}
-                  </p>
-                  <p className="mt-1 font-mono text-[13px] leading-[1.55] text-[#f6f3f1]/70">
-                    {description}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          {/* Bottom Career Stack Brand Strip */}
-          <div className="mt-12 border-t border-[#f6f3f1]/15 pt-7">
-            <p className="font-mono text-[11px] tracking-[0.12em] text-[#f6f3f1]/55 uppercase">
-              WORKS ACROSS YOUR CAREER STACK
-            </p>
-            <div className="mt-5 grid grid-cols-3 gap-x-5 gap-y-4">
-              {CAREER_STACK_LOGOS.map((brand) => (
-                <div
-                  key={brand.id}
-                  className="inline-flex min-w-0 items-center gap-2.5 text-[#f6f3f1]/75"
-                >
-                  <BrandLogoMark id={brand.id} size={18} monochrome />
-                  <span className="truncate font-mono text-[12.5px] tracking-[-0.02em]">
-                    {brand.name}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </aside>
+      {/* RIGHT PANEL — editorial obsidian-emerald showcase */}
+      <AuthShowcase />
     </div>
+  );
+}
+
+function EmblemNode({ cx, cy, delay }) {
+  return (
+    <circle
+      className="hl-emblem-node"
+      cx={cx}
+      cy={cy}
+      r="3.2"
+      fill="#D9FE9A"
+      style={{ animationDelay: `${delay}s` }}
+    />
+  );
+}
+
+const EMBLEM_NODES = [
+  [120, 62, 0],
+  [86, 84, 0.5],
+  [154, 82, 1.1],
+  [70, 120, 1.6],
+  [120, 108, 0.3],
+  [170, 122, 2.1],
+  [92, 152, 0.9],
+  [148, 154, 1.8],
+  [120, 182, 1.3],
+];
+
+const EMBLEM_LINKS = [
+  [0, 1],
+  [0, 2],
+  [1, 3],
+  [1, 4],
+  [2, 4],
+  [2, 5],
+  [3, 6],
+  [4, 6],
+  [4, 7],
+  [5, 7],
+  [6, 8],
+  [7, 8],
+];
+
+function NeuralEmblem() {
+  return (
+    <svg
+      viewBox="0 0 240 240"
+      role="img"
+      aria-label="Glowing neural fingerprint emblem"
+      className="h-full w-full"
+      fill="none"
+    >
+      <defs>
+        <radialGradient id="hl-emblem-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#D9FE9A" stopOpacity="0.28" />
+          <stop offset="45%" stopColor="#17663d" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#17663d" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx="120" cy="120" r="118" fill="url(#hl-emblem-glow)" />
+      {[
+        { rx: 108, ry: 108, dash: '2 7', rev: false, o: 0.22 },
+        { rx: 92, ry: 98, dash: '60 14 6 14', rev: true, o: 0.3 },
+        { rx: 76, ry: 84, dash: '90 10', rev: false, o: 0.36 },
+        { rx: 60, ry: 70, dash: '44 8 12 8', rev: true, o: 0.42 },
+        { rx: 44, ry: 54, dash: '28 6', rev: false, o: 0.5 },
+      ].map((ring) => (
+        <ellipse
+          key={`${ring.rx}-${ring.ry}`}
+          className="hl-emblem-ring"
+          data-rev={ring.rev}
+          cx="120"
+          cy="120"
+          rx={ring.rx}
+          ry={ring.ry}
+          stroke="#7FB59A"
+          strokeOpacity={ring.o}
+          strokeWidth="1"
+          strokeDasharray={ring.dash}
+        />
+      ))}
+      {EMBLEM_LINKS.map(([from, to]) => (
+        <line
+          key={`${from}-${to}`}
+          className="hl-emblem-link"
+          x1={EMBLEM_NODES[from][0]}
+          y1={EMBLEM_NODES[from][1]}
+          x2={EMBLEM_NODES[to][0]}
+          y2={EMBLEM_NODES[to][1]}
+          stroke="#D9FE9A"
+          strokeOpacity="0.4"
+          strokeWidth="0.8"
+        />
+      ))}
+      {EMBLEM_NODES.map(([cx, cy, delay]) => (
+        <EmblemNode key={`${cx}-${cy}`} cx={cx} cy={cy} delay={delay} />
+      ))}
+    </svg>
+  );
+}
+
+const SHOWCASE_METRICS = [
+  { value: '<15ms', label: 'Tier 1 fill' },
+  { value: '98.36%', label: 'token savings' },
+  { value: '0', label: 'fabricated claims' },
+];
+
+function AuthShowcase() {
+  return (
+    <aside
+      aria-label="HireLoop AI platform highlights"
+      className="hl-auth-aside hidden min-h-screen flex-col justify-center px-12 py-14 text-[#f4efe2] lg:flex xl:px-20 xl:py-16"
+    >
+      <div className="mx-auto w-full max-w-[500px]">
+        <div className="mx-auto mb-10 h-[220px] w-[220px] xl:h-[260px] xl:w-[260px]">
+          <NeuralEmblem />
+        </div>
+        <h2 className="hl-auth-display text-[40px] xl:text-[52px]">
+          <span className="block text-[#f4efe2]">Teach HireLoop once.</span>
+          <span className="tone-2 block">Every portal remembers.</span>
+        </h2>
+        <div className="hl-auth-metrics mt-12">
+          {SHOWCASE_METRICS.map((metric) => (
+            <div key={metric.label}>
+              <p className="hl-metric hl-tabular text-[22px] tracking-[-0.03em] text-[#f4efe2] xl:text-[26px]">
+                {metric.value}
+              </p>
+              <p className="mt-1 text-[12.5px] text-[#f4efe2]/55">
+                {metric.label}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </aside>
   );
 }

@@ -6,8 +6,8 @@ const GLYPHS = {
   '%': ['11001', '11010', '00010', '00100', '01000', '01011', '10011'],
 };
 
-const STEP = 16;
-const RADIUS = 5.4;
+const STEP = 9;
+const RADIUS = 2.9;
 
 function buildDots(text) {
   const dots = [];
@@ -54,34 +54,31 @@ const COLUMNS = ['Manual / Chrome Autofill', 'Cloud Vision Bots', 'HireLoop AI']
 
 const ROWS = [
   {
-    id: 'cold',
-    label: 'Cold-start cost',
+    id: 'tokens',
+    label: 'Token cost',
     cells: [
-      'Re-type every field on every application.',
-      'Sends full pages to a cloud model on every run.',
+      { value: '100%', caption: 'Baseline: retype every field.' },
+      { value: '100%', caption: 'Full page sent on every run.' },
+      { value: '1.64%', caption: 'Of cloud-bot token spend.' },
     ],
-    stat: '98.36%',
-    statLabel: 'cold-start savings',
-  },
-  {
-    id: 'recall',
-    label: 'Field recall',
-    cells: [
-      'Guesses by field name and misses custom questions.',
-      'Depends on a remote model call for each field.',
-    ],
-    stat: '100%',
-    statLabel: 'Tier 2 recall',
   },
   {
     id: 'speed',
-    label: 'Known-field speed',
+    label: 'Repeat fill speed',
     cells: [
-      'Fast only for the basics it already remembers.',
-      'Waits on network and model latency.',
+      { value: '45s', caption: 'Typical hand-filled form.' },
+      { value: '18s', caption: 'Waits on network and model.' },
+      { value: '<15ms', caption: 'Tier 1 local heuristics.' },
     ],
-    stat: '<15ms',
-    statLabel: 'Tier 1 speed',
+  },
+  {
+    id: 'claims',
+    label: 'Fabricated claims',
+    cells: [
+      { value: 'High', caption: 'Pasted drafts go unchecked.' },
+      { value: 'Frequent', caption: 'Model can invent claims.' },
+      { value: '0', caption: 'Every line checked vs. source.' },
+    ],
   },
 ];
 
@@ -90,32 +87,28 @@ const EXTRA_ROWS = [
     id: 'honesty',
     label: 'Honesty Guard',
     cells: [
-      'Nothing checks what you paste in.',
-      'Can phrase claims your resume never made.',
+      { value: 'None', caption: 'Nothing checks what you paste.' },
+      { value: 'Unchecked', caption: 'Phrases claims you never made.' },
+      { value: '422', caption: 'Blocks unsupported claims.' },
     ],
-    stat: '422',
-    statLabel: 'blocks unsupported claims',
   },
   {
     id: 'cookies',
-    label: 'LinkedIn Cookie Safety',
+    label: 'LinkedIn cookie safety',
     cells: [
-      'Not applicable.',
-      'Often needs your session cookies.',
+      { value: 'N/A', caption: 'No session involved.' },
+      { value: 'Often', caption: 'Needs your session cookies.' },
+      { value: '0', caption: 'LinkedIn cookies touched.' },
     ],
-    stat: '0',
-    statLabel: 'LinkedIn cookies touched',
   },
   {
     id: 'exports',
-    label: 'Tailored Exports',
+    label: 'Tailored exports',
     cells: [
-      'You format documents by hand.',
-      'Usually no document output.',
+      { value: 'Manual', caption: 'You format documents by hand.' },
+      { value: 'None', caption: 'Usually no document output.' },
+      { value: '.docx + .xlsx', caption: 'Tailored exports, ready to send.', small: true },
     ],
-    stat: '.docx + .xlsx',
-    statLabel: 'tailored exports',
-    small: true,
   },
 ];
 
@@ -129,30 +122,34 @@ const EQ_BARS = [0.5, 0.8, 0.35, 1, 0.6, 0.9, 0.45, 0.75, 0.3, 0.85, 0.55, 0.7];
 
 function Row({ row }) {
   return (
-    <div className="grid grid-cols-1 gap-3 border-t border-[var(--line)] py-6 md:grid-cols-3 md:gap-6">
-      {row.cells.map((text, i) => (
-        <div key={COLUMNS[i]} className="text-[14px] leading-[1.5] text-[#f4efe2]/55">
-          <span className="mb-1 block font-mono text-[10px] tracking-[0.18em] text-[#f4efe2]/35 uppercase md:hidden">
-            {COLUMNS[i]}
-          </span>
-          {text}
-        </div>
-      ))}
-      <div className="rounded-2xl border border-[#D9FE9A]/25 bg-[#D9FE9A]/[0.06] px-5 py-4">
-        <span className="mb-1 block font-mono text-[10px] tracking-[0.18em] text-[#7FB59A] uppercase md:hidden">
-          HireLoop AI
-        </span>
-        <div
-          className="leading-[0.95] font-semibold tracking-[-0.05em] text-[#D9FE9A] tabular-nums"
-          style={{
-            fontSize: row.small
-              ? 'clamp(24px, min(2.6vw, 4.4svh), 48px)'
-              : 'clamp(34px, min(3.9vw, 6.4svh), 74px)',
-          }}
-        >
-          {row.stat}
-        </div>
-        <p className="mt-2 text-[13px] text-[#f4efe2]/70">{row.statLabel}</p>
+    <div className="border-t border-[var(--line)] py-6">
+      <p className="mb-4 font-mono text-[11px] tracking-[0.18em] text-[#f4efe2]/40 uppercase">
+        {row.label}
+      </p>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-6">
+        {row.cells.map((cell, i) => {
+          const hero = i === 2;
+          return (
+            <div key={COLUMNS[i]}>
+              <span className="mb-1 block font-mono text-[10px] tracking-[0.18em] text-[#f4efe2]/35 uppercase md:hidden">
+                {COLUMNS[i]}
+              </span>
+              <div
+                className={`leading-[0.95] font-bold tracking-[-0.05em] tabular-nums ${
+                  hero ? 'text-[#D9FE9A]' : 'text-[#f4efe2]/80'
+                }`}
+                style={{
+                  fontSize: cell.small
+                    ? 'clamp(22px, min(2.2vw, 3.8svh), 40px)'
+                    : 'clamp(30px, min(3.2vw, 5.4svh), 58px)',
+                }}
+              >
+                {cell.value}
+              </div>
+              <p className="mt-2 text-[13px] leading-[1.4] text-[#f4efe2]/55">{cell.caption}</p>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -172,13 +169,7 @@ export default function BenchmarkMatrix() {
           </p>
         </div>
 
-        <div
-          className="relative overflow-hidden rounded-[28px] border border-white/10 p-6 sm:p-8"
-          style={{
-            background:
-              'linear-gradient(180deg,rgba(30,38,33,.7),rgba(9,14,11,.88))',
-          }}
-        >
+        <div className="relative border-t border-[var(--line)] pt-8">
           <div className="flex items-end gap-1.5" style={{ height: 44 }} aria-hidden="true">
             {EQ_BARS.map((h, i) => (
               <span

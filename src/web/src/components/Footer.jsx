@@ -35,7 +35,7 @@ export default function Footer({ onNavigate }) {
   };
 
   return (
-    <footer className="border-t border-[#cecac8] bg-[#f6f3f1] text-[#242424]">
+    <footer className="relative z-10 border-t border-[#f4efe2]/10 bg-[#020a07] text-[#f4efe2]">
       <div className="mx-auto max-w-[1432px] px-5 pt-14 pb-10 sm:px-10">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
           {/* Left: Brand Wordmark + Editorial Note */}
@@ -50,14 +50,14 @@ export default function Footer({ onNavigate }) {
                 dotCount={16}
                 dotRadius={1.3}
                 ringRadius={10}
-                color="#242424"
+                color="#D9FE9A"
                 spinning={false}
               />
-              <span className="hl-serif text-[26px] leading-none tracking-[-0.03em] text-[#242424]">
+              <span className="hl-serif text-[26px] leading-none tracking-[-0.03em] text-[#f4efe2]">
                 hireloop
               </span>
             </button>
-            <p className="mt-4 max-w-[300px] font-mono text-[13px] leading-[1.5] text-[#4e4d4d]">
+            <p className="mt-4 max-w-[300px] font-mono text-[13px] leading-[1.5] text-[#f4efe2]/65">
               Local-first Chrome Manifest V3 autofill assistant, Career Job
               Portal, and Personal Document Vault built for human review.
             </p>
@@ -75,7 +75,7 @@ export default function Footer({ onNavigate }) {
                   <button
                     type="button"
                     onClick={() => handleNav('home')}
-                    className="cursor-pointer text-[#242424] transition-opacity hover:opacity-60"
+                    className="cursor-pointer text-[#f4efe2]/80 transition-colors hover:text-[#D9FE9A]"
                   >
                     Overview
                   </button>
@@ -84,7 +84,7 @@ export default function Footer({ onNavigate }) {
                   <button
                     type="button"
                     onClick={() => handleNav('extension')}
-                    className="cursor-pointer text-[#242424] transition-opacity hover:opacity-60"
+                    className="cursor-pointer text-[#f4efe2]/80 transition-colors hover:text-[#D9FE9A]"
                   >
                     Browser Extension
                   </button>
@@ -99,7 +99,7 @@ export default function Footer({ onNavigate }) {
                   <button
                     type="button"
                     onClick={() => handleNav('portal')}
-                    className="cursor-pointer text-[#242424] transition-opacity hover:opacity-60"
+                    className="cursor-pointer text-[#f4efe2]/80 transition-colors hover:text-[#D9FE9A]"
                   >
                     Career Job Portal
                   </button>
@@ -108,7 +108,7 @@ export default function Footer({ onNavigate }) {
                   <button
                     type="button"
                     onClick={() => handleNav('vault')}
-                    className="cursor-pointer text-[#242424] transition-opacity hover:opacity-60"
+                    className="cursor-pointer text-[#f4efe2]/80 transition-colors hover:text-[#D9FE9A]"
                   >
                     Document Vault
                   </button>
@@ -123,7 +123,7 @@ export default function Footer({ onNavigate }) {
                   <button
                     type="button"
                     onClick={() => handleNav('home', 'how-it-works')}
-                    className="cursor-pointer text-[#242424] transition-opacity hover:opacity-60"
+                    className="cursor-pointer text-[#f4efe2]/80 transition-colors hover:text-[#D9FE9A]"
                   >
                     How It Works
                   </button>
@@ -132,7 +132,7 @@ export default function Footer({ onNavigate }) {
                   <button
                     type="button"
                     onClick={() => handleNav('home', 'install-guide')}
-                    className="cursor-pointer text-[#242424] transition-opacity hover:opacity-60"
+                    className="cursor-pointer text-[#f4efe2]/80 transition-colors hover:text-[#D9FE9A]"
                   >
                     Install Extension
                   </button>
@@ -141,7 +141,7 @@ export default function Footer({ onNavigate }) {
                   <button
                     type="button"
                     onClick={() => handleNav('home', 'faq')}
-                    className="cursor-pointer text-[#242424] transition-opacity hover:opacity-60"
+                    className="cursor-pointer text-[#f4efe2]/80 transition-colors hover:text-[#D9FE9A]"
                   >
                     FAQ
                   </button>
@@ -151,7 +151,7 @@ export default function Footer({ onNavigate }) {
 
             <div>
               <p className="hl-eyebrow">GUARDRAILS</p>
-              <ul className="mt-4 space-y-2.5 font-mono text-[13px] text-[#4e4d4d]">
+              <ul className="mt-4 space-y-2.5 font-mono text-[13px] text-[#f4efe2]/65">
                 <li>Never auto-submits</li>
                 <li>Zero fabrication gate</li>
                 <li>Per-user vault only</li>
@@ -161,14 +161,14 @@ export default function Footer({ onNavigate }) {
         </div>
 
         {/* Bottom Row: Copyright + Live Local Time */}
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-[#cecac8] pt-6 sm:flex-row sm:items-center">
-          <p className="font-mono text-[12px] text-[#797776]">
+        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-[#f4efe2]/10 pt-6 sm:flex-row sm:items-center">
+          <p className="font-mono text-[12px] text-[#f4efe2]/50">
             &copy; 2026 HireLoop AI. Human-in-the-loop career engine.
           </p>
-          <p className="inline-flex items-center gap-2 font-mono text-[12px] tracking-[-0.02em] text-[#4e4d4d] uppercase">
+          <p className="inline-flex items-center gap-2 font-mono text-[12px] tracking-[-0.02em] text-[#7FB59A] uppercase">
             <span
               aria-hidden="true"
-              className="h-2 w-2 rounded-full bg-[#34c77b]"
+              className="h-2 w-2 rounded-full bg-[#D9FE9A]"
             />
             <span>{timeStamp}</span>
           </p>

@@ -82,13 +82,13 @@ export default function WireframeEllipsoid() {
       data-paused={paused ? 'true' : 'false'}
       className="relative mx-auto flex h-[320px] w-[320px] items-center justify-center sm:h-[400px] sm:w-[400px]"
     >
-      {/* Soft Sky/Periwinkle Radial Atmospheric Glow */}
+      {/* Soft Emerald Radial Atmospheric Glow */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-4 rounded-full"
         style={{
           background:
-            'radial-gradient(closest-side, rgba(159,180,240,0.68) 0%, rgba(159,180,240,0) 72%)',
+            'radial-gradient(closest-side, rgba(30,138,80,0.45) 0%, rgba(30,138,80,0) 72%)',
           filter: 'blur(26px)',
         }}
       />
@@ -106,7 +106,7 @@ export default function WireframeEllipsoid() {
           y1={CY - RY}
           x2={CX}
           y2={CY + RY}
-          stroke="#242424"
+          stroke="#7FB59A"
           strokeWidth="0.9"
           strokeOpacity="0.45"
         />
@@ -120,9 +120,9 @@ export default function WireframeEllipsoid() {
             rx={rx}
             ry={RY}
             fill="none"
-            stroke="#242424"
+            stroke="#7FB59A"
             strokeWidth="1"
-            strokeOpacity={idx === 0 ? '0.85' : '0.58'}
+            strokeOpacity={idx === 0 ? '0.68' : '0.38'}
           />
         ))}
 
@@ -154,13 +154,13 @@ export default function WireframeEllipsoid() {
       </svg>
 
       {/* Center Dotted Ring Mark */}
-      <div className="pointer-events-none absolute z-20 flex h-12 w-12 items-center justify-center rounded-full border border-[#cecac8] bg-[#f6f3f1]/90">
+      <div className="pointer-events-none absolute z-20 flex h-12 w-12 items-center justify-center rounded-full border border-[#D9FE9A]/30 bg-[#03110c]/90">
         <HireLoopMark
           size={34}
           dotCount={18}
           dotRadius={1.2}
           ringRadius={11}
-          color="#242424"
+          color="#D9FE9A"
           spinning={!reducedMotion}
           paused={paused}
         />

@@ -709,10 +709,10 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="hl-eyebrow">PERSONAL DOCUMENT VAULT</p>
-          <h2 id="hl-vault-heading" className="mt-3 text-[34px] sm:text-[44px]">
+          <h2 id="hl-vault-heading" className="mt-3 text-[34px] text-[#f4efe2] sm:text-[44px]">
             Upload once. Review every fact.
           </h2>
-          <p className="mt-3 max-w-[660px] font-mono text-[15px] leading-[1.5] text-[#4e4d4d]">
+          <p className="mt-3 max-w-[660px] font-mono text-[15px] leading-[1.5] text-[#f4efe2]/72">
             Store resumes, cover letters, and personal records (such as
             parent&apos;s name or permanent address) in a private,
             extension-verified vault used strictly for per-user retrieval.
@@ -734,8 +734,8 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
               key={step.num}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 ${
                 step.ok
-                  ? 'border-[#34c77b]/60 bg-[#a7fccd]/35 text-[#125835]'
-                  : 'border-[#cecac8] bg-[#f6f3f1] text-[#797776]'
+                  ? 'border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] text-[#D9FE9A]'
+                  : 'border-[#f4efe2]/14 bg-[#f4efe2]/[0.04] text-[#f4efe2]/60'
               }`}
             >
               {step.ok ? (
@@ -754,14 +754,14 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
         <div className="hl-card mt-8 p-7 sm:p-10">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-4">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#cecac8] bg-[#cfdaf5]/55 text-[#242424]">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#D9FE9A]/30 bg-[#f4efe2]/[0.05] text-[#D9FE9A]">
                 <Lock className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <h3 className="text-[24px]">
+                <h3 className="text-[24px] text-[#f4efe2]">
                   Sign in to unlock your Personal Document Vault
                 </h3>
-                <p className="mt-2 max-w-[580px] font-mono text-[14px] leading-[1.5] text-[#4e4d4d]">
+                <p className="mt-2 max-w-[580px] font-mono text-[14px] leading-[1.5] text-[#f4efe2]/72">
                   Document upload and fact management stay locked until you sign
                   in and verify your HireLoop AI Chrome Extension connection.
                   Files are used strictly for per-user information retrieval —
@@ -774,7 +774,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
               <button
                 type="button"
                 onClick={() => openAuth('login')}
-                className="hl-btn-black cursor-pointer px-6 py-3.5"
+                className="hl-btn-blue cursor-pointer px-6 py-3.5"
               >
                 Sign In
               </button>
@@ -795,21 +795,21 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
         <div className="hl-card mt-8 p-7 sm:p-10">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-4">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#cecac8] bg-[#cfdaf5]/55 text-[#242424]">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#D9FE9A]/30 bg-[#f4efe2]/[0.05] text-[#D9FE9A]">
                 <Puzzle className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h3 className="text-[24px]">
+                  <h3 className="text-[24px] text-[#f4efe2]">
                     {!extensionState.checked
                       ? 'Checking for HireLoop AI Chrome Extension...'
                       : 'Install the HireLoop AI Extension to unlock Document Upload'}
                   </h3>
-                  <span className="rounded-full border border-[#cecac8] px-3 py-0.5 font-mono text-[10.5px] text-[#797776] uppercase">
+                  <span className="rounded-full border border-[#f4efe2]/16 bg-[#f4efe2]/[0.03] px-3 py-0.5 font-mono text-[10.5px] text-[#7FB59A] uppercase">
                     Gate 2 of 3
                   </span>
                 </div>
-                <p className="mt-2 max-w-[600px] font-mono text-[14px] leading-[1.5] text-[#4e4d4d]">
+                <p className="mt-2 max-w-[600px] font-mono text-[14px] leading-[1.5] text-[#f4efe2]/72">
                   Connect the HireLoop Chrome extension to unlock document uploads.
                 </p>
               </div>
@@ -855,7 +855,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
           {gateError && (
             <div
               role="alert"
-              className="mt-5 flex items-start gap-2 rounded-[16px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-4 py-3 font-mono text-[12.5px] text-[#9b2226]"
+              className="mt-5 flex items-start gap-2 rounded-[16px] border border-[#e5484d]/45 bg-[#e5484d]/15 px-4 py-3 font-mono text-[12.5px] text-[#fca5a5]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0"
@@ -872,19 +872,19 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
         <div className="hl-card mt-8 p-7 sm:p-10">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-4">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#34c77b]/60 bg-[#a7fccd]/40 text-[#125835]">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] text-[#D9FE9A]">
                 <Link2 className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h3 className="text-[24px]">
+                  <h3 className="text-[24px] text-[#f4efe2]">
                     Connect &amp; Verify your Chrome Extension
                   </h3>
-                  <span className="rounded-full border border-[#34c77b]/60 bg-[#a7fccd]/35 px-3 py-0.5 font-mono text-[11px] text-[#125835]">
+                  <span className="rounded-full border border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] px-3 py-0.5 font-mono text-[11px] text-[#D9FE9A]">
                     Detected v{extensionState.version || '0.1.0'}
                   </span>
                 </div>
-                <p className="mt-2 max-w-[600px] font-mono text-[14px] leading-[1.5] text-[#4e4d4d]">
+                <p className="mt-2 max-w-[600px] font-mono text-[14px] leading-[1.5] text-[#f4efe2]/72">
                   Pair your signed-in account with the detected HireLoop AI
                   extension using a one-time 2-minute link code. Scoped tokens
                   are stored strictly inside the extension&apos;s background
@@ -918,7 +918,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
           {gateError && (
             <div
               role="alert"
-              className="mt-5 flex items-start gap-2 rounded-[16px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-4 py-3 font-mono text-[12.5px] text-[#9b2226]"
+              className="mt-5 flex items-start gap-2 rounded-[16px] border border-[#e5484d]/45 bg-[#e5484d]/15 px-4 py-3 font-mono text-[12.5px] text-[#fca5a5]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0"
@@ -929,7 +929,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
           )}
 
           {/* Collapsible Manual Link Code Fallback */}
-          <div className="mt-6 border-t border-[#cecac8] pt-5">
+          <div className="mt-6 border-t border-[#f4efe2]/12 pt-5">
             <button
               type="button"
               onClick={() => {
@@ -940,7 +940,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                 }
               }}
               aria-expanded={showManualFallback}
-              className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[12px] tracking-[0.04em] text-[#4e4d4d] uppercase transition-colors hover:text-[#242424]"
+              className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[12px] tracking-[0.04em] text-[#7FB59A] uppercase transition-colors hover:text-[#f4efe2]"
             >
               <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Manual Link Code Fallback</span>
@@ -953,17 +953,17 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
 
             {showManualFallback && (
               <div className="hl-card-compact mt-4 p-5">
-                <p className="font-mono text-[13px] leading-[1.5] text-[#4e4d4d]">
+                <p className="font-mono text-[13px] leading-[1.5] text-[#f4efe2]/72">
                   If a browser policy blocks automatic postMessage linking, copy
                   this 2-minute code into the extension popup (
-                  <span className="font-medium text-[#242424]">
+                  <span className="font-medium text-[#f4efe2]">
                     Advanced &rarr; Config &rarr; Enter Manual Link Code
                   </span>
                   ), then click Re-check Link.
                 </p>
 
                 <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                  <code className="rounded-full border border-[#cecac8] bg-[#cfdaf5]/35 px-4 py-2 font-mono text-[12.5px] text-[#242424]">
+                  <code className="rounded-full border border-[#D9FE9A]/30 bg-[#f4efe2]/[0.03] px-4 py-2 font-mono text-[12.5px] text-[#D9FE9A]">
                     {manualLinkCode || 'Click Generate Code'}
                   </code>
 
@@ -1016,10 +1016,10 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
       {isVaultUnlocked && (
         <div className="mt-8 space-y-6">
           {/* Top Connection & Privacy Strip */}
-          <div className="hl-card-compact flex flex-col gap-3 px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#34c77b]/60 bg-[#a7fccd]/35 px-3.5 py-1.5 font-mono text-[11.5px] font-medium text-[#125835]">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="hl-status-strip lg:justify-between">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              <span className="inline-flex items-center gap-2 font-medium text-[#f4efe2]">
+                <span className="hl-status-dot" aria-hidden="true" />
                 <span>
                   Extension Connected (v
                   {extensionState.version ||
@@ -1029,9 +1029,9 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                 </span>
               </span>
 
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#cecac8] bg-[#f6f3f1] px-3.5 py-1.5 font-mono text-[11.5px] text-[#4e4d4d]">
+              <span className="inline-flex items-center gap-1.5 text-[13px] text-[#f4efe2]/60">
                 <ShieldCheck
-                  className="h-3.5 w-3.5 text-[#2b59d1]"
+                  className="h-3.5 w-3.5 text-[#7FB59A]"
                   aria-hidden="true"
                 />
                 <span>
@@ -1043,7 +1043,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
 
             <div className="flex flex-wrap items-center gap-2.5">
               {syncNotice && (
-                <span className="font-mono text-[11.5px] text-[#1f7a4c]">
+                <span className="text-[12.5px] text-[#f4efe2]/70">
                   {syncNotice}
                 </span>
               )}
@@ -1064,7 +1064,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
               <button
                 type="button"
                 onClick={handleDisconnectExtension}
-                className="hl-btn-subtle cursor-pointer px-4 py-2 text-[#4e4d4d] hover:border-[#e5484d] hover:text-[#9b2226]"
+                className="hl-btn-subtle cursor-pointer px-4 py-2 text-[#f4efe2]/75 hover:border-[#e5484d] hover:text-[#fca5a5]"
               >
                 <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Disconnect</span>
@@ -1075,7 +1075,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
           {vaultError && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[16px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-4 py-3 font-mono text-[13px] text-[#9b2226]"
+              className="flex items-start gap-2 rounded-[16px] border border-[#e5484d]/45 bg-[#e5484d]/15 px-4 py-3 font-mono text-[13px] text-[#fca5a5]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0"
@@ -1087,16 +1087,18 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
 
           {/* Pending Fact Review Panel */}
           {allPendingFacts.length > 0 && (
-            <div className="hl-card border-[#f5b324]/70 p-7 sm:p-9">
+            <div className="hl-card border-[#f5b324]/45 p-7 sm:p-9">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="rounded-full border border-[#f5b324]/70 bg-[#ecda98]/55 px-3 py-0.5 font-mono text-[11px] font-medium text-[#593d00] uppercase">
+                    <span className="rounded-full border border-[#f5b324]/45 bg-[#f5b324]/15 px-3 py-0.5 font-mono text-[11px] font-medium text-[#fde68a] uppercase">
                       Review Required ({allPendingFacts.length})
                     </span>
-                    <h3 className="text-[24px]">Pending Extracted Facts</h3>
+                    <h3 className="text-[24px] text-[#f4efe2]">
+                      Pending Extracted Facts
+                    </h3>
                   </div>
-                  <p className="mt-1.5 font-mono text-[13.5px] text-[#4e4d4d]">
+                  <p className="mt-1.5 font-mono text-[13.5px] text-[#f4efe2]/72">
                     Extracted values stay inactive until you explicitly edit,
                     approve, or reject them.
                   </p>
@@ -1124,15 +1126,15 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-[13.5px] font-medium text-[#242424]">
+                            <span className="font-mono text-[13.5px] font-medium text-[#f4efe2]">
                               {fact.fact_label}
                             </span>
-                            <span className="rounded-full border border-[#cecac8] px-2.5 py-0.5 font-mono text-[10.5px] text-[#797776]">
+                            <span className="rounded-full border border-[#f4efe2]/15 bg-[#f4efe2]/[0.03] px-2.5 py-0.5 font-mono text-[10.5px] text-[#7FB59A]">
                               {fact.source_filename}
                             </span>
                           </div>
                           {fact.source_excerpt && (
-                            <p className="mt-1 font-mono text-[11.5px] text-[#797776]">
+                            <p className="mt-1 font-mono text-[11.5px] text-[#f4efe2]/55">
                               {fact.source_excerpt}
                             </p>
                           )}
@@ -1157,7 +1159,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                               handleReviewSingleFact(docId, fact, 'approved')
                             }
                             disabled={busyFactId !== null}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#34c77b]/65 bg-[#a7fccd]/45 px-4 py-2 font-mono text-[12px] font-medium text-[#125835] uppercase transition-colors hover:bg-[#a7fccd]/75 disabled:opacity-50"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] px-4 py-2 font-mono text-[12px] font-medium text-[#D9FE9A] uppercase transition-colors hover:bg-[#f4efe2]/[0.07] disabled:opacity-50"
                           >
                             <Check className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Approve</span>
@@ -1169,7 +1171,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                               handleReviewSingleFact(docId, fact, 'rejected')
                             }
                             disabled={busyFactId !== null}
-                            className="hl-btn-subtle cursor-pointer px-4 py-2 text-[#4e4d4d] hover:border-[#e5484d] hover:text-[#9b2226]"
+                            className="hl-btn-subtle cursor-pointer px-4 py-2 text-[#f4efe2]/75 hover:border-[#e5484d] hover:text-[#fca5a5]"
                           >
                             <X className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Reject</span>
@@ -1193,12 +1195,14 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
               <div>
                 <div className="flex items-center gap-2.5">
                   <UploadCloud
-                    className="h-5 w-5 text-[#242424]"
+                    className="h-5 w-5 text-[#D9FE9A]"
                     aria-hidden="true"
                   />
-                  <h3 className="text-[24px]">Upload Personal Document</h3>
+                  <h3 className="text-[24px] text-[#f4efe2]">
+                    Upload Personal Document
+                  </h3>
                 </div>
-                <p className="mt-2 font-mono text-[13.5px] leading-[1.5] text-[#4e4d4d]">
+                <p className="mt-2 font-mono text-[13.5px] leading-[1.5] text-[#f4efe2]/72">
                   Upload resumes, cover letters, or plain-text personal records
                   for private per-user extraction.
                 </p>
@@ -1217,8 +1221,8 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                   }}
                   className={`mt-5 rounded-[24px] border border-dashed p-6 text-center transition-colors ${
                     isDragging
-                      ? 'border-[#2b59d1] bg-[#cfdaf5]/50'
-                      : 'border-[#cecac8] bg-[#f6f3f1] hover:border-[#242424]/50'
+                      ? 'border-[#D9FE9A] bg-[#f4efe2]/[0.05]'
+                      : 'border-[#f4efe2]/18 bg-[#f4efe2]/[0.03] hover:border-[#f4efe2]/30'
                   }`}
                 >
                   <input
@@ -1232,22 +1236,22 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                   />
 
                   <FolderLock
-                    className="mx-auto h-6 w-6 text-[#4e4d4d]"
+                    className="mx-auto h-6 w-6 text-[#7FB59A]"
                     aria-hidden="true"
                   />
 
                   {selectedFile ? (
                     <div className="mt-2.5">
-                      <p className="truncate font-mono text-[13px] font-medium text-[#242424]">
+                      <p className="truncate font-mono text-[13px] font-medium text-[#f4efe2]">
                         {selectedFile.name}
                       </p>
-                      <p className="mt-0.5 font-mono text-[11.5px] text-[#1f7a4c]">
+                      <p className="mt-0.5 font-mono text-[11.5px] text-[#D9FE9A]">
                         {formatBytes(selectedFile.size)} &middot; Ready to
                         extract
                       </p>
                     </div>
                   ) : (
-                    <p className="mt-2.5 font-mono text-[13px] text-[#4e4d4d]">
+                    <p className="mt-2.5 font-mono text-[13px] text-[#f4efe2]/72">
                       Drop a file here, or browse from your device
                     </p>
                   )}
@@ -1260,7 +1264,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                     {selectedFile ? 'Choose Another File' : 'Select File'}
                   </button>
 
-                  <p className="mt-3 font-mono text-[11px] text-[#797776]">
+                  <p className="mt-3 font-mono text-[11px] text-[#f4efe2]/50">
                     Allowed: .pdf, .docx, .txt &middot; Max 5 MB &middot; Max 15
                     pages / 50k chars
                   </p>
@@ -1288,7 +1292,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                 {uploadError && (
                   <div
                     role="alert"
-                    className="mt-4 flex items-start gap-2 rounded-[16px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-3.5 py-2.5 font-mono text-[12px] text-[#9b2226]"
+                    className="mt-4 flex items-start gap-2 rounded-[16px] border border-[#e5484d]/45 bg-[#e5484d]/15 px-3.5 py-2.5 font-mono text-[12px] text-[#fca5a5]"
                   >
                     <AlertCircle
                       className="mt-0.5 h-3.5 w-3.5 shrink-0"
@@ -1325,20 +1329,20 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <FileText
-                    className="h-5 w-5 text-[#242424]"
+                    className="h-5 w-5 text-[#D9FE9A]"
                     aria-hidden="true"
                   />
-                  <h3 className="text-[24px]">
+                  <h3 className="text-[24px] text-[#f4efe2]">
                     Uploaded Documents ({documents.length})
                   </h3>
                 </div>
-                <span className="rounded-full border border-[#cecac8] px-3 py-1 font-mono text-[11px] text-[#797776] uppercase">
+                <span className="rounded-full border border-[#f4efe2]/15 bg-[#f4efe2]/[0.03] px-3 py-1 font-mono text-[11px] text-[#7FB59A] uppercase">
                   {apiMode === 'mock' ? 'Contract Mock v1.1' : 'Live Vault'}
                 </span>
               </div>
 
               {documents.length === 0 ? (
-                <div className="mt-5 rounded-[24px] border border-dashed border-[#cecac8] p-8 text-center font-mono text-[13.5px] text-[#4e4d4d]">
+                <div className="mt-5 rounded-[24px] border border-dashed border-[#f4efe2]/16 bg-transparent p-8 text-center font-mono text-[13.5px] text-[#f4efe2]/68">
                   No documents uploaded yet. Upload a .pdf, .docx, or .txt file
                   to extract personal facts for review.
                 </div>
@@ -1356,25 +1360,25 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="truncate font-mono text-[14px] font-medium text-[#242424]">
+                              <span className="truncate font-mono text-[14px] font-medium text-[#f4efe2]">
                                 {doc.filename}
                               </span>
-                              <span className="rounded-full border border-[#cecac8] bg-[#cfdaf5]/45 px-2.5 py-0.5 font-mono text-[10.5px] text-[#242424] uppercase">
+                              <span className="rounded-full border border-[#7FB59A]/30 bg-[#f4efe2]/[0.05] px-2.5 py-0.5 font-mono text-[10.5px] text-[#D9FE9A] uppercase">
                                 {CATEGORY_LABEL_MAP[doc.doc_category] ||
                                   'Document'}
                               </span>
                             </div>
 
-                            <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11.5px] text-[#797776]">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11.5px] text-[#f4efe2]/55">
                               <span>{formatBytes(doc.size_bytes)}</span>
                               <span>&middot;</span>
-                              <span className="text-[#1f7a4c]">
+                              <span className="text-[#D9FE9A]">
                                 {doc.approved_facts_count} approved
                               </span>
                               {doc.pending_facts_count > 0 && (
                                 <>
                                   <span>&middot;</span>
-                                  <span className="text-[#8a5d00]">
+                                  <span className="text-[#fde68a]">
                                     {doc.pending_facts_count} pending review
                                   </span>
                                 </>
@@ -1438,7 +1442,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                                 )
                               }
                               aria-label={`Delete ${doc.filename}`}
-                              className="hl-btn-subtle cursor-pointer px-3.5 py-2 text-[11.5px] text-[#4e4d4d] hover:border-[#e5484d] hover:text-[#9b2226]"
+                              className="hl-btn-subtle cursor-pointer px-3.5 py-2 text-[11.5px] text-[#f4efe2]/75 hover:border-[#e5484d] hover:text-[#fca5a5]"
                             >
                               <Trash2 className="h-3 w-3" aria-hidden="true" />
                               <span>Delete</span>
@@ -1447,7 +1451,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                         </div>
 
                         {isConfirmingDelete && (
-                          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-4 py-3 font-mono text-[12px] text-[#9b2226]">
+                          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-[#e5484d]/45 bg-[#e5484d]/15 px-4 py-3 font-mono text-[12px] text-[#fca5a5]">
                             <span>
                               Delete this document and cascade-delete all
                               associated extracted facts?
@@ -1474,32 +1478,32 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                         )}
 
                         {isInspecting && (
-                          <div className="mt-4 space-y-2 border-t border-[#cecac8] pt-4">
+                          <div className="mt-4 space-y-2 border-t border-[#f4efe2]/12 pt-4">
                             {inspectedFacts.length === 0 ? (
-                              <p className="font-mono text-[12px] text-[#797776]">
+                              <p className="font-mono text-[12px] text-[#f4efe2]/55">
                                 No facts stored for this document.
                               </p>
                             ) : (
                               inspectedFacts.map((fact) => (
                                 <div
                                   key={fact.fact_id}
-                                  className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#cecac8] bg-[#f6f3f1] px-3.5 py-2.5 font-mono text-[12px]"
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#f4efe2]/10 bg-[#f4efe2]/[0.03] px-3.5 py-2.5 font-mono text-[12px]"
                                 >
                                   <div className="min-w-0">
-                                    <span className="font-medium text-[#242424]">
+                                    <span className="font-medium text-[#f4efe2]">
                                       {fact.fact_label}:{' '}
                                     </span>
-                                    <span className="text-[#4e4d4d]">
+                                    <span className="text-[#f4efe2]/72">
                                       {fact.fact_value}
                                     </span>
                                   </div>
                                   <span
                                     className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] uppercase ${
                                       fact.approval_status === 'approved'
-                                        ? 'bg-[#a7fccd]/45 text-[#125835]'
+                                        ? 'bg-[#f4efe2]/[0.05] text-[#D9FE9A]'
                                         : fact.approval_status === 'rejected'
-                                          ? 'bg-[#cecac8]/45 text-[#797776]'
-                                          : 'bg-[#ecda98]/55 text-[#593d00]'
+                                          ? 'bg-[#f4efe2]/10 text-[#f4efe2]/55'
+                                          : 'bg-[#f5b324]/15 text-[#fde68a]'
                                     }`}
                                   >
                                     {fact.approval_status}
@@ -1521,23 +1525,23 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
           <div className="hl-card p-7 sm:p-9">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h3 className="text-[24px]">
+                <h3 className="text-[24px] text-[#f4efe2]">
                   Saved Personal Facts &mdash; Active for Extension Autofill (
                   {approvedFacts.length})
                 </h3>
-                <p className="mt-1 font-mono text-[13.5px] text-[#4e4d4d]">
+                <p className="mt-1 font-mono text-[13.5px] text-[#f4efe2]/72">
                   Only explicitly approved facts are retrieved by your linked
                   HireLoop AI Chrome Extension.
                 </p>
               </div>
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#34c77b]/60 bg-[#a7fccd]/35 px-3.5 py-1 font-mono text-[11px] text-[#125835] uppercase">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#34c77b]" />
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] px-3.5 py-1 font-mono text-[11px] text-[#D9FE9A] uppercase">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#D9FE9A]" />
                 <span>Approved Only</span>
               </span>
             </div>
 
             {approvedFacts.length === 0 ? (
-              <div className="mt-5 rounded-[24px] border border-dashed border-[#cecac8] p-6 text-center font-mono text-[13.5px] text-[#4e4d4d]">
+              <div className="mt-5 rounded-[24px] border border-dashed border-[#f4efe2]/16 bg-transparent p-6 text-center font-mono text-[13.5px] text-[#f4efe2]/68">
                 No approved personal facts saved yet. Upload a document and
                 approve extracted facts above.
               </div>
@@ -1545,24 +1549,24 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
               <div className="mt-5 overflow-x-auto">
                 <table className="w-full border-collapse text-left font-mono text-[13px]">
                   <thead>
-                    <tr className="border-b border-[#cecac8] text-[11px] tracking-[0.06em] text-[#797776] uppercase">
+                    <tr className="border-b border-[#f4efe2]/12 text-[11px] tracking-[0.06em] text-[#7FB59A] uppercase">
                       <th className="py-3 pr-4 font-normal">Fact</th>
                       <th className="py-3 pr-4 font-normal">Approved Value</th>
                       <th className="py-3 pr-4 font-normal">Source Document</th>
                       <th className="py-3 text-right font-normal">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#cecac8]/70">
+                  <tbody className="divide-y divide-[#f4efe2]/10">
                     {approvedFacts.map((fact) => (
                       <tr key={fact.fact_id}>
-                        <td className="py-3.5 pr-4 font-medium text-[#242424]">
+                        <td className="py-3.5 pr-4 font-medium text-[#f4efe2]">
                           {fact.fact_label}
                         </td>
-                        <td className="py-3.5 pr-4 text-[#4e4d4d]">
+                        <td className="py-3.5 pr-4 text-[#f4efe2]/75">
                           {fact.fact_value}
                         </td>
                         <td className="py-3.5 pr-4">
-                          <span className="inline-block rounded-full border border-[#cecac8] px-3 py-0.5 text-[11px] text-[#4e4d4d]">
+                          <span className="inline-block rounded-full border border-[#f4efe2]/14 bg-[#f4efe2]/[0.03] px-3 py-0.5 text-[11px] text-[#f4efe2]/75">
                             {fact.source_filename || 'Personal Vault'}
                           </span>
                         </td>
@@ -1573,7 +1577,7 @@ export default function DocumentVaultSection({ onOpenExtension } = {}) {
                               handleDeleteApprovedFact(fact.fact_id)
                             }
                             disabled={busyFactId === fact.fact_id}
-                            className="hl-btn-subtle cursor-pointer px-3.5 py-1.5 text-[11px] text-[#4e4d4d] hover:border-[#e5484d] hover:text-[#9b2226]"
+                            className="hl-btn-subtle cursor-pointer px-3.5 py-1.5 text-[11px] text-[#f4efe2]/75 hover:border-[#e5484d] hover:text-[#fca5a5]"
                           >
                             <Trash2 className="h-3 w-3" aria-hidden="true" />
                             <span>Delete</span>

@@ -225,13 +225,13 @@ export default function ExtensionHubPage({ onNavigate }) {
       <div className="hl-card relative overflow-hidden p-8 sm:p-12">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
           <div className="lg:col-span-7">
-            <p className="font-mono text-[12px] tracking-[0.06em] text-[#f37a0a] uppercase">
+            <p className="hl-eyebrow">
               BROWSER EXTENSION &middot; CHROME
             </p>
-            <h1 className="mt-4 text-[34px] sm:text-[44px] lg:text-[52px]">
+            <h1 className="mt-4 text-[34px] leading-[1.04] tracking-[-0.04em] text-[#f4efe2] sm:text-[44px] lg:text-[52px]">
               A smarter way to autofill every career portal
             </h1>
-            <p className="mt-4 max-w-[580px] font-mono text-[15px] leading-[1.5] text-[#4e4d4d] sm:text-[16px]">
+            <p className="mt-4 max-w-[580px] text-[15px] leading-[1.55] text-[#f4efe2]/65 sm:text-[16px]">
               Install the HireLoop AI Chrome Extension and connect it to your
               account so your approved Document Vault facts and resumes stay
               ready across every job application tab.
@@ -283,8 +283,8 @@ export default function ExtensionHubPage({ onNavigate }) {
           role={message.kind === 'error' ? 'alert' : 'status'}
           className={`mt-6 rounded-[20px] border px-5 py-3.5 font-mono text-[13px] ${
             message.kind === 'success'
-              ? 'border-[#34c77b]/60 bg-[#a7fccd]/30 text-[#125835]'
-              : 'border-[#e5484d]/50 bg-[#e5484d]/10 text-[#9b2226]'
+              ? 'border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] text-[#D9FE9A]'
+              : 'border-[#e5484d]/45 bg-[#e5484d]/15 text-[#fca5a5]'
           }`}
         >
           {message.text}
@@ -296,26 +296,26 @@ export default function ExtensionHubPage({ onNavigate }) {
         <div className="hl-card p-7 sm:p-10">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Puzzle className="h-5 w-5 text-[#242424]" aria-hidden="true" />
-              <h2 className="text-[24px]">Extension Status</h2>
+              <Puzzle className="h-5 w-5 text-[#D9FE9A]" aria-hidden="true" />
+              <h2 className="text-[24px] text-[#f4efe2]">Extension Status</h2>
             </div>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] uppercase ${
                 isConnected
-                  ? 'border-[#34c77b]/60 bg-[#a7fccd]/35 text-[#125835]'
+                  ? 'border-[#f4efe2]/14 bg-[#f4efe2]/[0.05] text-[#D9FE9A]'
                   : extState.installed
-                    ? 'border-[#f5b324]/70 bg-[#ecda98]/45 text-[#6b4c00]'
-                    : 'border-[#cecac8] bg-[#f6f3f1] text-[#797776]'
+                    ? 'border-[#f5b324]/45 bg-[#f5b324]/15 text-[#fde68a]'
+                    : 'border-[#f4efe2]/15 bg-[#f4efe2]/[0.03] text-[#f4efe2]/65'
               }`}
             >
               <span
                 aria-hidden="true"
                 className={`h-2 w-2 rounded-full ${
                   isConnected
-                    ? 'bg-[#34c77b]'
+                    ? 'bg-[#D9FE9A]'
                     : extState.installed
                       ? 'bg-[#f5b324]'
-                      : 'bg-[#797776]'
+                      : 'bg-[#7FB59A]/60'
                 }`}
               />
               <span>
@@ -328,7 +328,7 @@ export default function ExtensionHubPage({ onNavigate }) {
             </span>
           </div>
 
-          <p className="mt-4 font-mono text-[14px] leading-[1.5] text-[#4e4d4d]">
+          <p className="mt-4 font-mono text-[14px] leading-[1.5] text-[#f4efe2]/72">
             {isConnected
               ? `Your Chrome Extension (v${extState.version || '0.1.0'}) is linked and ready to autofill job applications.`
               : extState.installed
@@ -355,7 +355,7 @@ export default function ExtensionHubPage({ onNavigate }) {
                 type="button"
                 onClick={handleDisconnect}
                 disabled={busy}
-                className="hl-btn-ghost cursor-pointer px-6 py-3 text-[13px] hover:border-[#e5484d] hover:text-[#9b2226]"
+                className="hl-btn-ghost cursor-pointer px-6 py-3 text-[13px] hover:border-[#e5484d] hover:text-[#fca5a5]"
               >
                 <Unlink className="h-4 w-4" aria-hidden="true" />
                 <span>Disconnect Extension</span>
@@ -367,7 +367,7 @@ export default function ExtensionHubPage({ onNavigate }) {
                 type="button"
                 onClick={handleResetServerLink}
                 disabled={busy}
-                className="cursor-pointer px-2 py-2 font-mono text-[12px] text-[#797776] underline-offset-4 transition-colors hover:text-[#242424] hover:underline"
+                className="cursor-pointer px-2 py-2 font-mono text-[12px] text-[#7FB59A] underline-offset-4 transition-colors hover:text-[#f4efe2] hover:underline"
               >
                 Reset Server Link
               </button>
@@ -380,18 +380,20 @@ export default function ExtensionHubPage({ onNavigate }) {
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <FolderLock
-                className="h-5 w-5 text-[#242424]"
+                className="h-5 w-5 text-[#D9FE9A]"
                 aria-hidden="true"
               />
-              <h2 className="text-[24px]">Synced from Document Vault</h2>
+              <h2 className="text-[24px] text-[#f4efe2]">
+                Synced from Document Vault
+              </h2>
             </div>
-            <span className="rounded-full border border-[#cecac8] px-3 py-1 font-mono text-[11px] text-[#4e4d4d]">
+            <span className="hl-metric hl-tabular text-[12px] text-[#f4efe2]/60">
               {vaultStats.documents.length} docs &middot; {vaultStats.factsCount}{' '}
               facts
             </span>
           </div>
 
-          <p className="mt-4 font-mono text-[14px] leading-[1.5] text-[#4e4d4d]">
+          <p className="mt-4 font-mono text-[14px] leading-[1.5] text-[#f4efe2]/72">
             The Browser Extension retrieves the exact same resumes and approved
             personal facts stored inside your Personal Document Vault.
           </p>
@@ -401,11 +403,11 @@ export default function ExtensionHubPage({ onNavigate }) {
               {vaultStats.documents.slice(0, 3).map((doc) => (
                 <li
                   key={doc.document_id}
-                  className="flex items-center justify-between rounded-full border border-[#cecac8] bg-[#f6f3f1] px-4 py-2 font-mono text-[12.5px] text-[#242424]"
+                  className="flex items-center justify-between border-b border-[var(--line)] px-1 py-2.5 text-[13.5px] text-[#f4efe2]"
                 >
                   <span className="truncate">{doc.filename}</span>
                   <CheckCircle2
-                    className="h-4 w-4 shrink-0 text-[#34c77b]"
+                    className="h-4 w-4 shrink-0 text-[#D9FE9A]"
                     aria-hidden="true"
                   />
                 </li>
@@ -433,44 +435,50 @@ export default function ExtensionHubPage({ onNavigate }) {
       {/* Everyday 3-Step Usage Flow + Practice Page */}
       <div className="hl-card mt-8 p-7 sm:p-10">
         <p className="hl-eyebrow">ONCE INSTALLED &middot; EVERYDAY FLOW</p>
-        <h2 className="mt-3 text-[28px] sm:text-[32px]">
+        <h2 className="mt-3 text-[28px] text-[#f4efe2] sm:text-[32px]">
           How to autofill a live job application
         </h2>
         <div className="mt-6 grid gap-4 md:grid-cols-3">
           <div className="hl-card-compact p-6">
-            <p className="font-mono text-[11px] tracking-[0.06em] text-[#797776] uppercase">
+            <p className="font-mono text-[11px] tracking-[0.06em] text-[#7FB59A] uppercase">
               01 &middot; OPEN
             </p>
-            <h3 className="mt-3 text-[20px]">Visit any career portal</h3>
-            <p className="mt-2 font-mono text-[13.5px] leading-[1.5] text-[#4e4d4d]">
+            <h3 className="mt-3 text-[20px] text-[#f4efe2]">
+              Visit any career portal
+            </h3>
+            <p className="mt-2 font-mono text-[13.5px] leading-[1.5] text-[#f4efe2]/70">
               Open a Greenhouse, Workday, Lever, Ashby, or custom company
               application form in Chrome.
             </p>
           </div>
           <div className="hl-card-compact p-6">
-            <p className="font-mono text-[11px] tracking-[0.06em] text-[#797776] uppercase">
+            <p className="font-mono text-[11px] tracking-[0.06em] text-[#7FB59A] uppercase">
               02 &middot; FILL
             </p>
-            <h3 className="mt-3 text-[20px]">Click Autofill Page</h3>
-            <p className="mt-2 font-mono text-[13.5px] leading-[1.5] text-[#4e4d4d]">
+            <h3 className="mt-3 text-[20px] text-[#f4efe2]">
+              Click Autofill Page
+            </h3>
+            <p className="mt-2 font-mono text-[13.5px] leading-[1.5] text-[#f4efe2]/70">
               Open the HireLoop AI popup to fill verified fields and attach your
               resume PDF automatically.
             </p>
           </div>
           <div className="hl-card-compact p-6">
-            <p className="font-mono text-[11px] tracking-[0.06em] text-[#797776] uppercase">
+            <p className="font-mono text-[11px] tracking-[0.06em] text-[#7FB59A] uppercase">
               03 &middot; REVIEW
             </p>
-            <h3 className="mt-3 text-[20px]">Verify &amp; Save to Tracker</h3>
-            <p className="mt-2 font-mono text-[13.5px] leading-[1.5] text-[#4e4d4d]">
+            <h3 className="mt-3 text-[20px] text-[#f4efe2]">
+              Verify &amp; Save to Tracker
+            </h3>
+            <p className="mt-2 font-mono text-[13.5px] leading-[1.5] text-[#f4efe2]/70">
               Review every field yourself, submit manually, and log the job into
               your Career Job Portal in one click.
             </p>
           </div>
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#cecac8] pt-6">
-          <p className="font-mono text-[13.5px] text-[#4e4d4d]">
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#f4efe2]/12 pt-6">
+          <p className="font-mono text-[13.5px] text-[#f4efe2]/72">
             Want to test the extension safely on a practice application right
             now?
           </p>

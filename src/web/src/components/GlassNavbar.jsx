@@ -53,7 +53,6 @@ export default function GlassNavbar({
   onNavigate,
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [announceDismissed, setAnnounceDismissed] = useState(false);
   const [uncontrolledSection, setUncontrolledSection] = useState(null);
   const clickLockUntilRef = useRef(0);
   const { isAuthenticated, user, openAuth, signOut } = useAuth();
@@ -158,46 +157,6 @@ export default function GlassNavbar({
 
   return (
     <>
-      {/* M1: Dismissible #000000 Top Announcement Strip */}
-      <div
-        className="hl-announce-wrap border-b border-[var(--line)] bg-[#062014] text-[#f4efe2]"
-        data-collapsed={announceDismissed ? 'true' : 'false'}
-        aria-hidden={announceDismissed ? 'true' : undefined}
-      >
-        <div className="hl-announce-inner">
-          <div className="mx-auto flex max-w-[1432px] items-center justify-between gap-3 px-4 py-2.5 sm:px-10">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 text-center">
-              <p className="min-w-0 text-[12px] leading-[1.35] tracking-[-0.01em] text-[#f4efe2]/90 sm:text-[13px]">
-                HireLoop AI is Live &mdash; Real-time Vault sync &amp; verified
-                PDF tailoring.
-              </p>
-              <button
-                type="button"
-                tabIndex={announceDismissed ? -1 : 0}
-                onClick={() =>
-                  isAuthenticated
-                    ? go('extension')
-                    : go('home', 'install-guide')
-                }
-                className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#D9FE9A]/60 px-3 py-1 text-[11px] font-semibold leading-none tracking-[0.08em] text-[#D9FE9A] uppercase hover:bg-[#D9FE9A] hover:text-[#03110c]"
-              >
-                <span>GET EXTENSION</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              tabIndex={announceDismissed ? -1 : 0}
-              onClick={() => setAnnounceDismissed(true)}
-              aria-label="Dismiss announcement"
-              className="hl-press inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#f4efe2]/75 hover:bg-[#f4efe2]/15 hover:text-[#ffffff]"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </div>
-
       {/* Obsidian-emerald floating nav band (gradient + 14px blur, solid <=760px) */}
       <header className="hl-bar">
         <nav

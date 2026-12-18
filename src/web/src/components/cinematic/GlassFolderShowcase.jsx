@@ -4,6 +4,8 @@ const FOLDERS = [
   {
     id: 'portal',
     title: 'Career Portal',
+    subtitle: 'Instead of manual job hunting',
+    seed: 3,
     hue: 'from-[#17663d]/70 via-[#0f4a2c]/40 to-transparent',
     files: [
       {
@@ -31,6 +33,8 @@ const FOLDERS = [
   {
     id: 'vault',
     title: 'Document Vault',
+    subtitle: 'Instead of scattered PDFs',
+    seed: 11,
     hue: 'from-[#B5C27A]/40 via-[#17663d]/30 to-transparent',
     files: [
       {
@@ -58,6 +62,8 @@ const FOLDERS = [
   {
     id: 'extension',
     title: 'Extension Autofill',
+    subtitle: 'Instead of repetitive copy-pasting',
+    seed: 27,
     hue: 'from-[#EFE7D4]/25 via-[#0f4a2c]/50 to-transparent',
     files: [
       {
@@ -93,10 +99,46 @@ function hashString(value) {
   return (h >>> 0) / 4294967295;
 }
 
+const MARBLE_BANDS = [
+  { d: 'M-40 40 C 40 -10 90 90 170 50 S 300 -10 390 60', c: '#17663d', w: 46 },
+  { d: 'M-40 90 C 50 130 110 30 190 95 S 310 150 390 100', c: '#EFE7D4', w: 20 },
+  { d: 'M-40 140 C 40 90 120 190 200 140 S 300 90 390 150', c: '#0b3a24', w: 52 },
+  { d: 'M-40 70 C 60 60 100 140 180 120 S 320 60 390 110', c: '#7FB59A', w: 12 },
+  { d: 'M-40 175 C 70 150 140 210 220 170 S 330 150 390 190', c: '#B5C27A', w: 14 },
+  { d: 'M-40 20 C 70 70 150 -20 230 30 S 330 50 390 10', c: '#EFE7D4', w: 9 },
+];
+
+/** Swirling emerald / cream / obsidian liquid marble (static SVG, displaced once, drifts via transform). */
+function MarbleArt({ id, seed }) {
+  return (
+    <svg
+      className="gf-marble absolute inset-[-12%] h-[124%] w-[124%]"
+      viewBox="0 0 340 198"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id={id} x="-20%" y="-20%" width="140%" height="140%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.011 0.026" numOctaves="3" seed={seed} result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="78" xChannelSelector="R" yChannelSelector="G" result="d" />
+          <feGaussianBlur in="d" stdDeviation="2.2" />
+        </filter>
+      </defs>
+      <rect width="340" height="198" fill="#04140d" />
+      <g filter={`url(#${id})`} fill="none" strokeLinecap="round">
+        {MARBLE_BANDS.map((b) => (
+          <path key={b.d} d={b.d} stroke={b.c} strokeWidth={b.w} opacity="0.9" />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
 function FolderCard({ folder }) {
   const reactId = useId().replace(/:/g, '');
   const clipId = `gf-clip-${reactId}`;
   const gradId = `gf-rim-${reactId}`;
+  const marbleId = `gf-marble-${reactId}`;
   const tiltRef = useRef(null);
   const artRef = useRef(null);
   const shadowRef = useRef(null);
@@ -158,60 +200,49 @@ function FolderCard({ folder }) {
           {/* Back plate with organic emerald/cream art */}
           <div className="gf-back" style={{ width: '100%' }}>
             <div ref={artRef} className="gf-art" aria-hidden="true">
+              <MarbleArt id={marbleId} seed={folder.seed} />
               <div
-                className={`absolute -top-10 -left-10 h-[220px] w-[260px] rounded-full bg-gradient-to-br ${folder.hue} blur-2xl`}
+                className={`absolute -top-10 -left-10 h-[220px] w-[260px] rounded-full bg-gradient-to-br ${folder.hue} opacity-60 blur-2xl`}
               />
-              <div className="absolute -right-12 -bottom-14 h-[180px] w-[220px] rounded-full bg-[#D9FE9A]/10 blur-2xl" />
-              <svg
-                className="absolute inset-0 h-full w-full opacity-30"
-                viewBox="0 0 340 198"
-                preserveAspectRatio="none"
-                fill="none"
-              >
-                <path d="M-10 150 C60 90 120 170 190 110 S310 70 360 120" stroke="#7FB59A" strokeWidth="1" />
-                <path d="M-10 175 C70 120 130 190 200 140 S300 100 360 150" stroke="#EFE7D4" strokeWidth="0.8" />
-              </svg>
             </div>
           </div>
 
-          {/* Mini HireLoop UI sheets */}
-          {folder.files.map((file, i) => {
-            const slot = count > 1 ? (i / (count - 1)) * 2 - 1 : 0;
-            const depth = count - 1 - i;
-            const seed = hashString(`${folder.id}:${file.name}`);
-            const seed2 = hashString(`${file.name}:${folder.id}`);
-            const jx = (seed * 2 - 1) * 5;
-            const jr = (seed2 * 2 - 1) * 1.6;
-            return (
-              <div
-                key={file.name}
-                className="gf-sheet"
-                style={{
-                  '--slot': slot,
-                  '--depth': depth,
-                  '--jx': `${jx.toFixed(2)}px`,
-                  '--jr': `${jr.toFixed(2)}deg`,
-                }}
-                onPointerEnter={() => setActiveFile(i)}
-                onPointerLeave={() => setActiveFile((prev) => (prev === i ? null : prev))}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[9px] tracking-[0.18em] text-[#0f4a2c]">
-                    {file.kind}
-                  </span>
-                  <span className="h-2 w-2 rounded-full bg-[#17663d]" aria-hidden="true" />
+          {/* Mini HireLoop UI sheets (clipped strictly at folder base) */}
+          <div className="gf-sheets-clip">
+            {folder.files.map((file, i) => {
+              const slot = count > 1 ? (i / (count - 1)) * 2 - 1 : 0;
+              const depth = count - 1 - i;
+              const seed = hashString(`${folder.id}:${file.name}`);
+              const seed2 = hashString(`${file.name}:${folder.id}`);
+              const jx = (seed * 2 - 1) * 5;
+              const jr = (seed2 * 2 - 1) * 1.6;
+              return (
+                <div
+                  key={file.name}
+                  className="gf-sheet"
+                  style={{
+                    '--slot': slot,
+                    '--depth': depth,
+                    '--jx': `${jx.toFixed(2)}px`,
+                    '--jr': `${jr.toFixed(2)}deg`,
+                  }}
+                  onPointerEnter={() => setActiveFile(i)}
+                  onPointerLeave={() =>
+                    setActiveFile((prev) => (prev === i ? null : prev))
+                  }
+                >
+                  <p className="truncate text-[14px] leading-[1.2] font-semibold tracking-[-0.02em] text-[#f4efe2]">
+                    {file.name}
+                  </p>
+                  <div
+                    className="mt-3 h-[3px] rounded-full bg-[#f4efe2]/12"
+                    style={{ width: `${48 + Math.round(seed * 34)}%` }}
+                    aria-hidden="true"
+                  />
                 </div>
-                <p className="mt-2 text-[15px] leading-[1.2] font-semibold tracking-[-0.02em]">
-                  {file.name}
-                </p>
-                <div className="mt-3 space-y-1.5" aria-hidden="true">
-                  <div className="h-1.5 w-[86%] rounded-full bg-[#1a1a14]/15" />
-                  <div className="h-1.5 w-[64%] rounded-full bg-[#1a1a14]/12" />
-                  <div className="h-1.5 w-[74%] rounded-full bg-[#1a1a14]/10" />
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
 
           {/* Frosted front flap with tab notch */}
           <div
@@ -251,6 +282,7 @@ function FolderCard({ folder }) {
             </svg>
             <div className="gf-spec" aria-hidden="true" />
             <span className="gf-title">{folder.title}</span>
+            <span className="gf-sub">{folder.subtitle}</span>
             <span className="absolute right-5 bottom-5 font-mono text-[10px] tracking-[0.14em] text-[#f4efe2]/60 uppercase">
               {open ? 'Close' : 'Open'}
             </span>
@@ -260,10 +292,8 @@ function FolderCard({ folder }) {
         {/* Description popover */}
         <div
           aria-live="polite"
-          className={`pointer-events-none absolute right-0 left-0 -bottom-24 z-10 mx-auto w-[min(300px,100%)] rounded-2xl border border-white/15 px-4 py-3 text-[12.5px] leading-[1.45] text-[#f4efe2]/90 transition-all duration-300 ${
-            open && activeData
-              ? 'translate-y-0 opacity-100'
-              : 'translate-y-2 opacity-0'
+          className={`pointer-events-none absolute right-0 left-0 -bottom-[104px] z-10 mx-auto min-h-[84px] w-[min(310px,100%)] rounded-2xl border border-white/15 px-4 py-3 text-[12.5px] leading-[1.45] text-[#f4efe2]/90 transition-[opacity,transform] duration-300 ${
+            open ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
           }`}
           style={{
             background:
@@ -277,7 +307,11 @@ function FolderCard({ folder }) {
               <b className="block text-[13px] text-[#D9FE9A]">{activeData.name}</b>
               <span>{activeData.desc}</span>
             </>
-          ) : null}
+          ) : (
+            <span className="text-[#f4efe2]/55">
+              Point at a file to see what it does.
+            </span>
+          )}
         </div>
       </div>
     </div>
@@ -286,8 +320,8 @@ function FolderCard({ folder }) {
 
 export default function GlassFolderShowcase() {
   return (
-    <div>
-      <div className="grid grid-cols-1 justify-items-center gap-x-6 gap-y-36 pt-10 pb-28 md:grid-cols-2 xl:grid-cols-3">
+    <div className="overflow-visible">
+      <div className="mt-12 grid grid-cols-1 justify-items-center gap-x-8 gap-y-44 overflow-visible pt-28 pb-32 md:grid-cols-2 xl:grid-cols-3">
         {FOLDERS.map((folder) => (
           <FolderCard key={folder.id} folder={folder} />
         ))}
