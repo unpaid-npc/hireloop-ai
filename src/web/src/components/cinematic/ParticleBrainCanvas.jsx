@@ -367,6 +367,8 @@ export default function ParticleBrainCanvas({ publicView = true }) {
     let vh = 0;
     let canvasY = 0;
     let sections = [];
+    let slots = [];
+    let layoutVer = 0;
     let wasDrawn = true;
 
     const resize = () => {
@@ -429,6 +431,11 @@ export default function ParticleBrainCanvas({ publicView = true }) {
           clear: clearOf(el.querySelector('[data-clear]')),
         };
       });
+      slots = [];
+      sections.forEach((sec, idx) => {
+        if (sec.box && !sec.isPrint) slots.push({ idx, x: sec.box.cx, y: sec.box.cy, s: sec.box.size / 2 });
+      });
+      layoutVer += 1;
     };
 
     // Scroll state
@@ -481,30 +488,71 @@ export default function ParticleBrainCanvas({ publicView = true }) {
       intro: 1,
       init: false,
       printInit: false,
+      dim: 1,
+      ex: 0,
+      ey: 0,
+      es: 0,
+      pathKey: '',
+      layoutVer: -1,
     };
 
     const unitsPerPx = () => WORLD_H / vh;
 
-    const toWorld = (box) => {
-      const canvasCenter = canvasY + (KH * vh) / 2;
-      return {
-        x: (box.cx - vw / 2) * unitsPerPx(),
-        y: -(box.cy - canvasCenter) * unitsPerPx(),
-        s: (box.size * unitsPerPx()) / 2,
-      };
+    // Smoothed positions live in DOCUMENT pixels, not canvas-relative world units.
+    // The canvas re-anchors (jumps) as the page scrolls; if the eased state were stored
+    // relative to the canvas, every re-anchor would teleport the brain on screen and it
+    // would then visibly crawl back. Converting to world space only at render time keeps
+    // the motion continuous.
+    const toDoc = (box) => ({ x: box.cx, y: box.cy, s: box.size / 2 });
+    const docToWorldX = (x) => (x - vw / 2) * unitsPerPx();
+    const docToWorldY = (y) => -(y - (canvasY + (KH * vh) / 2)) * unitsPerPx();
+
+    // Brain path as a pure function of scroll (document pixels). Between two adjacent
+    // brain slots the brain stays pinned to the viewport centre and glides/scales toward
+    // the next slot, arriving exactly as that slot reaches the centre. It therefore never
+    // moves against the scroll direction, never leaves the screen mid-transition, and has
+    // no stalls caused by lerping between far-apart slots.
+    const brainPath = (Ptarget) => {
+      if (!slots.length) return null;
+      const L = scrollY + vh / 2;
+      let kk = -1;
+      for (let s = 0; s < slots.length; s += 1) {
+        if (slots[s].y <= L) kk = s;
+      }
+      if (kk < 0) return { ...slots[0], key: 'f0' };
+      const a = slots[kk];
+      const b = slots[kk + 1];
+      if (!b) return { ...a, key: `f${kk}` };
+      if (b.idx === a.idx + 1) {
+        const u = clamp01((L - a.y) / Math.max(1, b.y - a.y));
+        const eu = smooth(u);
+        return {
+          x: a.x + (b.x - a.x) * eu,
+          y: L,
+          s: a.s + (b.s - a.s) * eu,
+          u,
+          pinned: true,
+          // Stacked (narrow) layout: slots sit above/below copy, so dim while passing behind text
+          stacked: clamp01(1 - Math.abs(b.x - a.x) / (0.25 * vw)),
+          key: `p${kk}`,
+        };
+      }
+      // Non-adjacent slots: the brain is faded out across the gap, hand over while invisible
+      return Math.floor(Ptarget) < b.idx - 1 ? { ...a, key: `f${kk}` } : { ...b, key: `f${kk + 1}` };
     };
 
     const anchor = () => {
       const margin = 0.3 * vh;
       const bottom = canvasY + KH * vh;
       if (scrollY < canvasY + margin || scrollY + vh > bottom - margin || (canvasY === 0 && scrollY === 0)) {
-        canvasY = scrollY + vh / 2 - (KH * vh) / 2;
+        canvasY = Math.round(scrollY + vh / 2 - (KH * vh) / 2);
       }
-      canvas.style.transform = `translate3d(0, ${Math.round(canvasY)}px, 0)`;
+      canvas.style.transform = `translate3d(0, ${canvasY}px, 0)`;
     };
 
     function frame(dt) {
       if (!sections.length || !vh) return;
+      scrollY = lenis ? lenis.scroll : window.scrollY;
       anchor();
       S.t += dt;
       const t = S.t;
@@ -533,10 +581,11 @@ export default function ParticleBrainCanvas({ publicView = true }) {
       let rotT = S.rot;
       let learnT = S.learn;
       let brainBox = null;
+      let dimT = 1;
 
       if (aBrain && bBrain) {
-        const wa = toWorld(aBrain);
-        const wb = toWorld(bBrain);
+        const wa = toDoc(aBrain);
+        const wb = toDoc(bBrain);
         tx = wa.x + (wb.x - wa.x) * e;
         ty = wa.y + (wb.y - wa.y) * e;
         ts = wa.s + (wb.s - wa.s) * e;
@@ -546,7 +595,7 @@ export default function ParticleBrainCanvas({ publicView = true }) {
         learnT = A.lv + (B.lv - A.lv) * e;
         brainBox = wa;
       } else if (aBrain) {
-        const wa = toWorld(aBrain);
+        const wa = toDoc(aBrain);
         tx = wa.x;
         ty = wa.y;
         ts = wa.s;
@@ -556,7 +605,7 @@ export default function ParticleBrainCanvas({ publicView = true }) {
         learnT = hasNext ? A.lv + (B.lv - A.lv) * e : 1;
         brainBox = wa;
       } else if (bBrain) {
-        const wb = toWorld(bBrain);
+        const wb = toDoc(bBrain);
         tx = wb.x;
         ty = wb.y;
         ts = wb.s;
@@ -565,6 +614,21 @@ export default function ParticleBrainCanvas({ publicView = true }) {
         rotT = B.r;
         learnT = B.lv;
         brainBox = wb;
+      }
+
+      let pathKey = S.pathKey;
+      if (brainBox) {
+        const bp = brainPath(Pt);
+        if (bp) {
+          tx = bp.x;
+          ty = bp.y;
+          ts = bp.s;
+          pathKey = bp.key;
+          if (bp.pinned) {
+            tsc = Math.sin(Math.PI * bp.u) * 0.28;
+            dimT = 1 - 0.55 * bp.stacked * Math.sin(Math.PI * bp.u);
+          }
+        }
       }
 
       if (brainBox && !S.init) {
@@ -576,13 +640,32 @@ export default function ParticleBrainCanvas({ publicView = true }) {
       if (brainBox) S.init = true;
 
       if (brainBox) {
-        S.x += (tx - S.x) * k;
-        S.y += (ty - S.y) * k;
-        S.scale += (ts - S.scale) * k;
+        // Position follows the path exactly (no lag behind the page). Only discontinuities
+        // (re-measured layout, hand-over across a gap) are eased out via a decaying offset.
+        // Follow<->pinned switches are continuous by construction; only a follow->follow
+        // hand-over (across a gap) or a re-measure can jump.
+        const jumped =
+          layoutVer !== S.layoutVer ||
+          (pathKey !== S.pathKey && pathKey[0] === 'f' && S.pathKey[0] === 'f');
+        if (jumped) {
+          S.ex = S.x - tx;
+          S.ey = S.y - ty;
+          S.es = S.scale - ts;
+        }
+        S.pathKey = pathKey;
+        S.layoutVer = layoutVer;
+        const decay = 1 - k;
+        S.ex *= decay;
+        S.ey *= decay;
+        S.es *= decay;
+        S.x = tx + S.ex;
+        S.y = ty + S.ey;
+        S.scale = ts + S.es;
         S.rot += (rotT - S.rot) * k;
         if (learnT > S.learn) S.learn += (learnT - S.learn) * k; // monotonic: only rises
       }
       S.op += (top - S.op) * kOp;
+      S.dim += (dimT - S.dim) * k;
       S.scatter += (tsc - S.scatter) * k;
 
       // Fingerprint (never co-visible with brain: it only gathers after brain fade ends)
@@ -596,7 +679,7 @@ export default function ParticleBrainCanvas({ publicView = true }) {
         bornT = smooth((e - 0.65) / 0.35);
       }
       if (printBox) {
-        const wp = toWorld(printBox);
+        const wp = toDoc(printBox);
         if (!S.printInit) {
           S.printX = wp.x;
           S.printY = wp.y;
@@ -636,15 +719,15 @@ export default function ParticleBrainCanvas({ publicView = true }) {
       wasDrawn = true;
 
       if (brainVisible) {
-        brain.position.set(S.x, S.y, 0);
-        const sc = S.scale * (1.04 - 0.04 * ci);
+        brain.position.set(docToWorldX(S.x), docToWorldY(S.y), 0);
+        const sc = S.scale * unitsPerPx() * (1.04 - 0.04 * ci);
         brain.scale.setScalar(Math.max(sc, 0.0001));
         brain.rotation.y = S.rot + sway + S.px * 0.25;
         brain.rotation.x = S.py * 0.08;
         brainMat.uniforms.uTime.value = t;
         brainMat.uniforms.uLearn.value = S.learn;
         brainMat.uniforms.uScatter.value = S.scatter;
-        brainMat.uniforms.uOpacity.value = clamp01(S.op) * ci;
+        brainMat.uniforms.uOpacity.value = clamp01(S.op) * ci * S.dim;
         // Feather brain behind hero copy while the hero section owns the screen
         const cs = e < 0.5 ? A.clear : B.clear;
         const csAmt = cs ? (e < 0.5 ? 1 - smooth(e / 0.5) : smooth((e - 0.5) / 0.5)) : 0;
@@ -656,8 +739,8 @@ export default function ParticleBrainCanvas({ publicView = true }) {
         brainMat.uniforms.uHoleAmt.value = csAmt * 0.92;
       }
       if (printVisible) {
-        print.position.set(S.printX, S.printY, 0);
-        print.scale.setScalar(Math.max(S.printScale, 0.0001));
+        print.position.set(docToWorldX(S.printX), docToWorldY(S.printY), 0);
+        print.scale.setScalar(Math.max(S.printScale * unitsPerPx(), 0.0001));
         print.rotation.y = S.px * 0.12;
         print.rotation.x = S.py * 0.06;
         printMat.uniforms.uTime.value = t;
