@@ -79,43 +79,46 @@ function WelcomeBanner({ onNavigate }) {
   }
 
   return (
-    <div className="hl-page-enter mx-auto max-w-[1432px] px-5 pt-8 sm:px-10">
-      <div className="hl-card-compact relative overflow-hidden p-6 sm:p-7">
+    <div className="hl-panel-fade mx-auto max-w-[1432px] px-4 pt-6 sm:px-10 sm:pt-8">
+      <div className="hl-editorial-card relative overflow-hidden rounded-[24px] p-5 sm:rounded-[28px] sm:p-6">
         {/* Subtle Mint (#a7fccd) Atmospheric Wash */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-10 -left-10 h-[180px] w-[360px]"
+          className="pointer-events-none absolute -top-10 -left-10 h-[170px] w-[340px]"
           style={{
             background:
-              'radial-gradient(circle at 25% 35%, rgba(167,252,205,0.75) 0%, rgba(167,252,205,0) 72%)',
+              'radial-gradient(circle at 25% 35%, rgba(167,252,205,0.68) 0%, rgba(167,252,205,0) 72%)',
             filter: 'blur(34px)',
           }}
         />
 
-        <div className="relative z-10 flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#34c77b]/60 bg-[#a7fccd]/45 text-[#125835]">
+        <div className="relative z-10 flex items-start justify-between gap-3 sm:gap-4">
+          <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-3.5">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#34c77b]/50 bg-[#a7fccd]/45 text-[#125835]">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             </div>
-            <div>
-              <p className="font-mono text-[14px] font-medium text-[#242424]">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="hl-meta-tag hl-meta-tag-green">SIGNED IN</span>
+              </div>
+              <p className="mt-2 font-mono text-[13.5px] font-medium leading-[1.45] text-[#242424] [overflow-wrap:anywhere] sm:text-[14px]">
                 {returnNotice ||
                   `Welcome to HireLoop AI, ${user?.full_name || user?.email}!`}
               </p>
-              <p className="mt-1 font-mono text-[13px] text-[#4e4d4d]">
+              <p className="mt-1 font-mono text-[12.5px] leading-[1.45] text-[#4e4d4d] sm:text-[13px]">
                 Choose where to start &mdash; your Document Vault stays synced
                 across every tool.
               </p>
-              <div className="mt-4 flex flex-wrap gap-2.5">
+              <div className="mt-4 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     dismissReturnNotice();
                     onNavigate('vault');
                   }}
-                  className="hl-btn-black cursor-pointer px-5 py-2.5 text-[12px]"
+                  className="hl-btn-black cursor-pointer px-4 py-2 text-[12px] sm:px-5 sm:py-2.5"
                 >
-                  <FolderLock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <FolderLock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Open Document Vault</span>
                 </button>
                 <button
@@ -124,9 +127,9 @@ function WelcomeBanner({ onNavigate }) {
                     dismissReturnNotice();
                     onNavigate('extension');
                   }}
-                  className="hl-btn-ghost cursor-pointer px-5 py-2.5 text-[12px]"
+                  className="hl-btn-ghost cursor-pointer px-4 py-2 text-[12px] sm:px-5 sm:py-2.5"
                 >
-                  <Puzzle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Puzzle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Connect Extension</span>
                 </button>
                 <button
@@ -135,9 +138,9 @@ function WelcomeBanner({ onNavigate }) {
                     dismissReturnNotice();
                     onNavigate('portal');
                   }}
-                  className="hl-btn-ghost cursor-pointer px-5 py-2.5 text-[12px]"
+                  className="hl-btn-ghost cursor-pointer px-4 py-2 text-[12px] sm:px-5 sm:py-2.5"
                 >
-                  <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Career Job Portal</span>
                 </button>
               </div>
@@ -163,41 +166,41 @@ function AuthRequiredGate({ pageId, onBackHome }) {
   const label = PAGE_LABELS[pageId] || 'this page';
 
   return (
-    <section className="mx-auto max-w-[600px] px-5 py-24 text-center sm:py-32">
-      <div className="hl-card p-8 sm:p-12">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#cecac8] bg-[#cfdaf5]/60 text-[#242424]">
+    <section className="mx-auto max-w-[600px] px-4 py-20 text-center sm:px-5 sm:py-28">
+      <div className="hl-editorial-card hl-modal-enter p-7 sm:p-11">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[14px] border border-[rgba(43,89,209,0.2)] bg-[#cfdaf5]/55 text-[#1e429f]">
           <Lock className="h-5 w-5" aria-hidden="true" />
         </div>
         <p className="hl-eyebrow mt-5">ACCOUNT REQUIRED</p>
-        <h1 className="mt-3 text-[28px] sm:text-[34px]">
+        <h1 className="mt-2.5 text-balance text-[28px] sm:text-[34px]">
           Sign in to open {label}
         </h1>
-        <p className="mt-3 font-mono text-[14px] leading-[1.5] text-[#4e4d4d]">
+        <p className="mt-3 text-pretty font-mono text-[14px] leading-[1.55] text-[#4e4d4d]">
           Create a free account or log in so your documents, extension link, and
           tracked applications stay private and synchronized.
         </p>
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={() => openAuth('signup')}
-            className="hl-btn-black cursor-pointer px-7 py-3.5"
+            className="hl-btn-black cursor-pointer px-6 py-3.5 sm:px-7"
           >
-            <UserPlus className="h-4 w-4" aria-hidden="true" />
+            <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Create Free Account</span>
           </button>
           <button
             type="button"
             onClick={() => openAuth('login')}
-            className="hl-btn-ghost cursor-pointer px-7 py-3.5"
+            className="hl-btn-ghost cursor-pointer px-6 py-3.5 sm:px-7"
           >
-            <LogIn className="h-4 w-4" aria-hidden="true" />
+            <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Log In</span>
           </button>
         </div>
         <button
           type="button"
           onClick={onBackHome}
-          className="mt-6 cursor-pointer font-mono text-[12px] tracking-[0.04em] text-[#797776] uppercase transition-colors hover:text-[#242424]"
+          className="hl-press mt-6 inline-flex cursor-pointer items-center rounded-full px-3 py-1 font-mono text-[12px] tracking-[0.04em] text-[#797776] uppercase hover:text-[#242424]"
         >
           Back to Overview
         </button>
@@ -332,7 +335,7 @@ function AppShell() {
       />
       <main>
         {page === 'home' && <WelcomeBanner onNavigate={navigate} />}
-        <div key={page} className="hl-page-enter">
+        <div key={page} className="hl-panel-fade">
           {renderMain()}
         </div>
       </main>

@@ -1292,7 +1292,7 @@ export default function FindJobsTab({
   return (
     <div className="space-y-3.5">
       {/* 1. Single Compact Search Bar Card */}
-      <div className="hl-card p-5 sm:p-7">
+      <div className="hl-portal-surface p-5 sm:p-7">
         <form onSubmit={handleFormSubmit} className="space-y-3.5">
           {/* Top Row: Role + City + Experience + Search Jobs */}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
@@ -1307,7 +1307,7 @@ export default function FindJobsTab({
                 <button
                   type="button"
                   onClick={handleUseResumeSkills}
-                  className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11.5px] text-[#2b59d1] hover:underline"
+                  className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[11.5px] text-[#2b59d1] hover:bg-[#cfdaf5]/45"
                 >
                   <Sparkles className="h-3 w-3" aria-hidden="true" />
                   <span>Use resume skills</span>
@@ -1343,7 +1343,7 @@ export default function FindJobsTab({
                 aria-label="City"
                 value={selectedCity}
                 onChange={(e) => setSelectedCity(e.target.value)}
-                className="hl-input-well mt-1.5 w-full px-3.5 py-2.5 text-[13.5px]"
+                className="hl-input-well mt-1.5 w-full cursor-pointer px-3.5 py-2.5 text-[13.5px]"
               >
                 {INDIA_CITY_OPTIONS.map((city) => (
                   <option key={city.id} value={city.id}>
@@ -1358,7 +1358,7 @@ export default function FindJobsTab({
               <div
                 role="group"
                 aria-label="Experience level"
-                className="mt-1.5 inline-flex w-full rounded-[16px] border border-[#cecac8] bg-[#f6f3f1] p-1 lg:w-auto"
+                className="hl-segmented-track mt-1.5 inline-flex w-full rounded-[14px] p-1 lg:w-auto"
               >
                 {EXPERIENCE_LEVELS.map((lvl) => {
                   const active = experienceTrack === lvl.id;
@@ -1368,9 +1368,9 @@ export default function FindJobsTab({
                       type="button"
                       aria-pressed={active}
                       onClick={() => handleSelectExperienceTrack(lvl.id)}
-                      className={`flex-1 cursor-pointer rounded-[12px] px-3 py-1.5 font-mono text-[12px] whitespace-nowrap transition-colors lg:flex-initial ${
+                      className={`hl-press flex-1 cursor-pointer rounded-[10px] px-3 py-1.5 font-mono text-[12px] whitespace-nowrap lg:flex-initial ${
                         active
-                          ? 'bg-[#242424] text-[#f6f3f1]'
+                          ? 'bg-[#242424] text-[#f6f3f1] shadow-xs'
                           : 'text-[#4e4d4d] hover:text-[#242424]'
                       }`}
                     >
@@ -1392,10 +1392,10 @@ export default function FindJobsTab({
           </div>
 
           {/* Second Row: Single Slim Toolbar (Source Dropdown + Open Portal Menu) */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#cecac8]/70 pt-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <label className="inline-flex items-center gap-2 font-mono text-[12px] text-[#4e4d4d]">
-                <span className="text-[#797776]">Source</span>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#242424]/10 pt-3">
+            <div className="flex max-w-full flex-wrap items-center gap-2.5">
+              <label className="inline-flex max-w-full items-center gap-2 font-mono text-[12px] text-[#4e4d4d]">
+                <span className="shrink-0 text-[#797776]">Source</span>
                 <select
                   aria-label="Job search source"
                   value={sourceSelection}
@@ -1404,7 +1404,7 @@ export default function FindJobsTab({
                     setSourceSelection(e.target.value);
                     setSearchError(null);
                   }}
-                  className="hl-input-well px-3 py-1.5 font-mono text-[12px] text-[#242424]"
+                  className="hl-input-well max-w-full cursor-pointer truncate px-3 py-1.5 font-mono text-[12px] text-[#242424]"
                 >
                   <option value="all_portals">All Portals Combined</option>
                   <option value="google_jobs">All India (Google Jobs)</option>
@@ -1417,12 +1417,12 @@ export default function FindJobsTab({
               </label>
 
               <label className="inline-flex items-center gap-2 font-mono text-[12px] text-[#4e4d4d]">
-                <span className="text-[#797776]">Max Jobs</span>
+                <span className="shrink-0 text-[#797776]">Max Jobs</span>
                 <select
                   aria-label="Max Jobs"
                   value={maxResults}
                   onChange={(e) => setMaxResults(Number(e.target.value))}
-                  className="hl-input-well px-3 py-1.5 font-mono text-[12px] text-[#242424]"
+                  className="hl-input-well hl-tabular cursor-pointer px-3 py-1.5 font-mono text-[12px] text-[#242424]"
                 >
                   {MAX_JOBS_OPTIONS.map((limitOpt) => (
                     <option key={limitOpt} value={limitOpt}>
@@ -1433,13 +1433,13 @@ export default function FindJobsTab({
               </label>
 
               {sourceSelection === 'top_companies' && (
-                <label className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[#4e4d4d]">
+                <label className="inline-flex max-w-full items-center gap-1.5 font-mono text-[12px] text-[#4e4d4d]">
                   <span className="sr-only">Company group</span>
                   <select
                     aria-label="Company group"
                     value={selectedPack.id}
                     onChange={(e) => setSelectedPackId(e.target.value)}
-                    className="hl-input-well px-3 py-1.5 font-mono text-[12px]"
+                    className="hl-input-well max-w-full cursor-pointer truncate px-3 py-1.5 font-mono text-[12px]"
                   >
                     {INDIA_ATS_PACKS.map((pack) => (
                       <option key={pack.id} value={pack.id}>
@@ -1461,14 +1461,19 @@ export default function FindJobsTab({
                 className="hl-btn-subtle cursor-pointer px-3.5 py-1.5 text-[12px]"
               >
                 <span>Open Portal</span>
-                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-150 ease-out ${
+                    openPortalMenu ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
               </button>
 
               {openPortalMenu && (
                 <div
                   role="menu"
                   aria-label="Open external job portal"
-                  className="absolute right-0 z-30 mt-2 w-60 rounded-[18px] border border-[#cecac8] bg-[#f6f3f1] p-1.5 shadow-lg"
+                  className="hl-popover-menu absolute right-0 z-30 mt-2 w-64 rounded-[18px] p-1.5"
                 >
                   {platformLinks.map((item) => (
                     <a
@@ -1478,16 +1483,16 @@ export default function FindJobsTab({
                       target="_blank"
                       rel="noreferrer"
                       onClick={() => setOpenPortalMenu(false)}
-                      className="flex items-center justify-between rounded-[12px] px-3 py-2 font-mono text-[12px] text-[#242424] transition-colors hover:bg-[#cfdaf5]/55"
+                      className="hl-press flex items-center justify-between rounded-[12px] px-3 py-2 font-mono text-[12px] text-[#242424] hover:bg-[#cfdaf5]/50"
                     >
                       <span>{item.platform}</span>
                       <ExternalLink
-                        className="h-3 w-3 text-[#797776]"
+                        className="h-3 w-3 shrink-0 text-[#797776]"
                         aria-hidden="true"
                       />
                     </a>
                   ))}
-                  <div className="my-1 border-t border-[#cecac8]/70" />
+                  <div className="my-1 border-t border-[#242424]/10" />
                   <button
                     type="button"
                     role="menuitem"
@@ -1495,11 +1500,11 @@ export default function FindJobsTab({
                       setOpenPortalMenu(false);
                       setImportModalOpen(true);
                     }}
-                    className="flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left font-mono text-[12px] text-[#242424] transition-colors hover:bg-[#cfdaf5]/55"
+                    className="hl-press flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left font-mono text-[12px] text-[#242424] hover:bg-[#cfdaf5]/50"
                   >
                     <span>Import LinkedIn JSON / CSV</span>
                     <UploadCloud
-                      className="h-3.5 w-3.5 text-[#2b59d1]"
+                      className="h-3.5 w-3.5 shrink-0 text-[#2b59d1]"
                       aria-hidden="true"
                     />
                   </button>
@@ -1510,10 +1515,13 @@ export default function FindJobsTab({
                       setOpenPortalMenu(false);
                       onJumpToPasteJd();
                     }}
-                    className="flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left font-mono text-[12px] text-[#2b59d1] transition-colors hover:bg-[#cfdaf5]/55"
+                    className="hl-press flex w-full cursor-pointer items-center justify-between rounded-[12px] px-3 py-2 text-left font-mono text-[12px] text-[#2b59d1] hover:bg-[#cfdaf5]/50"
                   >
                     <span>Paste LinkedIn JD -&gt; Job Fit</span>
-                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    <ArrowRight
+                      className="h-3 w-3 shrink-0"
+                      aria-hidden="true"
+                    />
                   </button>
                 </div>
               )}
@@ -1525,7 +1533,7 @@ export default function FindJobsTab({
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center gap-2.5 rounded-[16px] border border-[#2b59d1]/35 bg-[#cfdaf5]/35 px-4 py-2.5 font-mono text-[12.5px] text-[#242424]"
+              className="hl-panel-fade flex items-center gap-2.5 rounded-[16px] border border-[#2b59d1]/30 bg-[#cfdaf5]/38 px-4 py-2.5 font-mono text-[12.5px] text-[#242424]"
             >
               <Loader2
                 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2b59d1]"
@@ -1537,8 +1545,8 @@ export default function FindJobsTab({
 
           {/* Calm 1-Line Note When Selected Broad Source Key Is Not Configured */}
           {showMissingKeyNotice && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#cecac8] bg-[#cfdaf5]/35 px-4 py-2.5 font-mono text-[12px] text-[#242424]">
-              <span>
+            <div className="hl-panel-fade flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#242424]/12 bg-[#cfdaf5]/38 px-4 py-2.5 font-mono text-[12px] text-[#242424]">
+              <span className="min-w-0 [overflow-wrap:anywhere]">
                 {sourceSelection === 'apify_linkedin' ? (
                   <>
                     Add <code>APIFY_TOKEN</code> in <code>.env</code> for direct
@@ -1563,7 +1571,7 @@ export default function FindJobsTab({
 
           {/* Custom Company URL Inputs (Expanded ONLY when selected) */}
           {sourceSelection === 'custom_url' && (
-            <div className="space-y-3 rounded-[18px] border border-[#cecac8] bg-[#f6f3f1] p-4">
+            <div className="hl-portal-well hl-panel-fade space-y-3 p-4">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-mono text-[11px] text-[#797776] uppercase">
                   Quick pick:
@@ -1580,7 +1588,7 @@ export default function FindJobsTab({
                       setCustomUrl(preset.url);
                       setCustomProvider(preset.provider);
                     }}
-                    className="cursor-pointer rounded-full border border-[#cecac8] bg-[#f6f3f1] px-2.5 py-0.5 font-mono text-[11px] text-[#4e4d4d] hover:border-[#242424] hover:text-[#242424]"
+                    className="hl-press cursor-pointer rounded-full border border-[#242424]/14 bg-[#fcfbfa] px-2.5 py-0.5 font-mono text-[11px] text-[#4e4d4d] hover:border-[#242424] hover:text-[#242424]"
                   >
                     {preset.company}
                   </button>
@@ -1619,12 +1627,19 @@ export default function FindJobsTab({
       </div>
 
       {/* 2. Single Slim Results & Export Toolbar (Always Visible Above Job List) */}
-      <div className="hl-card-compact flex flex-col gap-2.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2.5 font-mono text-[12.5px] text-[#4e4d4d]">
-          <span>
+      <div className="hl-portal-well flex min-h-[48px] flex-col gap-2.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 font-mono text-[12.5px] text-[#4e4d4d]">
+          <span
+            className="hl-tabular max-w-full truncate"
+            title={
+              hasSearched && lastSourceLabel
+                ? `${filteredJobsList.length} ${filteredJobsList.length === 1 ? 'job' : 'jobs'} · ${lastSourceLabel}`
+                : undefined
+            }
+          >
             {hasSearched ? (
               <>
-                <strong className="text-[#242424]">
+                <strong className="font-medium text-[#242424]">
                   {filteredJobsList.length}
                 </strong>{' '}
                 {filteredJobsList.length === 1 ? 'job' : 'jobs'}
@@ -1635,14 +1650,14 @@ export default function FindJobsTab({
             )}
           </span>
 
-          <label className="inline-flex items-center gap-1.5 font-mono text-[12px]">
+          <label className="inline-flex max-w-full items-center gap-1.5 font-mono text-[12px]">
             <span className="sr-only">Portal Filter</span>
             <select
               aria-label="Portal Filter"
               value={activePortalFilter}
               disabled={jobsList.length === 0}
               onChange={(e) => setPortalFilter(e.target.value)}
-              className="hl-input-well px-3 py-1 font-mono text-[12px]"
+              className="hl-input-well hl-tabular max-w-full cursor-pointer px-3 py-1 font-mono text-[12px]"
             >
               <option value="all">
                 All Portals
@@ -1662,18 +1677,20 @@ export default function FindJobsTab({
             <span
               role="status"
               aria-live="polite"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#2b59d1]/35 bg-[#cfdaf5]/40 px-3 py-1 font-mono text-[11.5px] text-[#242424]"
+              className="hl-panel-fade inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#2b59d1]/30 bg-[#cfdaf5]/45 px-2.5 py-0.5 font-mono text-[11px] leading-tight text-[#242424]"
             >
               <Loader2
                 className="h-3 w-3 shrink-0 animate-spin text-[#2b59d1]"
                 aria-hidden="true"
               />
-              <span>Loading extra direct LinkedIn roles in background...</span>
+              <span className="truncate">
+                Loading extra direct LinkedIn roles in background...
+              </span>
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <label className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[#4e4d4d]">
             <span className="sr-only">Minimum match score</span>
             <select
@@ -1683,7 +1700,7 @@ export default function FindJobsTab({
                 setUserPickedMinScore(true);
                 setMinScore(Number(e.target.value));
               }}
-              className="hl-input-well px-3 py-1 font-mono text-[12px]"
+              className="hl-input-well hl-tabular cursor-pointer px-3 py-1 font-mono text-[12px]"
             >
               <option value={50}>Min score: 50+</option>
               <option value={60}>Min score: 60+</option>
@@ -1706,7 +1723,7 @@ export default function FindJobsTab({
       </div>
 
       {searchError && (
-        <div className="rounded-[20px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-5 py-3.5 font-mono text-[13px] text-[#9b2226]">
+        <div className="hl-panel-fade rounded-[20px] border border-[#e5484d]/50 bg-[#e5484d]/10 px-5 py-3.5 font-mono text-[13px] text-[#9b2226] [overflow-wrap:anywhere]">
           <p className="font-medium">{searchError.title}</p>
           <p className="mt-0.5">{searchError.message}</p>
         </div>
@@ -1722,31 +1739,34 @@ export default function FindJobsTab({
                 return (
                   <div
                     key={job.url || `${job.company}-${job.title}-${idx}`}
-                    className="hl-card-compact flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="hl-job-row flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-mono text-[14.5px] font-medium text-[#242424]">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p
+                          title={job.title}
+                          className="line-clamp-2 font-mono text-[14.5px] leading-[1.35] font-medium text-[#242424] [overflow-wrap:anywhere]"
+                        >
                           {job.title}
                         </p>
                         {job.sourceBadge && (
-                          <span className="rounded-full border border-[#cecac8] bg-[#f6f3f1] px-2.5 py-0.5 font-mono text-[10.5px] text-[#4e4d4d] uppercase">
+                          <span className="hl-meta-tag uppercase">
                             {job.sourceBadge}
                           </span>
                         )}
                         {job.workplace_type && (
-                          <span className="rounded-full border border-[#2b59d1]/35 bg-[#cfdaf5]/45 px-2.5 py-0.5 font-mono text-[10.5px] text-[#242424] uppercase">
+                          <span className="hl-meta-tag hl-meta-tag-blue uppercase">
                             {job.workplace_type}
                           </span>
                         )}
                         {job.salary && (
-                          <span className="rounded-full border border-[#34c77b]/55 bg-[#a7fccd]/35 px-2.5 py-0.5 font-mono text-[10.5px] text-[#125835]">
+                          <span className="hl-meta-tag hl-meta-tag-green hl-tabular">
                             {job.salary}
                           </span>
                         )}
                       </div>
 
-                      <p className="mt-1 font-mono text-[12.5px] text-[#4e4d4d]">
+                      <p className="mt-1 font-mono text-[12.5px] text-[#4e4d4d] [overflow-wrap:anywhere]">
                         <span className="font-medium text-[#242424]">
                           {job.company}
                         </span>{' '}
@@ -1754,7 +1774,7 @@ export default function FindJobsTab({
                       </p>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <div className="flex w-full shrink-0 flex-wrap items-center gap-2 border-t border-[#242424]/[0.07] pt-2.5 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0">
                       {hasExternalUrl && (
                         <a
                           href={job.url}
@@ -1811,7 +1831,7 @@ export default function FindJobsTab({
           )}
 
           {filteredJobsList.length === 0 && (
-            <div className="hl-card-compact px-5 py-8 text-center">
+            <div className="hl-portal-surface px-5 py-10 text-center">
               <p className="hl-serif text-[20px] text-[#242424]">
                 No roles matched this search right now
               </p>
@@ -1823,10 +1843,10 @@ export default function FindJobsTab({
           )}
 
           {showBroadenCityButton && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-[#cecac8] bg-[#f6f3f1] px-5 py-3 font-mono text-[12.5px] text-[#4e4d4d]">
+            <div className="hl-portal-well flex flex-wrap items-center justify-between gap-3 px-5 py-3 font-mono text-[12.5px] text-[#4e4d4d]">
               <span>
                 Want more options in{' '}
-                <strong className="text-[#242424]">
+                <strong className="font-medium text-[#242424]">
                   {selectedCityObj.label}
                 </strong>
                 ?
