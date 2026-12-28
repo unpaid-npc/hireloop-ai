@@ -109,14 +109,14 @@ function WelcomeBanner({ onNavigate }) {
                 Choose where to start &mdash; your Document Vault stays synced
                 across every tool.
               </p>
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                 <button
                   type="button"
                   onClick={() => {
                     dismissReturnNotice();
                     onNavigate('vault');
                   }}
-                  className="hl-btn-black cursor-pointer px-4 py-2 text-[12px] sm:px-5 sm:py-2.5"
+                  className="hl-btn-black w-full cursor-pointer px-4 py-2.5 text-[12px] sm:w-auto sm:px-5"
                 >
                   <FolderLock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Open Document Vault</span>
@@ -127,7 +127,7 @@ function WelcomeBanner({ onNavigate }) {
                     dismissReturnNotice();
                     onNavigate('extension');
                   }}
-                  className="hl-btn-ghost cursor-pointer px-4 py-2 text-[12px] sm:px-5 sm:py-2.5"
+                  className="hl-btn-ghost w-full cursor-pointer px-4 py-2.5 text-[12px] sm:w-auto sm:px-5"
                 >
                   <Puzzle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Connect Extension</span>
@@ -138,7 +138,7 @@ function WelcomeBanner({ onNavigate }) {
                     dismissReturnNotice();
                     onNavigate('portal');
                   }}
-                  className="hl-btn-ghost cursor-pointer px-4 py-2 text-[12px] sm:px-5 sm:py-2.5"
+                  className="hl-btn-ghost w-full cursor-pointer px-4 py-2.5 text-[12px] sm:w-auto sm:px-5"
                 >
                   <Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Career Job Portal</span>
@@ -166,24 +166,26 @@ function AuthRequiredGate({ pageId, onBackHome }) {
   const label = PAGE_LABELS[pageId] || 'this page';
 
   return (
-    <section className="mx-auto max-w-[600px] px-4 py-20 text-center sm:px-5 sm:py-28">
-      <div className="hl-editorial-card hl-modal-enter p-7 sm:p-11">
+    <section className="mx-auto max-w-[600px] px-4 py-16 text-center sm:px-6 sm:py-24">
+      <div className="hl-editorial-card p-6 sm:p-11">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[14px] border border-[rgba(43,89,209,0.2)] bg-[#cfdaf5]/55 text-[#1e429f]">
           <Lock className="h-5 w-5" aria-hidden="true" />
         </div>
-        <p className="hl-eyebrow mt-5">ACCOUNT REQUIRED</p>
-        <h1 className="mt-2.5 text-balance text-[28px] sm:text-[34px]">
+        <div className="mt-5 flex justify-center">
+          <span className="hl-meta-tag hl-meta-tag-blue">ACCOUNT REQUIRED</span>
+        </div>
+        <h1 className="mt-3 text-balance text-[26px] sm:text-[34px]">
           Sign in to open {label}
         </h1>
-        <p className="mt-3 text-pretty font-mono text-[14px] leading-[1.55] text-[#4e4d4d]">
+        <p className="mt-3 text-pretty font-mono text-[13.5px] leading-[1.55] text-[#4e4d4d] sm:text-[14px]">
           Create a free account or log in so your documents, extension link, and
           tracked applications stay private and synchronized.
         </p>
-        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-7 flex flex-col items-center justify-center gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
           <button
             type="button"
             onClick={() => openAuth('signup')}
-            className="hl-btn-black cursor-pointer px-6 py-3.5 sm:px-7"
+            className="hl-btn-black w-full cursor-pointer px-6 py-3.5 sm:w-auto sm:px-7"
           >
             <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Create Free Account</span>
@@ -191,7 +193,7 @@ function AuthRequiredGate({ pageId, onBackHome }) {
           <button
             type="button"
             onClick={() => openAuth('login')}
-            className="hl-btn-ghost cursor-pointer px-6 py-3.5 sm:px-7"
+            className="hl-btn-ghost w-full cursor-pointer px-6 py-3.5 sm:w-auto sm:px-7"
           >
             <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Log In</span>
@@ -217,9 +219,14 @@ function AppShell() {
 
   useEffect(() => {
     const onHashChange = () => {
-      setPage(resolvePageFromHash());
+      const nextResolvedPage = resolvePageFromHash();
+      setPage((prevPage) => {
+        if (prevPage !== nextResolvedPage) {
+          setTransitionTick((t) => t + 1);
+        }
+        return nextResolvedPage;
+      });
       setActiveSection(resolveSectionFromHash());
-      setTransitionTick((t) => t + 1);
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -240,9 +247,13 @@ function AppShell() {
       window.history.replaceState(null, '', targetHash);
     }
 
-    setPage(nextPage);
+    setPage((prevPage) => {
+      if (prevPage !== nextPage) {
+        setTransitionTick((t) => t + 1);
+      }
+      return nextPage;
+    });
     setActiveSection(nextPage === 'home' ? sectionId : null);
-    setTransitionTick((t) => t + 1);
 
     if (typeof window !== 'undefined') {
       const prefersReducedMotion = window.matchMedia?.(

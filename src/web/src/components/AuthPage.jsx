@@ -16,7 +16,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '../context/useAuth.js';
 import {
@@ -171,6 +171,7 @@ function AuthSplitScreen({ authView }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [otpCode, setOtpCode] = useState('');
+  const [otpFocused, setOtpFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [oauthBusyProvider, setOauthBusyProvider] = useState(null);
   const [resending, setResending] = useState(false);
@@ -179,12 +180,15 @@ function AuthSplitScreen({ authView }) {
   const [infoMessage, setInfoMessage] = useState(null);
   const [oauthFeedback, setOauthFeedback] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const loginTabRef = useRef(null);
+  const signupTabRef = useRef(null);
 
   if (authView !== prevAuthView) {
     setPrevAuthView(authView);
     setPassword('');
     setShowPassword(false);
     setOtpCode('');
+    setOtpFocused(false);
     setErrorMessage(null);
     setDismissedCallbackError(false);
     setInfoMessage(null);
@@ -425,11 +429,11 @@ function AuthSplitScreen({ authView }) {
       {/* LEFT PANEL (50% desktop, 100% mobile) — Warm Parchment #f6f3f1 */}
       <section className="flex min-h-screen flex-col justify-between bg-[#f6f3f1] px-4 py-6 sm:px-12 sm:py-7 lg:px-14 xl:px-20">
         {/* Top Bar: Clickable Wordmark + Back to Home + Subtle Mode Indicator */}
-        <header className="mx-auto flex w-full max-w-[460px] items-center justify-between gap-2 sm:gap-3">
+        <header className="mx-auto flex w-full max-w-[460px] items-center justify-between gap-1.5 sm:gap-3">
           <button
             type="button"
             onClick={closeAuth}
-            className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full py-1 pr-2 text-left hover:opacity-80 sm:gap-2.5"
+            className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full py-1 pr-1.5 text-left hover:opacity-80 sm:gap-2.5 sm:pr-2"
           >
             <HireLoopMark
               size={24}
@@ -444,7 +448,7 @@ function AuthSplitScreen({ authView }) {
             </span>
           </button>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2.5">
             <button
               type="button"
               onClick={() => switchApiMode(isMockMode ? 'live' : 'mock')}
@@ -473,7 +477,7 @@ function AuthSplitScreen({ authView }) {
             <button
               type="button"
               onClick={closeAuth}
-              className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 font-mono text-[11px] tracking-[0.05em] text-[#797776] uppercase whitespace-nowrap hover:text-[#242424]"
+              className="hl-press inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 font-mono text-[10.5px] tracking-[0.04em] text-[#797776] uppercase whitespace-nowrap hover:text-[#242424] sm:text-[11px] sm:tracking-[0.05em]"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>BACK TO HOME</span>
@@ -483,34 +487,48 @@ function AuthSplitScreen({ authView }) {
 
         {/* Main Centered Form Column */}
         <main className="hl-modal-enter mx-auto my-auto w-full max-w-[432px] py-8 sm:py-10">
-          {/* Segmented Sign In / Create Account Track */}
+          {/* Segmented Sign In / Create Account Track (instant keyboard & click switching) */}
           {authView === 'login' || authView === 'signup' ? (
             <div
               role="tablist"
               aria-label="Authentication mode"
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                  event.preventDefault();
+                  const next = authView === 'login' ? 'signup' : 'login';
+                  openAuth(next);
+                  const targetRef =
+                    next === 'login' ? loginTabRef : signupTabRef;
+                  targetRef.current?.focus();
+                }
+              }}
               className="hl-segmented-track mb-6 grid grid-cols-2 rounded-full p-1"
             >
               <button
+                ref={loginTabRef}
                 type="button"
                 role="tab"
+                tabIndex={authView === 'login' ? 0 : -1}
                 aria-selected={authView === 'login'}
                 onClick={() => openAuth('login')}
                 className={`hl-press cursor-pointer rounded-full border py-2 font-mono text-[12px] tracking-[0.02em] uppercase ${
                   authView === 'login'
-                    ? 'border-[rgba(36,36,36,0.12)] bg-[#fcfbfa] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(36,36,36,0.07)]'
+                    ? 'border-[rgba(36,36,36,0.14)] bg-[#ffffff] font-medium text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(36,36,36,0.08)]'
                     : 'border-transparent bg-transparent text-[#4e4d4d] hover:text-[#242424]'
                 }`}
               >
                 Sign In
               </button>
               <button
+                ref={signupTabRef}
                 type="button"
                 role="tab"
+                tabIndex={authView === 'signup' ? 0 : -1}
                 aria-selected={authView === 'signup'}
                 onClick={() => openAuth('signup')}
                 className={`hl-press cursor-pointer rounded-full border py-2 font-mono text-[12px] tracking-[0.02em] uppercase ${
                   authView === 'signup'
-                    ? 'border-[rgba(36,36,36,0.12)] bg-[#fcfbfa] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_3px_rgba(36,36,36,0.07)]'
+                    ? 'border-[rgba(36,36,36,0.14)] bg-[#ffffff] font-medium text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(36,36,36,0.08)]'
                     : 'border-transparent bg-transparent text-[#4e4d4d] hover:text-[#242424]'
                 }`}
               >
@@ -525,15 +543,18 @@ function AuthSplitScreen({ authView }) {
             </div>
           )}
 
-          <div key={authView} className="hl-panel-fade">
-            <h1 className="text-balance text-[32px] leading-[1.15] tracking-[-0.02em] text-[#242424] sm:text-[38px]">
+          <div>
+            <h1 className="text-balance text-[31px] leading-[1.15] tracking-[-0.02em] text-[#242424] sm:text-[38px]">
               {leftHeading}
             </h1>
             <p className="mt-2.5 font-mono text-[13.5px] leading-[1.55] text-[#4e4d4d]">
               {authView === 'verify-otp' ? (
                 <>
                   Enter the 6-digit verification code sent to{' '}
-                  <span className="font-medium text-[#242424] [overflow-wrap:anywhere]">
+                  <span
+                    title={otpTargetEmail}
+                    className="font-medium text-[#242424] [overflow-wrap:anywhere]"
+                  >
                     {otpTargetEmail}
                   </span>
                   .
@@ -542,36 +563,6 @@ function AuthSplitScreen({ authView }) {
                 leftSubtitle
               )}
             </p>
-
-            {activeErrorMessage && (
-              <div
-                role="alert"
-                className="hl-panel-fade mt-5 flex items-start gap-2.5 rounded-[14px] border border-[#e5484d]/35 bg-[#e5484d]/[0.07] px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#9b2226]"
-              >
-                <AlertCircle
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  {activeErrorMessage}
-                </span>
-              </div>
-            )}
-
-            {infoMessage && (
-              <div
-                role="status"
-                className="hl-panel-fade mt-5 flex items-start gap-2.5 rounded-[14px] border border-[#34c77b]/45 bg-[#a7fccd]/28 px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#125835]"
-              >
-                <ShieldCheck
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  {infoMessage}
-                </span>
-              </div>
-            )}
 
             {/* VIEW 1: SIGN UP */}
             {authView === 'signup' && (
@@ -587,6 +578,7 @@ function AuthSplitScreen({ authView }) {
                     id="hl-signup-name"
                     type="text"
                     autoComplete="name"
+                    maxLength={120}
                     required
                     value={fullName}
                     onChange={(event) => setFullName(event.target.value)}
@@ -606,6 +598,7 @@ function AuthSplitScreen({ authView }) {
                     id="hl-signup-email"
                     type="email"
                     autoComplete="email"
+                    maxLength={254}
                     required
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
@@ -711,7 +704,7 @@ function AuthSplitScreen({ authView }) {
                       <MailCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Demo Verification Code</span>
                     </div>
-                    <p className="mt-1.5 font-mono text-[12.5px] leading-relaxed text-[#242424] [overflow-wrap:anywhere]">
+                    <p className="hl-tabular mt-1.5 font-mono text-[12.5px] leading-relaxed text-[#242424] [overflow-wrap:anywhere]">
                       {otpMeta.mockDevNotice}
                     </p>
                   </div>
@@ -729,6 +722,7 @@ function AuthSplitScreen({ authView }) {
                       id="hl-otp-email"
                       type="email"
                       autoComplete="email"
+                      maxLength={254}
                       required
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
@@ -747,7 +741,7 @@ function AuthSplitScreen({ authView }) {
                       6-Digit Verification Code
                     </label>
                     <span
-                      className={`hl-meta-tag hl-tabular gap-1 ${
+                      className={`hl-meta-tag hl-tabular min-w-[132px] justify-center gap-1 ${
                         otpRemainingSeconds > 0
                           ? 'hl-meta-tag-green'
                           : 'hl-meta-tag-amber'
@@ -762,23 +756,53 @@ function AuthSplitScreen({ authView }) {
                     </span>
                   </div>
 
-                  <input
-                    id="hl-otp-code"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    required
-                    value={otpCode}
-                    onChange={(event) => {
-                      const digitsOnly = event.target.value
-                        .replace(/\D/g, '')
-                        .slice(0, 6);
-                      setOtpCode(digitsOnly);
-                    }}
-                    placeholder="123456"
-                    className="hl-input-well hl-tabular mt-2 w-full py-3.5 pr-3 pl-[calc(0.75rem+0.38em)] text-center font-mono text-[24px] tracking-[0.38em]"
-                  />
+                  {/* Single native input overlaid across 6 crisp tabular OTP digit cells */}
+                  <div className="relative mt-2.5">
+                    <input
+                      id="hl-otp-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      required
+                      value={otpCode}
+                      onFocus={() => setOtpFocused(true)}
+                      onBlur={() => setOtpFocused(false)}
+                      onChange={(event) => {
+                        const digitsOnly = event.target.value
+                          .replace(/\D/g, '')
+                          .slice(0, 6);
+                        setOtpCode(digitsOnly);
+                      }}
+                      className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="grid grid-cols-6 gap-1.5 sm:gap-2.5"
+                    >
+                      {[0, 1, 2, 3, 4, 5].map((cellIdx) => {
+                        const char = otpCode[cellIdx] || '';
+                        const activeSlot = Math.min(otpCode.length, 5);
+                        const isCellActive =
+                          otpFocused && cellIdx === activeSlot;
+                        return (
+                          <div
+                            key={cellIdx}
+                            data-filled={char ? 'true' : 'false'}
+                            data-active={isCellActive ? 'true' : 'false'}
+                            className="hl-otp-cell hl-tabular"
+                          >
+                            {char ||
+                              (isCellActive ? (
+                                <span className="hl-otp-caret" />
+                              ) : (
+                                <span className="text-[#cecac8]">&middot;</span>
+                              ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
                 <button
@@ -802,7 +826,7 @@ function AuthSplitScreen({ authView }) {
                     type="button"
                     onClick={handleResendOtp}
                     disabled={resending || resendCooldownRemaining > 0}
-                    className="hl-btn-subtle hl-tabular cursor-pointer px-4 py-2 text-[11.5px]"
+                    className="hl-btn-subtle hl-tabular min-w-[162px] cursor-pointer px-4 py-2 text-[11.5px]"
                   >
                     <RefreshCw
                       className={`h-3.5 w-3.5 shrink-0 ${resending ? 'animate-spin' : ''}`}
@@ -810,7 +834,7 @@ function AuthSplitScreen({ authView }) {
                     />
                     <span>
                       {resendCooldownRemaining > 0
-                        ? `Resend Code (${resendCooldownRemaining}s)`
+                        ? `Resend Code (${String(resendCooldownRemaining).padStart(2, '0')}s)`
                         : 'Resend Code'}
                     </span>
                   </button>
@@ -840,6 +864,7 @@ function AuthSplitScreen({ authView }) {
                     id="hl-login-email"
                     type="email"
                     autoComplete="email"
+                    maxLength={254}
                     required
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
@@ -897,6 +922,37 @@ function AuthSplitScreen({ authView }) {
                   <span>{submitting ? 'LOGGING IN...' : 'LOG IN'}</span>
                 </button>
               </form>
+            )}
+
+            {/* Calm Non-Jumping Inline Error & Status Banners (anchored below submit CTA so inputs never shift) */}
+            {activeErrorMessage && (
+              <div
+                role="alert"
+                className="hl-panel-fade mt-4 flex items-start gap-2.5 rounded-[14px] border border-[#e5484d]/35 bg-[#e5484d]/[0.07] px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#9b2226]"
+              >
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  {activeErrorMessage}
+                </span>
+              </div>
+            )}
+
+            {infoMessage && (
+              <div
+                role="status"
+                className="hl-panel-fade mt-4 flex items-start gap-2.5 rounded-[14px] border border-[#34c77b]/45 bg-[#a7fccd]/28 px-3.5 py-2.5 font-mono text-[12.5px] leading-snug text-[#125835]"
+              >
+                <ShieldCheck
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  {infoMessage}
+                </span>
+              </div>
             )}
 
             {/* Single-line 'or' divider + Stacked Secondary OAuth Buttons */}
