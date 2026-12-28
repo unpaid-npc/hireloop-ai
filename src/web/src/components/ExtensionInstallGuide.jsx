@@ -18,7 +18,7 @@ const INSTALL_STEPS = [
     icon: Download,
     title: 'Download & Unzip',
     description:
-      'Click Download Chrome Extension (.zip) above, then extract the downloaded archive anywhere on your computer.',
+      'Click Download Extension (.zip) above, then extract the downloaded archive anywhere on your computer.',
   },
   {
     number: '02',
@@ -46,7 +46,10 @@ const INSTALL_STEPS = [
 
 async function copyText(value) {
   try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    if (
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === 'function'
+    ) {
       await navigator.clipboard.writeText(value);
       return true;
     }
@@ -102,32 +105,32 @@ export default function ExtensionInstallGuide({
     <section
       id={id}
       aria-label="Chrome Extension Installation Guide"
-      className={compact ? 'mt-10' : 'scroll-mt-28 py-20 sm:py-28'}
+      className={compact ? 'mt-8 scroll-mt-24' : 'scroll-mt-28 py-16 sm:py-24'}
     >
-      <div className={compact ? '' : 'mx-auto max-w-[1432px] px-5 sm:px-10'}>
-        <div className="hl-card p-7 sm:p-10">
+      <div className={compact ? '' : 'mx-auto max-w-[1432px] px-4 sm:px-10'}>
+        <div className="hl-portal-surface p-6 sm:p-10">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-[660px]">
-              <p className="hl-eyebrow">
+            <div className="max-w-[660px] min-w-0">
+              <span className="hl-meta-tag">
                 FIRST-TIME EXTENSION SETUP &middot; CHROME
-              </p>
-              <h2 className="mt-3 text-[30px] sm:text-[40px]">
+              </span>
+              <h2 className="mt-3 text-balance text-[28px] sm:text-[38px]">
                 Install HireLoop AI in Chrome in four steps
               </h2>
-              <p className="mt-3 font-mono text-[15px] leading-[1.5] text-[#4e4d4d]">
+              <p className="mt-2.5 font-mono text-[14.5px] leading-[1.52] text-[#4e4d4d]">
                 Download the ready-to-load Chrome package and link it directly
                 to your Personal Document Vault.
               </p>
             </div>
 
             {showHeaderActions && (
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                 <a
                   href={EXTENSION_DOWNLOAD_PATH}
                   download={EXTENSION_DOWNLOAD_NAME}
-                  className="hl-btn-black group px-7 py-4"
+                  className="hl-btn-black group w-full px-6 py-3.5 sm:w-auto sm:px-7 sm:py-4"
                 >
-                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Download Chrome Extension (.zip)</span>
                 </a>
 
@@ -135,9 +138,9 @@ export default function ExtensionInstallGuide({
                   <button
                     type="button"
                     onClick={onConnectClick}
-                    className="hl-btn-ghost cursor-pointer px-6 py-4"
+                    className="hl-btn-ghost w-full cursor-pointer px-6 py-3.5 sm:w-auto sm:py-4"
                   >
-                    <Link2 className="h-4 w-4" aria-hidden="true" />
+                    <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{connectLabel}</span>
                   </button>
                 )}
@@ -145,52 +148,61 @@ export default function ExtensionInstallGuide({
             )}
           </div>
 
-          <div className="mt-8 border-t border-[#cecac8] pt-8">
+          <div className="mt-7 border-t border-[rgba(36,36,36,0.1)] pt-7">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {INSTALL_STEPS.map((step) => {
                 const Icon = step.icon;
                 return (
                   <article
                     key={step.number}
-                    className="hl-card-compact flex flex-col justify-between p-6"
+                    className="hl-job-row flex flex-col justify-between p-5 sm:p-6"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[12px] tracking-[0.06em] text-[#797776] uppercase">
+                        <span className="hl-meta-tag hl-tabular">
                           STEP {step.number}
                         </span>
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#cecac8] text-[#242424]">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[rgba(36,36,36,0.11)] bg-[#faf8f6] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         </span>
                       </div>
 
-                      <h3 className="mt-5 text-[22px] text-[#242424]">
+                      <h3 className="mt-5 text-[21px] text-[#242424] sm:text-[22px]">
                         {step.title}
                       </h3>
 
-                      <p className="mt-2.5 font-mono text-[14px] leading-[1.45] text-[#4e4d4d]">
+                      <p className="mt-2 font-mono text-[13.5px] leading-[1.48] text-[#4e4d4d]">
                         {step.description}
                       </p>
                     </div>
 
                     {step.hasCopyChromeUrl && (
-                      <div className="mt-4 flex items-center justify-between gap-2 rounded-full border border-[#cecac8] bg-[#f6f3f1] px-3.5 py-2">
-                        <code className="truncate font-mono text-[12px] text-[#242424]">
+                      <div className="hl-portal-well mt-4 flex min-w-0 items-center justify-between gap-2 rounded-[14px] px-3 py-2">
+                        <code
+                          title="chrome://extensions"
+                          className="min-w-0 truncate font-mono text-[12px] text-[#242424]"
+                        >
                           chrome://extensions
                         </code>
                         <button
                           type="button"
                           onClick={handleCopyChromeUrl}
-                          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#242424] px-2.5 py-1 font-mono text-[10px] text-[#242424] uppercase transition-colors hover:bg-[#242424] hover:text-[#f6f3f1]"
+                          className="hl-btn-subtle min-w-[76px] shrink-0 cursor-pointer bg-[#fcfbfa] px-2.5 py-1 text-[10.5px]"
                         >
                           {copiedUrl ? (
                             <>
-                              <Check className="h-3 w-3 text-[#34c77b]" aria-hidden="true" />
+                              <Check
+                                className="h-3 w-3 shrink-0 text-[#125835]"
+                                aria-hidden="true"
+                              />
                               <span>Copied</span>
                             </>
                           ) : (
                             <>
-                              <Copy className="h-3 w-3" aria-hidden="true" />
+                              <Copy
+                                className="h-3 w-3 shrink-0"
+                                aria-hidden="true"
+                              />
                               <span>Copy</span>
                             </>
                           )}
@@ -203,7 +215,7 @@ export default function ExtensionInstallGuide({
             </div>
           </div>
 
-          <p className="mt-6 font-mono text-[12px] tracking-[-0.02em] text-[#797776]">
+          <p className="mt-6 font-mono text-[12px] leading-[1.45] tracking-[-0.02em] text-[#797776]">
             Compatible with Chrome, Brave, Arc, and Edge &middot; Local-first
             Manifest V3 &middot; You review every field before submitting.
           </p>

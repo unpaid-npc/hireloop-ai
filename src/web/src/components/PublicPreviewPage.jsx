@@ -206,29 +206,38 @@ export default function PublicPreviewPage({ onNavigate }) {
   return (
     <div className="bg-[#f6f3f1] text-[#242424]">
       {/* M1: Pure Typographic Editorial Hero + M2 Living Pipeline Centerpiece */}
-      <section className="pt-12 pb-14 sm:pt-20 sm:pb-20">
+      <section className="pt-10 pb-14 sm:pt-18 sm:pb-20">
         <div className="mx-auto max-w-[1432px] px-4 sm:px-10">
           <div className="mx-auto max-w-[920px] text-center">
-            <h1 className="text-balance text-[38px] leading-[1.12] tracking-[-0.025em] sm:text-[56px] lg:text-[78px] lg:leading-[1.09]">
+            <div className="hl-hero-rise mb-5 flex flex-wrap items-center justify-center gap-2">
+              <span className="hl-meta-tag hl-meta-tag-blue">
+                LOCAL-FIRST MV3
+              </span>
+              <span className="hl-meta-tag hl-meta-tag-green">
+                ZERO-FABRICATION FACT GATE
+              </span>
+            </div>
+
+            <h1 className="text-balance text-[36px] leading-[1.11] tracking-[-0.025em] sm:text-[56px] lg:text-[76px] lg:leading-[1.08]">
               <span className="hl-hero-rise block">Own Every Application</span>
               <span className="hl-hero-rise hl-hero-delay-1 block">
                 Without Re-Typing
               </span>
             </h1>
 
-            <p className="hl-hero-rise hl-hero-delay-2 mx-auto mt-5 max-w-[650px] text-pretty font-mono text-[15px] leading-[1.52] text-[#4e4d4d] sm:mt-6 sm:text-[18px]">
+            <p className="hl-hero-rise hl-hero-delay-2 mx-auto mt-5 max-w-[640px] text-pretty font-mono text-[14.5px] leading-[1.54] text-[#4e4d4d] sm:mt-6 sm:text-[17.5px]">
               One Chrome Extension, Career Job Portal, and Personal Document Vault
               that fills verified fields, tailors fact-checked resumes, and keeps
               final review strictly in your hands.
             </p>
 
             {/* Hero Primary CTA is Off-Black (#242424) so Nav SIGN UP remains the sole blue CTA */}
-            <div className="hl-hero-rise hl-hero-delay-3 mt-8 flex flex-wrap items-center justify-center gap-3 sm:mt-9 sm:gap-3.5">
+            <div className="hl-hero-rise hl-hero-delay-3 mt-8 flex flex-col items-stretch justify-center gap-2.5 sm:mt-9 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5">
               {isAuthenticated ? (
                 <button
                   type="button"
                   onClick={() => onNavigate('portal')}
-                  className="hl-btn-black group cursor-pointer px-7 py-3.5 sm:px-8 sm:py-4"
+                  className="hl-btn-black group w-full cursor-pointer px-7 py-3.5 sm:w-auto sm:px-8 sm:py-4"
                 >
                   <Briefcase className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Open Job Portal</span>
@@ -240,7 +249,7 @@ export default function PublicPreviewPage({ onNavigate }) {
                 <button
                   type="button"
                   onClick={() => openAuth('signup')}
-                  className="hl-btn-black group cursor-pointer px-7 py-3.5 sm:px-8 sm:py-4"
+                  className="hl-btn-black group w-full cursor-pointer px-7 py-3.5 sm:w-auto sm:px-8 sm:py-4"
                 >
                   <span>Create Free Account</span>
                   <span aria-hidden="true" className="hl-nudge-arrow">
@@ -255,7 +264,7 @@ export default function PublicPreviewPage({ onNavigate }) {
                 onClick={() => {
                   window.setTimeout(() => scrollToSection('install-guide'), 140);
                 }}
-                className="hl-btn-ghost px-7 py-3.5 sm:px-8 sm:py-4"
+                className="hl-btn-ghost w-full px-7 py-3.5 sm:w-auto sm:px-8 sm:py-4"
               >
                 <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Download Extension</span>
@@ -274,10 +283,15 @@ export default function PublicPreviewPage({ onNavigate }) {
       <section
         ref={marqueeRef}
         aria-label="Supported portals and ATS platforms"
-        className="border-y border-[rgba(36,36,36,0.1)] py-10"
+        className="border-y border-[rgba(36,36,36,0.1)] py-9 sm:py-10"
       >
         <div className="mx-auto max-w-[1432px] px-4 sm:px-10">
-          <p className="hl-eyebrow mb-5">WORKS SEAMLESSLY ACROSS</p>
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <p className="hl-eyebrow">WORKS SEAMLESSLY ACROSS</p>
+            <span className="hl-meta-tag hl-tabular hidden sm:inline-flex">
+              10+ ATS &amp; JOB BOARDS
+            </span>
+          </div>
           <div
             className="hl-marquee"
             data-paused={!marqueeVisible ? 'true' : 'false'}
@@ -287,7 +301,7 @@ export default function PublicPreviewPage({ onNavigate }) {
                 <div
                   key={dup}
                   aria-hidden={dup === 1 ? 'true' : undefined}
-                  className="flex shrink-0 items-center gap-4"
+                  className="flex shrink-0 items-center gap-4 pr-4"
                 >
                   {GLOBAL_PLATFORM_LOGOS.map((portal) => (
                     <div
@@ -312,14 +326,20 @@ export default function PublicPreviewPage({ onNavigate }) {
         className="scroll-mt-28 py-16 sm:py-24"
       >
         <div className="mx-auto max-w-[1432px] px-4 sm:px-10">
-          <p className="hl-eyebrow">ARCHITECTURE</p>
-          <h2 id="hl-how-heading" className="mt-2.5 text-[30px] sm:text-[40px]">
-            How HireLoop Works
-          </h2>
+          <div className="max-w-[640px]">
+            <span className="hl-meta-tag">ARCHITECTURE</span>
+            <h2 id="hl-how-heading" className="mt-3 text-[30px] sm:text-[40px]">
+              How HireLoop Works
+            </h2>
+            <p className="mt-2.5 font-mono text-[14.5px] leading-[1.54] text-[#4e4d4d]">
+              One verified profile flowing cleanly from your Document Vault into
+              every application form and tailored resume PDF.
+            </p>
+          </div>
 
           <div className="mt-8 grid grid-cols-1 gap-4 sm:mt-10 lg:grid-cols-12">
             {/* Card 1: Verified Document Pipelines (narrow: 5 cols) */}
-            <article className="hl-editorial-card flex flex-col justify-between gap-7 p-6 sm:p-9 lg:col-span-5">
+            <article className="hl-editorial-card hl-editorial-card-interactive flex flex-col justify-between gap-7 p-6 sm:p-9 lg:col-span-5">
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-3">
                   <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[rgba(36,36,36,0.11)] bg-[#fcfbfa] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
@@ -339,7 +359,7 @@ export default function PublicPreviewPage({ onNavigate }) {
             </article>
 
             {/* Card 2: Zero-Fabrication Resume Tailoring (wide: 7 cols) */}
-            <article className="hl-editorial-card flex flex-col justify-between gap-7 p-6 sm:p-9 lg:col-span-7">
+            <article className="hl-editorial-card hl-editorial-card-interactive flex flex-col justify-between gap-7 p-6 sm:p-9 lg:col-span-7">
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-3">
                   <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[rgba(36,36,36,0.11)] bg-[#fcfbfa] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
@@ -359,7 +379,7 @@ export default function PublicPreviewPage({ onNavigate }) {
             </article>
 
             {/* Card 3: 3-Tier Autofill & Guardrails (6 cols) */}
-            <article className="hl-editorial-card flex flex-col justify-between gap-7 p-6 sm:p-9 lg:col-span-6">
+            <article className="hl-editorial-card hl-editorial-card-interactive flex flex-col justify-between gap-7 p-6 sm:p-9 lg:col-span-6">
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-3">
                   <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[rgba(36,36,36,0.11)] bg-[#fcfbfa] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
@@ -379,7 +399,7 @@ export default function PublicPreviewPage({ onNavigate }) {
             </article>
 
             {/* Card 4: Connected Everywhere You Apply (6 cols, group hover fan-out) */}
-            <article className="hl-editorial-card group flex flex-col justify-between gap-7 p-6 sm:p-9 lg:col-span-6">
+            <article className="hl-editorial-card hl-editorial-card-interactive group flex flex-col justify-between gap-7 p-6 sm:p-9 lg:col-span-6">
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-3">
                   <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[rgba(36,36,36,0.11)] bg-[#fcfbfa] text-[#242424] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
@@ -435,10 +455,12 @@ export default function PublicPreviewPage({ onNavigate }) {
 
             <div className="relative z-10 grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
               <div className="min-w-0 lg:col-span-6">
-                <p className="hl-eyebrow text-[#4e4d4d]">CHROME MANIFEST V3</p>
+                <span className="hl-meta-tag hl-meta-tag-blue">
+                  CHROME MANIFEST V3
+                </span>
                 <h2
                   id="hl-connect-heading"
-                  className="mt-2.5 text-balance text-[30px] text-[#242424] sm:text-[40px]"
+                  className="mt-3 text-balance text-[30px] text-[#242424] sm:text-[40px]"
                 >
                   Connect Everything, Effortlessly
                 </h2>
@@ -448,14 +470,14 @@ export default function PublicPreviewPage({ onNavigate }) {
                   and enterprise web application you visit.
                 </p>
 
-                <div className="mt-8 flex flex-wrap items-center gap-3">
+                <div className="mt-8 flex flex-col items-stretch gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                   <a
                     href="/downloads/hireloop-ai-extension.zip"
                     download="hireloop-ai-extension.zip"
                     onClick={() => {
                       window.setTimeout(() => scrollToSection('install-guide'), 140);
                     }}
-                    className="hl-btn-black group px-7 py-3.5 sm:py-4"
+                    className="hl-btn-black group w-full px-7 py-3.5 sm:w-auto sm:py-4"
                   >
                     <span>DOWNLOAD EXTENSION</span>
                     <span aria-hidden="true" className="hl-nudge-arrow">
@@ -465,50 +487,52 @@ export default function PublicPreviewPage({ onNavigate }) {
                   <button
                     type="button"
                     onClick={() => handleProductAction('extension')}
-                    className="hl-btn-ghost cursor-pointer px-6 py-3.5 sm:py-4"
+                    className="hl-btn-ghost w-full cursor-pointer px-6 py-3.5 sm:w-auto sm:py-4"
                   >
                     <span>Open Extension Hub</span>
                   </button>
                 </div>
               </div>
 
-              {/* Right Column: Infinite Vertical Marquee (30s linear) */}
+              {/* Right Column: Infinite Vertical Marquee (30s linear, zero-seam) */}
               <div className="min-w-0 lg:col-span-6">
                 <div
                   className="hl-vmarquee relative mx-auto max-w-[440px]"
                   data-paused={!vMarqueeVisible ? 'true' : 'false'}
                 >
-                  <div className="hl-vmarquee-track px-3 sm:px-5">
+                  <div className="hl-vmarquee-track px-2 sm:px-5">
                     {[0, 1].map((dup) => (
                       <div
                         key={dup}
                         aria-hidden={dup === 1 ? 'true' : undefined}
-                        className="flex flex-col gap-3.5"
+                        className="flex flex-col gap-3.5 pb-3.5"
                       >
                         {CONNECT_LIST.map((item, idx) => {
                           const isSpotlight = idx === 3 || idx === 7;
+                          const offset = isSpotlight
+                            ? item.indent - 4
+                            : item.indent;
                           return (
                             <div
                               key={`${dup}-${item.name}`}
-                              style={{
-                                transform: `translateX(${
-                                  isSpotlight ? item.indent - 4 : item.indent
-                                }px)`,
-                              }}
-                              className={`flex min-w-0 items-center justify-between gap-3 rounded-[16px] border px-4 py-3 ${
+                              style={{ '--hl-indent': `${offset}px` }}
+                              className={`hl-connect-row flex min-w-0 items-center justify-between gap-2.5 rounded-[16px] border px-3.5 py-2.5 sm:gap-3 sm:px-4 sm:py-3 ${
                                 isSpotlight
                                   ? 'border-[rgba(36,36,36,0.2)] bg-[#faf8f6] opacity-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_8px_-3px_rgba(36,36,36,0.08)]'
                                   : 'border-[rgba(36,36,36,0.12)] bg-[#faf8f6]/72 opacity-72'
                               }`}
                             >
-                              <div className="flex min-w-0 items-center gap-3">
+                              <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                                 <span
                                   aria-hidden="true"
                                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[rgba(36,36,36,0.1)] bg-[#ffffff]"
                                 >
                                   <BrandLogoMark id={item.id} size={17} />
                                 </span>
-                                <span className="hl-serif min-w-0 truncate text-[19px] text-[#242424] sm:text-[22px]">
+                                <span
+                                  title={item.name}
+                                  className="hl-serif min-w-0 truncate text-[17.5px] text-[#242424] sm:text-[21px]"
+                                >
                                   {item.name}
                                 </span>
                               </div>
@@ -535,10 +559,16 @@ export default function PublicPreviewPage({ onNavigate }) {
         className="scroll-mt-28 py-16 sm:py-24"
       >
         <div className="mx-auto max-w-[1432px] px-4 sm:px-10">
-          <p className="hl-eyebrow">BUILT FOR TRUST</p>
-          <h2 id="hl-why-heading" className="mt-2.5 text-[30px] sm:text-[40px]">
-            Why HireLoop AI
-          </h2>
+          <div className="max-w-[640px]">
+            <span className="hl-meta-tag">BUILT FOR TRUST</span>
+            <h2 id="hl-why-heading" className="mt-3 text-[30px] sm:text-[40px]">
+              Why HireLoop AI
+            </h2>
+            <p className="mt-2.5 font-mono text-[14.5px] leading-[1.54] text-[#4e4d4d]">
+              Deterministic guardrails that protect your credentials and keep
+              every application under your direct review.
+            </p>
+          </div>
 
           <div className="mt-8 grid grid-cols-1 gap-4 sm:mt-10 md:grid-cols-2">
             {WHY_CARDS.map((card) => (
@@ -564,14 +594,17 @@ export default function PublicPreviewPage({ onNavigate }) {
         className="scroll-mt-28 py-16 sm:py-24"
       >
         <div className="mx-auto max-w-[1432px] px-4 sm:px-10">
-          <p className="hl-eyebrow">QUESTIONS &amp; ANSWERS</p>
-          <h2 id="hl-faq-heading" className="mt-2.5 text-[30px] sm:text-[40px]">
-            Frequently Asked Questions
-          </h2>
+          <div className="max-w-[640px]">
+            <span className="hl-meta-tag">QUESTIONS &amp; ANSWERS</span>
+            <h2 id="hl-faq-heading" className="mt-3 text-[30px] sm:text-[40px]">
+              Frequently Asked Questions
+            </h2>
+          </div>
 
           <div className="mt-8 border-t border-[rgba(36,36,36,0.12)] sm:mt-10">
             {FAQ_ITEMS.map((item, idx) => {
               const isOpen = openFaqIdx === idx;
+              const triggerId = `hl-faq-trigger-${idx}`;
               const panelId = `hl-faq-panel-${idx}`;
               return (
                 <div
@@ -580,27 +613,44 @@ export default function PublicPreviewPage({ onNavigate }) {
                   className="hl-faq-row"
                 >
                   <button
+                    id={triggerId}
                     type="button"
                     aria-expanded={isOpen}
                     aria-controls={panelId}
                     onClick={() =>
                       setOpenFaqIdx((prev) => (prev === idx ? -1 : idx))
                     }
-                    className="relative z-10 flex w-full cursor-pointer items-center justify-between gap-4 py-6 text-left sm:gap-6 sm:py-7"
+                    className="hl-press relative z-10 flex w-full cursor-pointer items-center justify-between gap-4 py-5 text-left sm:gap-6 sm:py-6"
                   >
-                    <span className="hl-serif min-w-0 flex-1 text-[20px] leading-[1.28] text-[#242424] [overflow-wrap:anywhere] sm:text-[24px]">
-                      {item.q}
+                    <span className="flex min-w-0 flex-1 items-baseline gap-3.5">
+                      <span
+                        aria-hidden="true"
+                        className="hl-tabular hidden shrink-0 font-mono text-[12px] text-[#797776] sm:inline"
+                      >
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span className="hl-serif min-w-0 flex-1 text-[19.5px] leading-[1.3] text-[#242424] [overflow-wrap:anywhere] sm:text-[23px]">
+                        {item.q}
+                      </span>
                     </span>
-                    <ArrowDown
-                      className="hl-faq-chev h-5 w-5 shrink-0 text-[#242424]"
-                      strokeWidth={1.6}
-                      aria-hidden="true"
-                    />
+                    <span aria-hidden="true" className="hl-faq-icon-well">
+                      <ArrowDown
+                        className="hl-faq-chev h-4 w-4 shrink-0"
+                        strokeWidth={1.7}
+                      />
+                    </span>
                   </button>
 
-                  <div id={panelId} className="hl-faq-answer relative z-10">
+                  <div
+                    id={panelId}
+                    role="region"
+                    aria-labelledby={triggerId}
+                    aria-hidden={!isOpen}
+                    inert={!isOpen ? true : undefined}
+                    className="hl-faq-answer relative z-10"
+                  >
                     <div>
-                      <p className="max-w-[740px] pb-6 font-mono text-[14.5px] leading-[1.58] text-[#4e4d4d] sm:pb-7">
+                      <p className="max-w-[740px] pb-6 font-mono text-[14.5px] leading-[1.58] text-[#4e4d4d] sm:pb-7 sm:pl-8">
                         {item.a}
                       </p>
                     </div>
@@ -615,7 +665,7 @@ export default function PublicPreviewPage({ onNavigate }) {
       {/* M9: Gradient CTA Banner (Crimson #f37a0a -> Gold #ecda98 blurred glow) */}
       <section className="pb-20 sm:pb-28">
         <div className="mx-auto max-w-[1432px] px-4 sm:px-10">
-          <div className="hl-editorial-card relative overflow-hidden px-6 py-14 text-center sm:px-14 sm:py-20">
+          <div className="hl-editorial-card relative overflow-hidden px-5 py-14 text-center sm:px-14 sm:py-20">
             {/* Top subtle Gold glow */}
             <div
               aria-hidden="true"
@@ -638,8 +688,8 @@ export default function PublicPreviewPage({ onNavigate }) {
             />
 
             <div className="relative z-10 mx-auto max-w-[680px]">
-              <p className="hl-eyebrow text-[#4e4d4d]">READY IN MINUTES</p>
-              <h2 className="mt-3.5 text-balance text-[30px] sm:text-[46px]">
+              <span className="hl-meta-tag">READY IN MINUTES</span>
+              <h2 className="mt-3.5 text-balance text-[29px] sm:text-[46px]">
                 Ship verified job applications in minutes.
               </h2>
               <p className="mx-auto mt-4 max-w-[540px] text-pretty font-mono text-[14.5px] leading-[1.52] text-[#4e4d4d] sm:text-[15px]">
@@ -647,11 +697,11 @@ export default function PublicPreviewPage({ onNavigate }) {
                 across every career portal with human-in-the-loop precision.
               </p>
 
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-3 sm:gap-3.5">
+              <div className="mt-8 flex flex-col items-stretch justify-center gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3.5">
                 <button
                   type="button"
                   onClick={() => handleProductAction('vault')}
-                  className="hl-btn-black group cursor-pointer px-7 py-3.5 sm:px-8 sm:py-4"
+                  className="hl-btn-black group w-full cursor-pointer px-7 py-3.5 sm:w-auto sm:px-8 sm:py-4"
                 >
                   <span>
                     {isAuthenticated
@@ -665,7 +715,7 @@ export default function PublicPreviewPage({ onNavigate }) {
                 <a
                   href="/downloads/hireloop-ai-extension.zip"
                   download="hireloop-ai-extension.zip"
-                  className="hl-btn-ghost px-7 py-3.5 sm:px-8 sm:py-4"
+                  className="hl-btn-ghost w-full px-7 py-3.5 sm:w-auto sm:px-8 sm:py-4"
                 >
                   <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Download Extension</span>
